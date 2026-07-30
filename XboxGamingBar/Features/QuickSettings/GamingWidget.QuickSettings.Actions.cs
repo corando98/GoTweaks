@@ -1364,46 +1364,26 @@ namespace XboxGamingBar
         }
 
         /// <summary>
-        /// Set column count to 3
+        /// Single writer for the Quick-tab column count: rebuilds both grids and
+        /// PERSISTS (the old per-button handlers skipped SaveQuickSettingsConfig,
+        /// so a column change was lost on restart unless some other tile edit
+        /// happened to save afterwards). Also used by the Setup tab's mirror combo.
         /// </summary>
-        private void ColumnCount3_Click(object sender, RoutedEventArgs e)
+        private void SetQuickColumnCount(int columns)
         {
-            if (qsColumnCount != 3)
-            {
-                qsColumnCount = 3;
-                UpdateColumnButtonVisuals();
-                BuildSortableGrid();
-                RebuildQuickSettingsTiles();
-            }
+            columns = Math.Max(3, Math.Min(5, columns));
+            if (qsColumnCount == columns) return;
+
+            qsColumnCount = columns;
+            UpdateColumnButtonVisuals();
+            BuildSortableGrid();
+            RebuildQuickSettingsTiles();
+            SaveQuickSettingsConfig();
         }
 
-        /// <summary>
-        /// Set column count to 4
-        /// </summary>
-        private void ColumnCount4_Click(object sender, RoutedEventArgs e)
-        {
-            if (qsColumnCount != 4)
-            {
-                qsColumnCount = 4;
-                UpdateColumnButtonVisuals();
-                BuildSortableGrid();
-                RebuildQuickSettingsTiles();
-            }
-        }
-
-        /// <summary>
-        /// Set column count to 5
-        /// </summary>
-        private void ColumnCount5_Click(object sender, RoutedEventArgs e)
-        {
-            if (qsColumnCount != 5)
-            {
-                qsColumnCount = 5;
-                UpdateColumnButtonVisuals();
-                BuildSortableGrid();
-                RebuildQuickSettingsTiles();
-            }
-        }
+        private void ColumnCount3_Click(object sender, RoutedEventArgs e) => SetQuickColumnCount(3);
+        private void ColumnCount4_Click(object sender, RoutedEventArgs e) => SetQuickColumnCount(4);
+        private void ColumnCount5_Click(object sender, RoutedEventArgs e) => SetQuickColumnCount(5);
 
         /// <summary>
         /// Update column button visuals to show current selection

@@ -531,6 +531,23 @@
                 <ScrollViewer x:Name="SetupScrollViewer" XYFocusUpNavigationStrategy="NavigationDirectionDistance" XYFocusDownNavigationStrategy="NavigationDirectionDistance" VerticalScrollBarVisibility="Auto" Visibility="Collapsed"
                               BringIntoViewOnFocusChange="True">
                     <StackPanel Padding="16,8,16,16">
+                        <!-- Welcome card: dev note + detected device -->
+                        <Border Style="{StaticResource CardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="Welcome to GoTweaks" Style="{StaticResource CardTitleStyle}"/>
+                                <TextBlock Style="{StaticResource CardCaptionStyle}" TextWrapping="Wrap"
+                                           Text="Hey, I'm LtChipotle (corando98 on GitHub). GoTweaks is a free, open-source passion project I build in my spare time. It's tailored for the Legion Go series, though it might work on other devices too. Install the companion tools below, pick a theme, and make the widget yours. If something breaks or you have an idea, open an issue on GitHub: your reports are what keep this project moving. Enjoy!"/>
+                                <Grid Margin="0,12,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Detected device" FontSize="14" Foreground="#FFFFFF" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="SetupDeviceText" Grid.Column="1" Text="Detecting..." FontSize="13" Foreground="#888888" VerticalAlignment="Center"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
                         <Border Style="{StaticResource CardStyle}">
                             <StackPanel>
                                 <TextBlock Text="First-time Setup" Style="{StaticResource CardTitleStyle}"/>
@@ -600,6 +617,92 @@
                                     </StackPanel>
                                     <Button x:Name="SetupInstallPawnIOButton" Grid.Column="1" Content="Install" Click="SetupInstallPawnIO_Click"
                                             VerticalAlignment="Center" Padding="14,6" Background="#3E434B" Foreground="#FFFFFF" BorderBrush="#6B7584" BorderThickness="1" CornerRadius="4"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Personalize card: mirrors of the Customization controls.
+                             Handlers proxy to the canonical controls (ThemeComboBox etc.)
+                             so all persistence/apply logic stays in one place. -->
+                        <Border Style="{StaticResource CardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="Personalize" Style="{StaticResource CardTitleStyle}"/>
+                                <TextBlock Text="Quick preferences — the full set lives under System → Customization"
+                                           Style="{StaticResource CardCaptionStyle}" TextWrapping="Wrap"/>
+                                <Grid Margin="0,12,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                        <TextBlock Text="Theme" FontSize="14" Foreground="#FFFFFF"/>
+                                        <TextBlock Text="Widget color theme" FontSize="11" Foreground="#888888"/>
+                                    </StackPanel>
+                                    <ComboBox Style="{StaticResource ModernComboBoxStyle}" x:Name="SetupThemeComboBox"
+                                              Grid.Column="1"
+                                              Width="130"
+                                              VerticalAlignment="Center"
+                                              SelectionChanged="SetupThemeComboBox_SelectionChanged">
+                                        <ComboBoxItem Content="Default"/>
+                                        <ComboBoxItem Content="Dark"/>
+                                        <ComboBoxItem Content="OLED"/>
+                                        <ComboBoxItem Content="Dracula"/>
+                                        <ComboBoxItem Content="Nord"/>
+                                        <ComboBoxItem Content="Catppuccin"/>
+                                        <ComboBoxItem Content="Win11" IsSelected="True"/>
+                                    </ComboBox>
+                                </Grid>
+                                <Grid Margin="0,12,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                        <TextBlock Text="Nav bar icons" FontSize="14" Foreground="#FFFFFF"/>
+                                        <TextBlock Text="Show icons instead of text on the navigation tabs"
+                                                   FontSize="11" Foreground="#888888" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="SetupNavBarIconsToggle"
+                                                  Grid.Column="1"
+                                                  IsOn="False"
+                                                  Toggled="SetupNavBarIconsToggle_Toggled"
+                                                  Style="{StaticResource ModernToggleStyle}"/>
+                                </Grid>
+                                <Grid Margin="0,12,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                        <TextBlock Text="Check for updates on start" FontSize="14" Foreground="#FFFFFF"/>
+                                        <TextBlock Text="Look for new GoTweaks releases when the widget opens"
+                                                   FontSize="11" Foreground="#888888" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="SetupUpdateOnStartToggle"
+                                                  Grid.Column="1"
+                                                  IsOn="True"
+                                                  Toggled="SetupUpdateOnStartToggle_Toggled"
+                                                  Style="{StaticResource ModernToggleStyle}"/>
+                                </Grid>
+                                <Grid Margin="0,12,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                        <TextBlock Text="Quick tab columns" FontSize="14" Foreground="#FFFFFF"/>
+                                        <TextBlock Text="Tiles per row on the Quick tab"
+                                                   FontSize="11" Foreground="#888888" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <ComboBox Style="{StaticResource ModernComboBoxStyle}" x:Name="SetupQuickColumnsComboBox"
+                                              Grid.Column="1"
+                                              Width="130"
+                                              VerticalAlignment="Center"
+                                              SelectionChanged="SetupQuickColumnsComboBox_SelectionChanged">
+                                        <ComboBoxItem Content="3"/>
+                                        <ComboBoxItem Content="4" IsSelected="True"/>
+                                        <ComboBoxItem Content="5"/>
+                                    </ComboBox>
                                 </Grid>
                             </StackPanel>
                         </Border>
@@ -731,7 +834,12 @@
                         </Border>
 
                         <!-- Dynamic Tiles Container - tiles generated in code-behind -->
-                        <StackPanel x:Name="QuickSettingsTilesContainer"/>
+                        <!-- Projection = edge-row fallback; within the grid the tiles
+                             get EXPLICIT XYFocusUp/Down wiring at build time (see
+                             WireTileGridXYFocus) so Up/Down always stays in-column. -->
+                        <StackPanel x:Name="QuickSettingsTilesContainer"
+                                    XYFocusUpNavigationStrategy="Projection"
+                                    XYFocusDownNavigationStrategy="Projection"/>
 
                         <!-- Customize Button -->
                         <Button x:Name="QuickSettingsCustomizeButton"
@@ -884,7 +992,16 @@
                                 </Border>
 
                                 <!-- Sortable Tile Grid - generated in code-behind -->
-                                <StackPanel x:Name="TileSortableGrid"/>
+                                <!-- Projection (not the ScrollViewer's inherited
+                                     NavigationDirectionDistance): with the distance
+                                     strategy every tile in the next row ties on the
+                                     vertical axis and the tie-break picks the FIRST
+                                     tile of the row; Projection keeps column
+                                     alignment so Down/Up moves to the tile directly
+                                     below/above (field report 2026-07-30). -->
+                                <StackPanel x:Name="TileSortableGrid"
+                                            XYFocusUpNavigationStrategy="Projection"
+                                            XYFocusDownNavigationStrategy="Projection"/>
 
                                 <!-- Selected tile indicator -->
                                 <Border x:Name="SelectedTileIndicator"

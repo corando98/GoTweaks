@@ -66,6 +66,7 @@ namespace XboxGamingBar
             // Build rows of tiles (3 or 4 columns based on setting)
             Grid currentRow = null;
             int colIndex = 0;
+            var tileButtonRows = new List<List<Button>>();
 
             for (int i = 0; i < tilesToShow.Count; i++)
             {
@@ -79,10 +80,12 @@ namespace XboxGamingBar
                         currentRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                     }
                     QuickSettingsTilesContainer.Children.Add(currentRow);
+                    tileButtonRows.Add(new List<Button>());
                 }
 
                 var tile = tilesToShow[i];
                 var tileButton = CreateTileButton(tile);
+                tileButtonRows[tileButtonRows.Count - 1].Add(tileButton);
 
                 // In edit mode, stack a controller-combo bind button under each tile so a
                 // combo can be assigned to activate it (helper fires it via ControllerHotkeyMonitor).
@@ -108,6 +111,61 @@ namespace XboxGamingBar
                 if (colIndex >= qsColumnCount)
                 {
                     colIndex = 0;
+                }
+            }
+
+            // Explicit column-aligned D-pad wiring. XY strategies proved unreliable
+            // here (NavigationDirectionDistance ties on the vertical axis and lands
+            // on the FIRST tile of the adjacent row; even Projection misresolved on
+            // hardware). Skipped in edit mode, where each cell stacks a combo-bind
+            // button under the tile and explicit links would jump over it. The rows
+            // are kept so UpdateQuickSettingsTileStates can RE-wire after runtime
+            // enable/disable changes (built-in-panel gating).
+            qsMainTileButtonRows = qsEditMode ? null : tileButtonRows;
+            if (!qsEditMode)
+            {
+                WireTileGridXYFocus(tileButtonRows);
+            }
+        }
+
+        // Rows of the CURRENT main tile grid build (null while in edit mode);
+        // consumed by the re-wire pass at the end of UpdateQuickSettingsTileStates.
+        private List<List<Button>> qsMainTileButtonRows;
+
+        /// <summary>
+        /// Links each tile's XYFocusUp/Down to the nearest FOCUSABLE tile in the
+        /// SAME column of the rows above/below (clamped to a shorter last row).
+        /// Disabled tiles (built-in-panel gate dims Resolution/Rotation) are walked
+        /// over — an explicit XYFocus target that can't take focus dead-ends the
+        /// press instead of falling through. When no focusable tile exists in the
+        /// column, the link is cleared so default navigation exits the grid.
+        /// Gating flips at runtime, so UpdateQuickSettingsTileStates re-runs this
+        /// after every state pass.
+        /// </summary>
+        private static void WireTileGridXYFocus(List<List<Button>> rows)
+        {
+            Button FindFocusableInColumn(int fromRow, int col, int dir)
+            {
+                for (int r = fromRow + dir; r >= 0 && r < rows.Count; r += dir)
+                {
+                    var row = rows[r];
+                    if (row.Count == 0) continue;
+                    var candidate = row[Math.Min(col, row.Count - 1)];
+                    if (candidate.IsEnabled && candidate.Visibility == Visibility.Visible)
+                    {
+                        return candidate;
+                    }
+                }
+                return null;
+            }
+
+            for (int r = 0; r < rows.Count; r++)
+            {
+                for (int c = 0; c < rows[r].Count; c++)
+                {
+                    var btn = rows[r][c];
+                    btn.XYFocusUp = FindFocusableInColumn(r, c, -1);
+                    btn.XYFocusDown = FindFocusableInColumn(r, c, +1);
                 }
             }
         }
@@ -1196,6 +1254,15 @@ namespace XboxGamingBar
                     {
                         UpdateTileScrollAnimation(t);
                     }
+                }
+
+                // Re-wire the tile D-pad links: the state pass above may have flipped
+                // IsEnabled (built-in-panel gate on Resolution/Rotation), and an
+                // explicit XYFocus link pointing at a now-disabled tile dead-ends
+                // navigation instead of skipping over it.
+                if (qsMainTileButtonRows != null)
+                {
+                    WireTileGridXYFocus(qsMainTileButtonRows);
                 }
 
                 Logger.Debug("Quick Settings tile states updated");

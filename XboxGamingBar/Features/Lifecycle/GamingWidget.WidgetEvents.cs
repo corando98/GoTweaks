@@ -97,9 +97,14 @@ namespace XboxGamingBar
                         {
                             // Analog LT/RT poll only runs while the widget is visible.
                             StartAnalogTriggerPoll();
-                            // Default-tab preference applies on every open, BEFORE the
-                            // focus anchor so the anchor lands on the right pill.
-                            ApplyDefaultTabOnOpen();
+                            // One-time Setup-tab show wins over the default-tab
+                            // preference exactly once (first open after install/update);
+                            // afterwards the default tab applies on every open, BEFORE
+                            // the focus anchor so the anchor lands on the right pill.
+                            if (!ApplySetupTabFirstRun())
+                            {
+                                ApplyDefaultTabOnOpen();
+                            }
                             var focused = FocusManager.GetFocusedElement();
                             Logger.Info($"Open-anchor: focus was on {(focused == null ? "null" : focused.GetType().Name)}; anchoring to active nav item");
                             FocusActiveNavItem();

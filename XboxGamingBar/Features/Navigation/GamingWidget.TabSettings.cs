@@ -83,6 +83,9 @@ namespace XboxGamingBar
                 {
                     ShowSetupTabToggle.IsOn = setupTabForced;
                 }
+                // Arm the one-time Setup-tab show: fires on the first widget open
+                // after this version lands (fresh installs and updaters alike).
+                setupTabShowOnceArmed = !(values["SetupTabShownOnce"] as bool? ?? false);
                 if (setupTabForced)
                 {
                     // Forced tab shows immediately at construction instead of waiting

@@ -23,6 +23,112 @@ namespace XboxGamingBar
         // unreachable on a completed system. Persisted in LocalSettings.
         private bool setupTabForced;
 
+        // One-time show after install/update: most users updating never see the tab
+        // (their tools are complete, so it auto-hides). On the first widget open
+        // after this version lands, the tab is shown and selected ONCE — welcome
+        // note, detected device, quick personalization — then normal auto-hide
+        // rules resume. Armed in LoadTabSettings from the absence of the flag.
+        private bool setupTabShowOnceArmed;
+        private bool setupTabFirstRunSession;
+
+        /// <summary>
+        /// Returns true when it performed the one-time show (caller then skips the
+        /// default-tab-on-open override for this open).
+        /// </summary>
+        private bool ApplySetupTabFirstRun()
+        {
+            if (!setupTabShowOnceArmed) return false;
+            setupTabShowOnceArmed = false;
+            try
+            {
+                Windows.Storage.ApplicationData.Current.LocalSettings.Values["SetupTabShownOnce"] = true;
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"Failed to persist SetupTabShownOnce: {ex.Message}");
+            }
+
+            setupTabFirstRunSession = true; // keeps availability through this session
+            SetNavTabDeviceAvailability("Setup", true);
+            SyncSetupMirrors();
+
+            var pill = GetNavPillByTag("Setup");
+            if (pill != null && pill.Visibility == Visibility.Visible && pill.IsChecked != true)
+            {
+                ArmUserNavIntent("Setup");
+                pill.IsChecked = true;
+            }
+            Logger.Info("Setup tab first-run show: presented once after install/update");
+            return true;
+        }
+
+        // --- Personalize card mirrors. The Setup-tab controls proxy to the canonical
+        // Customization controls so persistence/apply logic stays in one place; the
+        // guard stops the echo when SyncSetupMirrors copies values back. ---
+        private bool isSyncingSetupMirrors;
+
+        private void SyncSetupMirrors()
+        {
+            isSyncingSetupMirrors = true;
+            try
+            {
+                if (SetupThemeComboBox != null && ThemeComboBox != null)
+                    SetupThemeComboBox.SelectedIndex = ThemeComboBox.SelectedIndex;
+                if (SetupNavBarIconsToggle != null && NavBarIconsToggle != null)
+                    SetupNavBarIconsToggle.IsOn = NavBarIconsToggle.IsOn;
+                if (SetupUpdateOnStartToggle != null && GoTweaksUpdateOnStartCheckbox != null)
+                    SetupUpdateOnStartToggle.IsOn = GoTweaksUpdateOnStartCheckbox.IsOn;
+                if (SetupQuickColumnsComboBox != null)
+                    SetupQuickColumnsComboBox.SelectedIndex = Math.Max(0, Math.Min(2, qsColumnCount - 3));
+            }
+            catch (Exception ex)
+            {
+                Logger.Debug($"SyncSetupMirrors failed: {ex.Message}");
+            }
+            finally
+            {
+                isSyncingSetupMirrors = false;
+            }
+        }
+
+        private void SetupThemeComboBox_SelectionChanged(object sender, Windows.UI.Xaml.Controls.SelectionChangedEventArgs e)
+        {
+            if (isSyncingSetupMirrors || ThemeComboBox == null || SetupThemeComboBox == null) return;
+            if (ThemeComboBox.SelectedIndex != SetupThemeComboBox.SelectedIndex)
+                ThemeComboBox.SelectedIndex = SetupThemeComboBox.SelectedIndex;
+        }
+
+        private void SetupNavBarIconsToggle_Toggled(object sender, RoutedEventArgs e)
+        {
+            if (isSyncingSetupMirrors || NavBarIconsToggle == null || SetupNavBarIconsToggle == null) return;
+            if (NavBarIconsToggle.IsOn != SetupNavBarIconsToggle.IsOn)
+                NavBarIconsToggle.IsOn = SetupNavBarIconsToggle.IsOn;
+        }
+
+        private void SetupUpdateOnStartToggle_Toggled(object sender, RoutedEventArgs e)
+        {
+            if (isSyncingSetupMirrors || GoTweaksUpdateOnStartCheckbox == null || SetupUpdateOnStartToggle == null) return;
+            if (GoTweaksUpdateOnStartCheckbox.IsOn != SetupUpdateOnStartToggle.IsOn)
+                GoTweaksUpdateOnStartCheckbox.IsOn = SetupUpdateOnStartToggle.IsOn;
+        }
+
+        private void SetupQuickColumnsComboBox_SelectionChanged(object sender, Windows.UI.Xaml.Controls.SelectionChangedEventArgs e)
+        {
+            if (isSyncingSetupMirrors || SetupQuickColumnsComboBox == null) return;
+            int columns = 3 + Math.Max(0, Math.Min(2, SetupQuickColumnsComboBox.SelectedIndex));
+            SetQuickColumnCount(columns);
+        }
+
+        private void UpdateSetupDeviceText()
+        {
+            if (SetupDeviceText == null) return;
+            string name = deviceDisplayName?.Value;
+            if (string.IsNullOrEmpty(name)) name = gpdDeviceName?.Value;
+            SetupDeviceText.Text = string.IsNullOrEmpty(name)
+                ? (App.IsConnected ? "Generic handheld" : "Waiting for helper...")
+                : name;
+        }
+
         private void ShowSetupTabToggle_Toggled(object sender, RoutedEventArgs e)
         {
             if (isLoadingTabPrefs) return;
@@ -60,8 +166,11 @@ namespace XboxGamingBar
                     UpdateSetupRow(SetupStatusRtss, SetupInstallRtssButton, rtssOk);
                     UpdateSetupRow(SetupStatusPawnIO, SetupInstallPawnIOButton, pawnIOOk);
 
+                    UpdateSetupDeviceText();
+                    SyncSetupMirrors();
+
                     bool complete = usbipOk && hidHideOk && rtssOk && pawnIOOk;
-                    SetNavTabDeviceAvailability("Setup", !complete || setupTabForced);
+                    SetNavTabDeviceAvailability("Setup", !complete || setupTabForced || setupTabFirstRunSession);
                 }
                 catch (Exception ex)
                 {
