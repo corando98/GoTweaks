@@ -599,12 +599,16 @@ namespace XboxGamingBarHelper.Systems
                     refreshRates.SetValue(newRefreshRates);
                 }
 
-                // Refresh current refresh rate (use QueryDisplayConfig for accurate value)
+                // Refresh current refresh rate (use QueryDisplayConfig for accurate value).
+                // SAMPLED set: this is a read-back of what the display is doing, not a
+                // request - pushing it through the apply path used to re-pin a fixed
+                // mode and knock Dynamic-Refresh-Rate panels out of Dynamic mode.
                 var currentRate = User32.GetCurrentRefreshRateFromDisplayConfig();
                 if (currentRate > 0)
                 {
                     Logger.Info($"Current refresh rate: {currentRate}Hz");
-                    refreshRate.SetValue(currentRate);
+                    drrObservedMaxRate = currentRate; // real mode change: restart DRR tracking
+                    refreshRate.SetSampledValue(currentRate);
                 }
 
                 // Refresh supported resolutions
@@ -639,6 +643,31 @@ namespace XboxGamingBarHelper.Systems
                 Logger.Error($"Error refreshing display settings: {ex.Message}");
             }
         }
+
+        // ---- Dynamic Refresh Rate tracking (field report 2026-08-03) ----
+        // DRR panels switch 60<->144 seamlessly WITHOUT broadcasting
+        // WM_DISPLAYCHANGE, and idle at the low rate - so the startup/display-change
+        // samples almost always read 60 and the sidebar showed "60Hz" on a panel
+        // set to Dynamic 144. Track the live rate at 1Hz (QueryDisplayConfig is
+        // microseconds) and report the MAX observed since the last real mode
+        // change: one boost (touch, scroll, any game) locks the display to the
+        // user-meaningful ceiling. Reset whenever WM_DISPLAYCHANGE fires (a real
+        // mode change, including our own tile applies).
+        private int drrObservedMaxRate;
+        private int drrSampleTickCounter;
+
+        // ---- Detection fast path (phase 2, 2026-08-03) ----
+        // While a detected game's process is alive, most ticks skip the full
+        // EnumWindows discovery scan and only refresh the two cheap signals:
+        // process liveness (0-timeout wait on User32's held handle) and
+        // foreground state (one GetForegroundWindow). A full scan still runs
+        // every FullScanEveryTicks (title/name freshness + new-game takeover),
+        // immediately when Game Bar's TrackedGame changes, and immediately when
+        // the game's process exits.
+        private int ticksSinceFullScan;
+        private const int FullScanEveryTicks = 10;
+        private string lastScanTrackedSnapshot = "";
+        private DateTime lastGapBridgeLogTime = DateTime.MinValue;
 
         // Diagnostic logging throttle - log summary every 30 seconds
         private DateTime _lastDiagnosticLogTime = DateTime.MinValue;
@@ -1149,6 +1178,24 @@ namespace XboxGamingBarHelper.Systems
         {
             base.Update();
 
+            // DRR tracker: cheap 1Hz sample, sticky max (see field declarations).
+            // Runs before the idle-throttle early return so the sidebar rate stays
+            // honest on the desktop too.
+            if (++drrSampleTickCounter >= 2)
+            {
+                drrSampleTickCounter = 0;
+                int sampledRate = User32.GetCurrentRefreshRateFromDisplayConfig();
+                if (sampledRate > drrObservedMaxRate)
+                {
+                    Logger.Info($"Refresh rate boost observed: {drrObservedMaxRate} -> {sampledRate}Hz (Dynamic Refresh Rate)");
+                    drrObservedMaxRate = sampledRate;
+                }
+                if (drrObservedMaxRate > 0 && refreshRate.Value != drrObservedMaxRate)
+                {
+                    refreshRate.SetSampledValue(drrObservedMaxRate);
+                }
+            }
+
             bool isIdleCandidate = !RunningGame.Value.GameId.IsValid() && !trackedGame.IsValid();
             if (isIdleCandidate)
             {
@@ -1166,8 +1213,51 @@ namespace XboxGamingBarHelper.Systems
                 idleTickCount = 0;
             }
 
-            var currentRunningGame = GetRunningGame();
             var previousRunningGame = RunningGame.Value;
+            bool prevAlive = previousRunningGame.IsValid() && User32.IsProcessAlive(previousRunningGame.ProcessId);
+
+            // TrackedGame edge detection by snapshot compare (no event plumbing:
+            // the widget pushes TrackedGame over the pipe on Game Bar's
+            // TargetChanged, so comparing against the last-scanned identity here
+            // catches the change on the very next tick).
+            string trackedSnapshot = trackedGame.IsValid()
+                ? $"{trackedGame.AumId}|{trackedGame.DisplayName}"
+                : "";
+
+            RunningGame currentRunningGame;
+            ticksSinceFullScan++;
+            if (prevAlive && trackedSnapshot == lastScanTrackedSnapshot && ticksSinceFullScan < FullScanEveryTicks)
+            {
+                // Fast path: hold the game's identity, refresh only foreground.
+                currentRunningGame = previousRunningGame;
+                currentRunningGame.IsForeground =
+                    User32.GetForegroundProcessId() == previousRunningGame.ProcessId;
+            }
+            else
+            {
+                ticksSinceFullScan = 0;
+                lastScanTrackedSnapshot = trackedSnapshot;
+                currentRunningGame = GetRunningGame();
+
+                // Gap-bridge (ClawTweaks-validated): the scan found no candidate
+                // but the previous game's process is still alive — alt-tabbed to
+                // a browser, Game Bar dropped its target, and a menu/paused game
+                // renders no RTSS frames. "Running" means the process, not the
+                // foreground window: keep the game so its profile (incl. Default
+                // Game Profile TDP) stays applied. Cleared naturally when the
+                // process exits.
+                if (!currentRunningGame.IsValid() && prevAlive)
+                {
+                    currentRunningGame = previousRunningGame;
+                    currentRunningGame.IsForeground =
+                        User32.GetForegroundProcessId() == previousRunningGame.ProcessId;
+                    if ((DateTime.Now - lastGapBridgeLogTime).TotalSeconds >= 60)
+                    {
+                        lastGapBridgeLogTime = DateTime.Now;
+                        Logger.Info($"[GameDetection] Holding '{previousRunningGame.GameId.Name}' (pid {previousRunningGame.ProcessId} alive, no scan candidate)");
+                    }
+                }
+            }
 
             // RunningGame equality now compares both GameId and IsForeground
             if (previousRunningGame != currentRunningGame)

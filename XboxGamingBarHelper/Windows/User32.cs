@@ -431,11 +431,9 @@ namespace XboxGamingBarHelper.Windows
 
             try
             {
-                var process = Process.GetProcessById(pid);
-                bool isFrameHost = false;
-                try { isFrameHost = string.Equals(process.ProcessName, "ApplicationFrameHost", StringComparison.OrdinalIgnoreCase); }
-                catch { }
-                if (isFrameHost && TryResolveUwpAppFromFrameHost(fg, out int realPid, out string realPath, out string realProcessName))
+                bool isFrameHost = TryGetProcessInfo(pid, out _, out string fgName)
+                    && string.Equals(fgName, "ApplicationFrameHost", StringComparison.OrdinalIgnoreCase);
+                if (isFrameHost && TryResolveUwpAppFromFrameHostCached(fg, out int realPid, out string realPath, out string realProcessName))
                 {
                     // Don't surface GoTweaks itself as the foreground "game" — our widget is also
                     // a packaged UWP app and would otherwise be returned here. (#87)
@@ -453,11 +451,180 @@ namespace XboxGamingBarHelper.Windows
             return pid;
         }
 
+        // ---- Process-info cache (game-detection scan cost, 2026-08-03) ----
+        // The 1Hz window scan used to run Process.GetProcessById + MainModule for
+        // EVERY visible window on EVERY tick. MainModule walks the process's module
+        // list and throws Win32Exception for protected (anti-cheat) processes each
+        // time, making the scan a top idle-CPU cost. Replacement: resolve each PID
+        // once via OpenProcess(QUERY_LIMITED_INFORMATION) + QueryFullProcessImageName
+        // (no module walk; succeeds on protected processes) and HOLD the query
+        // handle in the cache. The held handle pins the PID against reuse, so the
+        // cache cannot silently go stale: a 0-timeout wait answers alive-or-exited
+        // for free, and exited entries are dropped and re-resolved.
+        private sealed class CachedProcessInfo
+        {
+            public IntPtr Handle;   // PROCESS_QUERY_LIMITED_INFORMATION, held open
+            public string Path;
+            public string Name;     // exe name without extension (Process.ProcessName parity)
+            public int LastSeenSweep;
+        }
+
+        private static readonly object processCacheLock = new object();
+        private static readonly Dictionary<int, CachedProcessInfo> processInfoCache = new Dictionary<int, CachedProcessInfo>();
+        private static int processCacheSweep;
+        private const int ProcessCacheEvictSweeps = 30; // not seen for ~30 scans -> release handle
+
+        // ApplicationFrameHost child resolution (#87) is itself an EnumChildWindows
+        // + GetClassName walk per frame window per tick; cache per frame hWnd,
+        // validated by the resolved app still being alive.
+        private sealed class CachedFrameHostApp { public int Pid; public string Path; public string Name; }
+        private static readonly Dictionary<IntPtr, CachedFrameHostApp> frameHostCache = new Dictionary<IntPtr, CachedFrameHostApp>();
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
+        private const uint WAIT_TIMEOUT_CODE = 0x102;
+        private const int ERROR_ACCESS_DENIED = 5;
+
+        /// <summary>
+        /// Resolves a PID to (path, name) through the held-handle cache: one
+        /// process open per process LIFETIME instead of per window per tick.
+        /// Returns false when the process cannot be opened even for limited query
+        /// (rare); callers keep empty strings, matching the old protected-process
+        /// behavior.
+        /// </summary>
+        public static bool TryGetProcessInfo(int pid, out string path, out string name)
+        {
+            path = string.Empty;
+            name = string.Empty;
+            if (pid <= 0) return false;
+            lock (processCacheLock)
+            {
+                if (processInfoCache.TryGetValue(pid, out var cached))
+                {
+                    if (WaitForSingleObject(cached.Handle, 0) == WAIT_TIMEOUT_CODE)
+                    {
+                        cached.LastSeenSweep = processCacheSweep;
+                        path = cached.Path;
+                        name = cached.Name;
+                        return true;
+                    }
+                    // Exited; this PID may now belong to a different process.
+                    CloseHandle(cached.Handle);
+                    processInfoCache.Remove(pid);
+                }
+
+                IntPtr hProc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)pid);
+                if (hProc == IntPtr.Zero) return false;
+
+                var pathBuf = new StringBuilder(1024);
+                uint size = (uint)pathBuf.Capacity;
+                string resolvedPath = QueryFullProcessImageName(hProc, 0, pathBuf, ref size)
+                    ? pathBuf.ToString()
+                    : string.Empty;
+
+                string resolvedName = string.Empty;
+                try { resolvedName = System.IO.Path.GetFileNameWithoutExtension(resolvedPath); } catch { }
+
+                processInfoCache[pid] = new CachedProcessInfo
+                {
+                    Handle = hProc,
+                    Path = resolvedPath,
+                    Name = resolvedName,
+                    LastSeenSweep = processCacheSweep,
+                };
+                path = resolvedPath;
+                name = resolvedName;
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// Cheap liveness check (game-detection fast path): 0-timeout wait on the
+        /// cached held handle; transient OpenProcess for uncached PIDs.
+        /// ACCESS_DENIED counts as alive - the process exists but is protected.
+        /// </summary>
+        public static bool IsProcessAlive(int pid)
+        {
+            if (pid <= 0) return false;
+            lock (processCacheLock)
+            {
+                if (processInfoCache.TryGetValue(pid, out var cached))
+                    return WaitForSingleObject(cached.Handle, 0) == WAIT_TIMEOUT_CODE;
+            }
+            IntPtr hProc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)pid);
+            if (hProc == IntPtr.Zero)
+                return Marshal.GetLastWin32Error() == ERROR_ACCESS_DENIED;
+            try { return WaitForSingleObject(hProc, 0) == WAIT_TIMEOUT_CODE; }
+            finally { CloseHandle(hProc); }
+        }
+
+        /// <summary>Ages out cache entries whose window hasn't been seen recently.</summary>
+        private static void SweepProcessCache()
+        {
+            lock (processCacheLock)
+            {
+                processCacheSweep++;
+                List<int> evictPids = null;
+                foreach (var kvp in processInfoCache)
+                {
+                    if (processCacheSweep - kvp.Value.LastSeenSweep > ProcessCacheEvictSweeps)
+                        (evictPids ?? (evictPids = new List<int>())).Add(kvp.Key);
+                }
+                if (evictPids != null)
+                {
+                    foreach (int pid in evictPids)
+                    {
+                        CloseHandle(processInfoCache[pid].Handle);
+                        processInfoCache.Remove(pid);
+                    }
+                }
+
+                List<IntPtr> evictWnds = null;
+                foreach (var kvp in frameHostCache)
+                {
+                    bool alive = processInfoCache.TryGetValue(kvp.Value.Pid, out var c)
+                        && WaitForSingleObject(c.Handle, 0) == WAIT_TIMEOUT_CODE;
+                    if (!alive)
+                        (evictWnds ?? (evictWnds = new List<IntPtr>())).Add(kvp.Key);
+                }
+                if (evictWnds != null)
+                    foreach (var wnd in evictWnds) frameHostCache.Remove(wnd);
+            }
+        }
+
+        /// <summary>Cached wrapper around TryResolveUwpAppFromFrameHost (#87).</summary>
+        private static bool TryResolveUwpAppFromFrameHostCached(IntPtr hWnd, out int realPid, out string realPath, out string realProcessName)
+        {
+            lock (processCacheLock)
+            {
+                if (frameHostCache.TryGetValue(hWnd, out var cached))
+                {
+                    if (IsProcessAlive(cached.Pid))
+                    {
+                        realPid = cached.Pid;
+                        realPath = cached.Path;
+                        realProcessName = cached.Name;
+                        return true;
+                    }
+                    frameHostCache.Remove(hWnd);
+                }
+            }
+            if (!TryResolveUwpAppFromFrameHost(hWnd, out realPid, out realPath, out realProcessName))
+                return false;
+            lock (processCacheLock)
+            {
+                frameHostCache[hWnd] = new CachedFrameHostApp { Pid = realPid, Path = realPath, Name = realProcessName };
+            }
+            return true;
+        }
+
         public static void GetOpenWindows(IDictionary<int, ProcessWindow> windows)
         {
             var shellWindow = GetShellWindow();
             // Get the exact window handle that has keyboard focus
             var focusedWindowHandle = GetForegroundWindow();
+
+            SweepProcessCache();
 
             if (windows == null)
             {
@@ -486,32 +653,12 @@ namespace XboxGamingBarHelper.Windows
 
                 try
                 {
-                    var process = Process.GetProcessById(processId);
-                    string processPath = string.Empty;
-                    string processName = string.Empty;
-                    try
-                    {
-                        processName = process.ProcessName;
-                    }
-                    catch (Exception)
-                    {
-                        // Can't access ProcessName for protected processes
-                    }
-                    try
-                    {
-                        // MainModule access can throw Win32Exception for protected processes
-                        // even with null-conditional operator
-                        var mainModule = process.MainModule;
-                        if (mainModule != null)
-                        {
-                            processPath = mainModule.FileName ?? string.Empty;
-                        }
-                    }
-                    catch (Exception)
-                    {
-                        // Can't access MainModule for protected processes (anti-cheat, system processes)
-                        // Continue with empty path - this is normal
-                    }
+                    // Held-handle cache: one OpenProcess+QueryFullProcessImageName
+                    // per process lifetime, not GetProcessById+MainModule per
+                    // window per tick (and no Win32Exception storm from
+                    // protected processes). Empty strings on failure keep the
+                    // old protected-process behavior.
+                    TryGetProcessInfo(processId, out string processPath, out string processName);
 
                     // UWP/MSIX apps (Forza Horizon 4, anything from the Microsoft Store / Game
                     // Pass) are hosted by ApplicationFrameHost.exe — the window we just saw is the
@@ -526,7 +673,7 @@ namespace XboxGamingBarHelper.Windows
                     bool isFrameHost =
                         string.Equals(processName, "ApplicationFrameHost", StringComparison.OrdinalIgnoreCase) ||
                         processPath.EndsWith("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase);
-                    if (isFrameHost && TryResolveUwpAppFromFrameHost(hWnd, out int realPid, out string realPath, out string realProcessName))
+                    if (isFrameHost && TryResolveUwpAppFromFrameHostCached(hWnd, out int realPid, out string realPath, out string realProcessName))
                     {
                         bool isOwnPackage =
                             (realPath != null && realPath.IndexOf("PlayandBuildCustom", StringComparison.OrdinalIgnoreCase) >= 0) ||
@@ -621,6 +768,15 @@ namespace XboxGamingBarHelper.Windows
                 Console.WriteLine("Error: Could not retrieve current display settings.");
                 return false;
             }
+
+            // Already at the requested rate: do NOT re-apply. ChangeDisplaySettings
+            // with CDS_UPDATEREGISTRY pins a FIXED mode - on a Dynamic Refresh Rate
+            // panel that kicks the display out of Dynamic mode, so an echo-set
+            // (e.g. helper re-pushing the sampled current rate after a display
+            // change) must never reach the hardware. (Field report 2026-08-03:
+            // "GoTweaks detects 60Hz when DRR is enabled at 144Hz".)
+            if (mode.dmDisplayFrequency == targetRate)
+                return true;
 
             mode.dmDisplayFrequency = targetRate;
             mode.dmFields = DM_DISPLAYFREQUENCY;
@@ -1807,7 +1963,7 @@ namespace XboxGamingBarHelper.Windows
                     {
                         // Calculate actual refresh rate (e.g., 144000/1000 = 144Hz, 143998/1000 ≈ 144Hz)
                         int hz = (int)Math.Round((double)refreshRate.Numerator / refreshRate.Denominator);
-                        Logger.Info($"QueryDisplayConfig refresh rate: {refreshRate.Numerator}/{refreshRate.Denominator} = {hz}Hz");
+                        Logger.Debug($"QueryDisplayConfig refresh rate: {refreshRate.Numerator}/{refreshRate.Denominator} = {hz}Hz");
                         return hz;
                     }
                 }
