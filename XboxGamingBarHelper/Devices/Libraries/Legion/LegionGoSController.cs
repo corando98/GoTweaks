@@ -60,6 +60,14 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
         // must ride feature reports instead (field log 2026-08-01: "Can't write to
         // this device" on every config/RGB write).
         private bool _useFeatureReports;
+        // Whether the chosen collection declares feature reports at all. The
+        // output->feature fallback must never engage on a collection without them:
+        // a write failure there means a STALE HANDLE (cycle-port/re-enumeration),
+        // not a missing transport. Field log 2026-08-03: the emu toggle's HidHide
+        // cycle-port killed the handle, the fallback latched feature mode on a
+        // feature=0 collection, and every later write failed with SetFeature
+        // errors until the next reconnect.
+        private bool _featureCapable;
         private bool _disposed;
         private RgbMode? _currentMode;
         private readonly object _deviceLock = new object();
@@ -186,6 +194,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                     {
                         _device = chosen.Item1;
                         _stream = chosen.Item1.Open();
+                        _featureCapable = chosen.Item4 > 0;
                         _useFeatureReports = chosen.Item3 <= 0 && chosen.Item4 > 0;
                         _currentMode = null;
                         Logger.Info($"Go S config interface opened: in={chosen.Item2}, out={chosen.Item3}, feature={chosen.Item4}, usage0xFFA0={chosen.Item5}, transport={(_useFeatureReports ? "feature-report" : "output-report")}");
@@ -645,40 +654,68 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                     return f;
                 }
 
-                int outLen = 65, featLen = 65;
-                try { int m = _device.GetMaxOutputReportLength(); if (m > command.Length) outLen = m; } catch { }
-                try { int m = _device.GetMaxFeatureReportLength(); if (m > command.Length) featLen = m; } catch { }
-
-                // Output report first unless the collection has none.
-                if (!_useFeatureReports)
+                // Two attempts: a write failure on attempt 0 is treated as a stale
+                // handle (the emu toggle's HidHide cycle-port re-enumerates the pad
+                // and silently kills our open stream) - reconnect once and retry on
+                // the fresh handle. Only a failure on the FRESH handle counts as a
+                // transport problem, and the feature-report fallback only engages on
+                // collections that actually declare feature reports.
+                for (int attempt = 0; attempt < 2; attempt++)
                 {
+                    if (attempt == 1)
+                    {
+                        Logger.Info("Go S HID write hit a stale handle - reconnecting and retrying once");
+                        Disconnect();
+                        if (!Connect())
+                        {
+                            Logger.Warn($"Go S reconnect failed; command [{BitConverter.ToString(command)}] not sent");
+                            return false;
+                        }
+                    }
+
+                    int outLen = 65, featLen = 65;
+                    try { int m = _device.GetMaxOutputReportLength(); if (m > command.Length) outLen = m; } catch { }
+                    try { int m = _device.GetMaxFeatureReportLength(); if (m > command.Length) featLen = m; } catch { }
+
                     try
                     {
-                        _stream.Write(BuildFrame(outLen));
+                        if (_useFeatureReports)
+                            _stream.SetFeature(BuildFrame(featLen));
+                        else
+                            _stream.Write(BuildFrame(outLen));
                         CommandSent?.Invoke(this, command);
                         return true;
                     }
                     catch (Exception ex)
                     {
-                        // Do NOT Disconnect here: the old code did, which made every
-                        // later command return false with no further logging (field
-                        // log showed 2 exceptions for dozens of failed settings).
-                        Logger.Warn($"Go S output-report write [{BitConverter.ToString(command)}] failed: {ex.GetType().Name}: {ex.Message} - trying feature report");
-                        _useFeatureReports = true;
+                        if (attempt == 0)
+                        {
+                            Logger.Warn($"Go S HID write [{BitConverter.ToString(command)}] failed: {ex.GetType().Name}: {ex.Message} - assuming stale handle");
+                            continue;
+                        }
+                        // Fresh handle and the write still failed. Switch transports
+                        // only if this collection can actually do feature reports.
+                        if (!_useFeatureReports && _featureCapable)
+                        {
+                            Logger.Warn("Go S output-report write failed on a fresh handle - switching to feature-report transport");
+                            _useFeatureReports = true;
+                            try
+                            {
+                                _stream.SetFeature(BuildFrame(featLen));
+                                CommandSent?.Invoke(this, command);
+                                return true;
+                            }
+                            catch (Exception ex2)
+                            {
+                                Logger.Warn($"Go S feature-report write [{BitConverter.ToString(command)}] failed: {ex2.GetType().Name}: {ex2.Message}");
+                                return false;
+                            }
+                        }
+                        Logger.Warn($"Go S HID write [{BitConverter.ToString(command)}] failed on a fresh handle: {ex.GetType().Name}: {ex.Message}");
+                        return false;
                     }
                 }
-
-                try
-                {
-                    _stream.SetFeature(BuildFrame(featLen));
-                    CommandSent?.Invoke(this, command);
-                    return true;
-                }
-                catch (Exception ex)
-                {
-                    Logger.Warn($"Go S feature-report write [{BitConverter.ToString(command)}] failed: {ex.GetType().Name}: {ex.Message}");
-                    return false;
-                }
+                return false;
             }
         }
 
