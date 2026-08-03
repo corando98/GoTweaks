@@ -1258,15 +1258,32 @@ namespace XboxGamingBarHelper.ControllerEmulation
             // enabled HidHide suppression (helper saw the hidden device too).
             int addedCount = 0;
             int failedCount = 0;
+            string helperOwnPath = null;
+            try { helperOwnPath = Process.GetCurrentProcess().MainModule?.FileName; } catch { }
             foreach (string appPath in desiredAppPaths)
             {
                 if (registered.Contains(appPath)) continue;
 
+                bool isHelperOwnPath = helperOwnPath != null
+                    && string.Equals(appPath, helperOwnPath, StringComparison.OrdinalIgnoreCase);
                 try
                 {
                     service.AddApplicationPath(appPath);
                     registered.Add(appPath);
                     addedCount++;
+                }
+                catch (Exception ex) when (isHelperOwnPath)
+                {
+                    // The HELPER'S OWN path failing is never benign: once suppression
+                    // engages, HidHide hides the pad from the helper itself. Field
+                    // case 2026-08-03 (Go S tester): added 0/failed 18 incl. this
+                    // path, at Debug - invisible in Info-level log exports. The
+                    // HidHide client validates paths via dos-device conversion and
+                    // throws "doesn't exist" for anything it can't convert
+                    // (WindowsApps dirs, redirected/junctioned profiles), so echo
+                    // the exact path + exception to make the next export decisive.
+                    failedCount++;
+                    Logger.Warn($"HidHide AddApplicationPath FAILED for the helper's own exe '{appPath}': {ex.GetType().Name}: {ex.Message}");
                 }
                 catch (Exception ex) when (
                     ex is System.IO.FileNotFoundException
@@ -1306,7 +1323,7 @@ namespace XboxGamingBarHelper.ControllerEmulation
             bool helperOnAllowlist = !string.IsNullOrWhiteSpace(helperPath) && registered.Contains(helperPath);
             if (addedCount > 0 || failedCount > 0)
             {
-                Logger.Info($"HidHide application registration via API: added {addedCount}, failed {failedCount}, helperAllowlisted={helperOnAllowlist}, totalAllowed={registered.Count}");
+                Logger.Info($"HidHide application registration via API: helperPath='{helperOwnPath ?? "?"}', added {addedCount}, failed {failedCount}, helperAllowlisted={helperOnAllowlist}, totalAllowed={registered.Count}");
             }
             else
             {
