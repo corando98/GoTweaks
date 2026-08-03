@@ -141,6 +141,24 @@ namespace XboxGamingBar
                 LegionDeviceNameText.Text = name;
                 Logger.Info($"Legion device name set to: {name}");
             }
+
+            // Go S settings card only exists for the Go S (its firmware protocol).
+            if (!string.IsNullOrEmpty(name))
+            {
+                bool isGoS = name.IndexOf("Go S", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (GoSSettingsCard != null)
+                {
+                    GoSSettingsCard.Visibility = isGoS ? Visibility.Visible : Visibility.Collapsed;
+                }
+                // The left/right controller cards describe DETACHABLE halves — the
+                // Go S is unibody, so they can only ever report "Detached" with no
+                // battery or firmware data, which reads as a bug (field video
+                // 2026-08-01). Hide the whole card on Go S.
+                if (LegionControllerHalvesCard != null)
+                {
+                    LegionControllerHalvesCard.Visibility = isGoS ? Visibility.Collapsed : Visibility.Visible;
+                }
+            }
         }
 
         /// <summary>
@@ -162,8 +180,11 @@ namespace XboxGamingBar
         }
 
         /// <summary>
-        /// Shows or hides the Lighting section based on device support.
-        /// Legion Go S has a different HID structure, so RGB lighting control doesn't work.
+        /// Shows or hides the Lighting section based on device support (helper-driven
+        /// via DeviceSupportsRgbLighting). NOTE: the Go S DOES support lighting — it
+        /// has its own command set in LegionGoSController and LegionGoSConfig reports
+        /// SupportsRgbLighting=true, so the section is shown there. (The old comment
+        /// here claimed otherwise and predates that implementation.)
         /// </summary>
         private void SetLightingSectionVisibility(bool visible)
         {
@@ -742,6 +763,7 @@ namespace XboxGamingBar
         {
             try
             {
+                Logger.Info($"QuickDriverUpdatesTile_Click: legionPill visible={LegionNavItem?.Visibility}, checked={LegionNavItem?.IsChecked}");
                 // Switch to Legion tab first (idempotent if already selected). This is
                 // user-driven (they tapped a Quick-tab shortcut), so pre-arm with the
                 // destination tag so the nav drift guard accepts the change.

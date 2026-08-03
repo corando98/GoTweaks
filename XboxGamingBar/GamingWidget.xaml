@@ -706,6 +706,21 @@
                                 </Grid>
                             </StackPanel>
                         </Border>
+
+                        <!-- Done: dismisses the Setup tab (overrides auto-show and the
+                             "Show Setup tab" toggle until the user re-enables it). -->
+                        <Button x:Name="SetupDoneButton"
+                                Content="Done"
+                                Click="SetupDone_Click"
+                                HorizontalAlignment="Stretch"
+                                Margin="0,10,0,0"
+                                Padding="0,10"
+                                FontSize="14"
+                                Background="#3E434B"
+                                Foreground="#FFFFFF"
+                                BorderBrush="#6B7584"
+                                BorderThickness="1"
+                                CornerRadius="6"/>
                     </StackPanel>
                 </ScrollViewer>
 
@@ -7200,8 +7215,134 @@
                               BringIntoViewOnFocusChange="True">
                     <StackPanel Padding="16,8,16,16">
 
+                        <!-- Legion Go S device settings (documented Go S firmware protocol).
+                             Visible only when the detected device is a Go S. -->
+                        <Border x:Name="GoSSettingsCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
+                            <StackPanel>
+                                <TextBlock Text="Legion Go S" Style="{StaticResource CardTitleStyle}"/>
+                                <TextBlock Text="Device settings for the Go S controller firmware"
+                                           Style="{StaticResource CardCaptionStyle}" TextWrapping="Wrap"/>
+
+                                <!-- Unibody device: one image, and the MCU/firmware
+                                     line the Go S reports just like the detachable
+                                     models do. -->
+                                <Image Source="ms-appx:///Assets/LegionGoSController.svg"
+                                       MaxHeight="96"
+                                       Stretch="Uniform"
+                                       HorizontalAlignment="Center"
+                                       Margin="0,12,0,0"/>
+                                <TextBlock x:Name="GoSDeviceInfoText"
+                                           Text="Reading device info..."
+                                           FontSize="11"
+                                           Foreground="#888888"
+                                           HorizontalAlignment="Center"
+                                           TextAlignment="Center"
+                                           TextWrapping="Wrap"
+                                           Margin="0,8,0,0"/>
+
+                                <Grid Margin="0,12,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                        <TextBlock Text="Polling rate" FontSize="14" Foreground="#FFFFFF"/>
+                                        <TextBlock Text="Higher = lower latency, more battery drain" FontSize="11" Foreground="#888888"/>
+                                    </StackPanel>
+                                    <ComboBox Style="{StaticResource ModernComboBoxStyle}" x:Name="GoSPollRateComboBox" Grid.Column="1" Width="130" VerticalAlignment="Center">
+                                        <ComboBoxItem Content="125 Hz" Tag="0"/>
+                                        <ComboBoxItem Content="250 Hz" Tag="1"/>
+                                        <ComboBoxItem Content="500 Hz" Tag="2"/>
+                                        <ComboBoxItem Content="1000 Hz" Tag="3"/>
+                                    </ComboBox>
+                                </Grid>
+
+                                <Grid Margin="0,12,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                        <TextBlock Text="D-pad mode" FontSize="14" Foreground="#FFFFFF"/>
+                                        <TextBlock Text="4-way blocks diagonals (fighting games)" FontSize="11" Foreground="#888888"/>
+                                    </StackPanel>
+                                    <ComboBox Style="{StaticResource ModernComboBoxStyle}" x:Name="GoSDpadModeComboBox" Grid.Column="1" Width="130" VerticalAlignment="Center">
+                                        <ComboBoxItem Content="8-way" Tag="0"/>
+                                        <ComboBoxItem Content="4-way" Tag="1"/>
+                                    </ComboBox>
+                                </Grid>
+
+                                <Grid Margin="0,12,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                        <TextBlock Text="Touchpad" FontSize="14" Foreground="#FFFFFF"/>
+                                        <TextBlock Text="Disable if your palm keeps hitting it" FontSize="11" Foreground="#888888"/>
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="GoSTouchpadToggle" Grid.Column="1" IsOn="True" Style="{StaticResource ModernToggleStyle}"/>
+                                </Grid>
+
+                                <Grid Margin="0,12,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                        <TextBlock Text="Touchpad vibration" FontSize="14" Foreground="#FFFFFF"/>
+                                        <TextBlock Text="Haptic buzz on tap and click" FontSize="11" Foreground="#888888"/>
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="GoSTouchpadVibrationToggle" Grid.Column="1" IsOn="True" Style="{StaticResource ModernToggleStyle}"/>
+                                </Grid>
+
+                                <Grid Margin="0,12,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                        <TextBlock Text="Touchpad mode" FontSize="14" Foreground="#FFFFFF"/>
+                                        <TextBlock Text="Relative moves the cursor like a laptop touchpad; absolute maps 1:1" FontSize="11" Foreground="#888888" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <ComboBox Style="{StaticResource ModernComboBoxStyle}" x:Name="GoSTouchpadModeComboBox" Grid.Column="1" Width="130" VerticalAlignment="Center">
+                                        <ComboBoxItem Content="Relative" Tag="0"/>
+                                        <ComboBoxItem Content="Absolute" Tag="1"/>
+                                    </ComboBox>
+                                </Grid>
+
+                                
+
+                                <Grid Margin="0,12,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                        <TextBlock Text="Gyro sensor" FontSize="14" Foreground="#FFFFFF"/>
+                                        <TextBlock Text="IMU master enable" FontSize="11" Foreground="#888888"/>
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="GoSImuToggle" Grid.Column="1" IsOn="True" Style="{StaticResource ModernToggleStyle}"/>
+                                </Grid>
+
+                                <Grid Margin="0,12,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                        <TextBlock Text="Gyro passthrough (experimental)" FontSize="14" Foreground="#FFFFFF"/>
+                                        <TextBlock Text="Streams raw motion data into the gamepad report. Leave off unless testing."
+                                                   FontSize="11" Foreground="#888888" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="GoSImuBypassToggle" Grid.Column="1" IsOn="False" Style="{StaticResource ModernToggleStyle}"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+
                         <!-- Controller Status Card -->
-                        <Border Style="{StaticResource CardStyle}">
+                        <Border x:Name="LegionControllerHalvesCard" Style="{StaticResource CardStyle}">
                             <StackPanel>
                                 <!-- Left Controller / Device Glyph / Right Controller, flanking row.
                                      All three boxes share the same height; the middle box carries the
@@ -9943,6 +10084,8 @@
                                 </StackPanel>
                             </StackPanel>
                         </Border>
+
+                        
 
                     </StackPanel>
                 </ScrollViewer>

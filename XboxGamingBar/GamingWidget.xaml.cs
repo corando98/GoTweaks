@@ -900,6 +900,16 @@ namespace XboxGamingBar
         private readonly LegionRightTriggerEndProperty legionRightTriggerEnd;
         private readonly LegionHairTriggersProperty legionHairTriggers;
 
+        // Legion Go S device settings (Legion tab card, Go S only)
+        private readonly IntTagComboProperty goSPollRate;
+        private readonly IntTagComboProperty goSDpadMode;
+        private readonly WidgetToggleProperty goSTouchpadEnabled;
+        private readonly WidgetToggleProperty goSTouchpadVibration;
+        private readonly IntTagComboProperty goSTouchpadMode;
+        private readonly WidgetToggleProperty goSImuEnabled;
+        private readonly WidgetToggleProperty goSImuBypass;
+        private readonly GoSDeviceInfoWidgetProperty goSDeviceInfo;
+
         // Touchpad vibration property (GLOBAL setting)
         private readonly LegionTouchpadVibrationProperty legionTouchpadVibration;
 
@@ -1634,6 +1644,23 @@ namespace XboxGamingBar
             legionRightTriggerEnd = new LegionRightTriggerEndProperty(LegionRightTriggerEndSlider, this);
             legionHairTriggers = new LegionHairTriggersProperty(LegionHairTriggersToggle, this);
 
+            // Legion Go S device settings (defaults mirror the helper's persisted defaults)
+            goSPollRate = new IntTagComboProperty(3, Shared.Enums.Function.GoS_PollRate, GoSPollRateComboBox, this);
+            goSDpadMode = new IntTagComboProperty(0, Shared.Enums.Function.GoS_DpadMode, GoSDpadModeComboBox, this);
+            goSTouchpadEnabled = new WidgetToggleProperty(true, Shared.Enums.Function.GoS_TouchpadEnabled, GoSTouchpadToggle, this);
+            goSTouchpadVibration = new WidgetToggleProperty(true, Shared.Enums.Function.GoS_TouchpadVibration, GoSTouchpadVibrationToggle, this);
+            goSTouchpadMode = new IntTagComboProperty(0, Shared.Enums.Function.GoS_TouchpadMode, GoSTouchpadModeComboBox, this);
+            goSImuEnabled = new WidgetToggleProperty(true, Shared.Enums.Function.GoS_ImuEnabled, GoSImuToggle, this);
+            goSImuBypass = new WidgetToggleProperty(false, Shared.Enums.Function.GoS_ImuBypass, GoSImuBypassToggle, this);
+            goSDeviceInfo = new GoSDeviceInfoWidgetProperty();
+            goSDeviceInfo.SetInfoCallback(info =>
+            {
+                _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () =>
+                {
+                    if (GoSDeviceInfoText != null) GoSDeviceInfoText.Text = string.IsNullOrEmpty(info) ? "—" : info;
+                });
+            });
+
             // Touchpad vibration property (GLOBAL setting)
             legionTouchpadVibration = new LegionTouchpadVibrationProperty(LegionTouchpadVibrationComboBox, this);
 
@@ -2017,6 +2044,14 @@ namespace XboxGamingBar
                 legionRightTriggerStart,
                 legionRightTriggerEnd,
                 legionHairTriggers,
+                goSPollRate,
+                goSDpadMode,
+                goSTouchpadEnabled,
+                goSTouchpadVibration,
+                goSTouchpadMode,
+                goSImuEnabled,
+                goSImuBypass,
+                goSDeviceInfo,
                 tdpMethod,
                 emulationBackend,
                 usbipInstalled,

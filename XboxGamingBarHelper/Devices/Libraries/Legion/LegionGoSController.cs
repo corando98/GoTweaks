@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using HidSharp;
@@ -55,6 +56,10 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
 
         private HidDevice _device;
         private HidStream _stream;
+        // True when the chosen collection exposes no output reports and commands
+        // must ride feature reports instead (field log 2026-08-01: "Can't write to
+        // this device" on every config/RGB write).
+        private bool _useFeatureReports;
         private bool _disposed;
         private RgbMode? _currentMode;
         private readonly object _deviceLock = new object();
@@ -117,39 +122,78 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                         .Where(d => d.VendorID == VendorId &&
                                     ProductIds.Contains(d.ProductID));
 
+                    // Survey EVERY VID/PID collection - capabilities AND usage.
+                    // Two field failures taught us the shape of this problem:
+                    // 2026-08-01 log: the 0xFFA0-usage collection we picked exposes
+                    // no output reports ("Can't write to this device" on every
+                    // config/RGB write). Handheld Companion (working Go S lighting
+                    // on Windows, LegionGoSZ1.IsReady) does NOT select by usage at
+                    // all - it takes the collection whose input AND output report
+                    // lengths are exactly 65. Mirror that as the primary criterion,
+                    // across ALL collections, since the config interface may not
+                    // surface usage 0xFFA0/0x0001 through HidSharp's descriptor
+                    // parse at all.
+                    var candidates = new List<Tuple<HidDevice, int, int, int, bool>>();
                     foreach (var device in devices)
                     {
                         try
                         {
-                            // Check usage page and usage
-                            var reportDescriptor = device.GetReportDescriptor();
-                            foreach (var deviceItem in reportDescriptor.DeviceItems)
+                            bool usageMatch = false;
+                            try
                             {
-                                foreach (var usage in deviceItem.Usages.GetAllValues())
+                                var reportDescriptor = device.GetReportDescriptor();
+                                foreach (var deviceItem in reportDescriptor.DeviceItems)
                                 {
-                                    var usagePage = (usage >> 16) & 0xFFFF;
-                                    var usageId = usage & 0xFFFF;
-
-                                    if (usagePage == UsagePage && usageId == Usage)
+                                    foreach (var usage in deviceItem.Usages.GetAllValues())
                                     {
-                                        // Found matching device
-                                        _device = device;
-                                        _stream = device.Open();
-                                        _currentMode = null;
-
-                                        ConnectionChanged?.Invoke(this, true);
-                                        return true;
+                                        if (((usage >> 16) & 0xFFFF) == UsagePage && (usage & 0xFFFF) == Usage)
+                                        {
+                                            usageMatch = true;
+                                            break;
+                                        }
                                     }
+                                    if (usageMatch) break;
                                 }
                             }
+                            catch { /* descriptor parse failure - still a length candidate */ }
+
+                            int maxIn = 0, maxOut = 0, maxFeature = 0;
+                            try { maxIn = device.GetMaxInputReportLength(); } catch { }
+                            try { maxOut = device.GetMaxOutputReportLength(); } catch { }
+                            try { maxFeature = device.GetMaxFeatureReportLength(); } catch { }
+                            candidates.Add(Tuple.Create(device, maxIn, maxOut, maxFeature, usageMatch));
+                            Logger.Info($"Go S HID candidate: in={maxIn}, out={maxOut}, feature={maxFeature}, usage0xFFA0={usageMatch}, path={device.DevicePath}");
                         }
                         catch
                         {
-                            // Try next device
                             continue;
                         }
                     }
 
+                    // Selection order:
+                    //   1. HC's criterion: input==65 && output==65 (the config pipe).
+                    //   2. Usage-matched collection with writable output reports.
+                    //   3. Any collection with writable output reports.
+                    //   4. Usage-matched feature-capable, then usage-matched anything
+                    //      (never regress to "no device found").
+                    var chosen = candidates.FirstOrDefault(c => c.Item2 == 65 && c.Item3 == 65)
+                              ?? candidates.FirstOrDefault(c => c.Item5 && c.Item3 > 0)
+                              ?? candidates.FirstOrDefault(c => c.Item3 > 0)
+                              ?? candidates.FirstOrDefault(c => c.Item5 && c.Item4 > 0)
+                              ?? candidates.FirstOrDefault(c => c.Item5);
+
+                    if (chosen != null)
+                    {
+                        _device = chosen.Item1;
+                        _stream = chosen.Item1.Open();
+                        _useFeatureReports = chosen.Item3 <= 0 && chosen.Item4 > 0;
+                        _currentMode = null;
+                        Logger.Info($"Go S config interface opened: in={chosen.Item2}, out={chosen.Item3}, feature={chosen.Item4}, usage0xFFA0={chosen.Item5}, transport={(_useFeatureReports ? "feature-report" : "output-report")}");
+                        ConnectionChanged?.Invoke(this, true);
+                        return true;
+                    }
+
+                    Logger.Warn("Go S config interface not found (no VID/PID collection usable)");
                     return false;
                 }
                 catch
@@ -208,6 +252,181 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
             return SendCommand(new byte[] { 0x04, 0x01, (byte)(xinput ? 0x00 : 0x01) });
         }
 
+        // --- Documented Go S device settings (hid-lenovo-go-s.c feature indexes) ---
+
+        /// <summary>Polling rate: 0=125, 1=250, 2=500, 3=1000 Hz. [0x04, 0x10, idx]</summary>
+        public bool SetPollRate(int index)
+        {
+            return SendCommand(new byte[] { 0x04, 0x10, (byte)Clamp(index, 0, 3) });
+        }
+
+        /// <summary>D-pad mode: 0=8-way, 1=4-way. [0x04, 0x11, idx]</summary>
+        public bool SetDpadMode(int index)
+        {
+            return SendCommand(new byte[] { 0x04, 0x11, (byte)Clamp(index, 0, 1) });
+        }
+
+        /// <summary>Touchpad master enable. [0x04, 0x08, 0/1]</summary>
+        public bool SetTouchpadEnabled(bool enabled)
+        {
+            return SendCommand(new byte[] { 0x04, 0x08, (byte)(enabled ? 0x01 : 0x00) });
+        }
+
+        /// <summary>
+        /// Touchpad haptic feedback (the buzz on tap/click). [0x08, 0x03, 0/1]
+        ///
+        /// Command 0x08 is NOT in the Linux driver's documented command set
+        /// (01-06, 0F, 10, DF); taken from Handheld Companion's working Go S
+        /// implementation, which writes it alongside the touchpad mode.
+        /// </summary>
+        public bool SetTouchpadVibration(bool enabled)
+        {
+            return SendCommand(new byte[] { 0x08, 0x03, (byte)(enabled ? 0x01 : 0x00) });
+        }
+
+        /// <summary>IMU (gyro) master enable. [0x04, 0x07, 0/1]</summary>
+        public bool SetImuEnabled(bool enabled)
+        {
+            return SendCommand(new byte[] { 0x04, 0x07, (byte)(enabled ? 0x01 : 0x00) });
+        }
+
+        /// <summary>Raw IMU passthrough into the gamepad HID stream (experimental).
+        /// [0x04, 0x05, 0/1]</summary>
+        public bool SetImuBypass(bool enabled)
+        {
+            return SendCommand(new byte[] { 0x04, 0x05, (byte)(enabled ? 0x01 : 0x00) });
+        }
+
+        /// <summary>Mouse-wheel step size. [0x04, 0x12, step]</summary>
+        public bool SetMouseWheelStep(int step)
+        {
+            return SendCommand(new byte[] { 0x04, 0x12, (byte)Clamp(step, 1, 10) });
+        }
+
+        /// <summary>Touchpad relative/absolute mode for the WINDOWS slot (the Go S
+        /// stores the mode per OS). [0x06, 0x03, 0=relative/1=absolute]</summary>
+        public bool SetTouchpadWindowsMode(bool absolute)
+        {
+            return SendCommand(new byte[] { 0x06, 0x03, (byte)(absolute ? 0x01 : 0x00) });
+        }
+
+        // --- GET queries (write GET frame, read matching input report) ---
+
+        /// <summary>
+        /// Sends a GET command and reads response reports until one whose first
+        /// payload byte matches <paramref name="cmd"/> arrives (the Go S answers on
+        /// the same interface; unrelated status frames are skipped).
+        /// </summary>
+        private bool TryQuery(byte cmd, byte subCmd, out byte[] response, int timeoutMs = 500)
+        {
+            response = null;
+            lock (_deviceLock)
+            {
+                if (!IsConnected || _stream == null)
+                    return false;
+
+                try
+                {
+                    int reportLength = 65;
+                    try
+                    {
+                        int maxLen = _device.GetMaxOutputReportLength();
+                        if (maxLen > 2) reportLength = maxLen;
+                    }
+                    catch { }
+
+                    byte[] frame = new byte[reportLength];
+                    frame[0] = 0x00;
+                    frame[1] = cmd;
+                    frame[2] = subCmd;
+                    _stream.Write(frame);
+
+                    int oldTimeout = _stream.ReadTimeout;
+                    _stream.ReadTimeout = timeoutMs;
+                    try
+                    {
+                        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+                        byte[] buf = new byte[Math.Max(65, _device.GetMaxInputReportLength())];
+                        while (DateTime.UtcNow < deadline)
+                        {
+                            int read = _stream.Read(buf, 0, buf.Length);
+                            if (read < 3) continue;
+                            // buf[0] = report ID (0), payload starts at 1: [cmd, sub, data...]
+                            if (buf[1] != cmd) continue;
+                            response = new byte[read - 1];
+                            Array.Copy(buf, 1, response, 0, read - 1);
+                            return true;
+                        }
+                    }
+                    finally
+                    {
+                        try { _stream.ReadTimeout = oldTimeout; } catch { }
+                    }
+                    return false;
+                }
+                catch (Exception ex)
+                {
+                    Logger.Debug($"Go S query [{cmd:X2} {subCmd:X2}] failed: {ex.Message}");
+                    return false;
+                }
+            }
+        }
+
+        /// <summary>Firmware version (GET_VERSION 0x01; u32 LE right after the cmd byte).</summary>
+        public bool TryGetFirmwareVersion(out uint version)
+        {
+            version = 0;
+            if (!TryQuery(0x01, 0x00, out var resp) || resp.Length < 5) return false;
+            version = BitConverter.ToUInt32(resp, 1);
+            return true;
+        }
+
+        /// <summary>12-byte MCU ID (GET_MCU_ID 0x02; starts at the sub_cmd byte).</summary>
+        public bool TryGetMcuId(out string mcuId)
+        {
+            mcuId = null;
+            if (!TryQuery(0x02, 0x00, out var resp) || resp.Length < 13) return false;
+            mcuId = BitConverter.ToString(resp, 1, 12).Replace("-", "");
+            return true;
+        }
+
+        /// <summary>Reads one GET_GAMEPAD_CFG (0x03) value by feature index — the
+        /// readback half of every setting we write. Used by the connect-time
+        /// diagnostics so remote logs show applied-vs-actual without hardware on
+        /// hand.</summary>
+        public bool TryGetGamepadCfg(byte featureIndex, out byte value)
+        {
+            value = 0;
+            if (!TryQuery(0x03, featureIndex, out var resp) || resp.Length < 3) return false;
+            value = resp[2];
+            return true;
+        }
+
+        /// <summary>Production-line probe (GET_PL_TEST 0xDF): sub 0x02=touchpad mfr
+        /// (1=BetterLife, 2=SIPO), 0x03=IMU mfr (1=Bosch, 2=ST), 0x04=touchpad ver.</summary>
+        public bool TryGetPlTestByte(byte subCommand, out byte value)
+        {
+            value = 0;
+            if (!TryQuery(0xDF, subCommand, out var resp) || resp.Length < 3) return false;
+            value = resp[2];
+            return true;
+        }
+
+        /// <summary>
+        /// Composes a one-line diagnostics string (firmware, MCU id, touchpad/IMU
+        /// manufacturer). Manufacturer variance is real hardware variance (BetterLife
+        /// vs SIPO touchpads, Bosch vs ST IMUs) and explains per-unit field behavior.
+        /// </summary>
+        public string BuildDeviceInfoString()
+        {
+            var parts = new System.Collections.Generic.List<string>();
+            if (TryGetFirmwareVersion(out uint fw)) parts.Add($"FW {fw >> 24 & 0xFF}.{fw >> 16 & 0xFF}.{fw >> 8 & 0xFF}.{fw & 0xFF}");
+            if (TryGetMcuId(out string mcu)) parts.Add($"MCU {mcu.Substring(0, Math.Min(8, mcu.Length))}…");
+            if (TryGetPlTestByte(0x02, out byte tp)) parts.Add($"Touchpad {(tp == 1 ? "BetterLife" : tp == 2 ? "SIPO" : $"#{tp}")}");
+            if (TryGetPlTestByte(0x03, out byte imu)) parts.Add($"IMU {(imu == 1 ? "Bosch" : imu == 2 ? "ST" : $"#{imu}")}");
+            return parts.Count > 0 ? string.Join(" • ", parts) : "";
+        }
+
         #endregion
 
         #region RGB Control Methods
@@ -240,9 +459,22 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
         }
 
         /// <summary>
+        /// Selects the CUSTOM light mode so user profiles take effect. The firmware
+        /// ships in "dynamic" mode where the three user profiles are ignored —
+        /// writing them without this select changes nothing visible
+        /// (hid-lenovo-go-s.c LIGHT_MODE_SEL: 0=dynamic, 1=custom).
+        ///
+        /// HID Command: [0x10, 0x01, 0x01]
+        /// </summary>
+        public bool SelectCustomLightMode()
+        {
+            return SendCommand(new byte[] { 0x10, 0x01, 0x01 });
+        }
+
+        /// <summary>
         /// Sets the RGB profile settings.
         ///
-        /// HID Command: [0x10, profile+2, mode, R, G, B, brightness (0-63), speed (0-63)]
+        /// HID Command: [0x10, profile+2, mode, R, G, B, brightness (0-100), speed (0-100)]
         /// </summary>
         /// <param name="profile">Profile number (1, 2, or 3).</param>
         /// <param name="mode">RGB mode.</param>
@@ -261,9 +493,11 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
         {
             profile = (byte)Clamp(profile, 1, 3);
 
-            // Convert brightness and speed from 0.0-1.0 to 0-63
-            byte brightnessValue = (byte)Clamp((int)(64 * brightness), 0, 63);
-            byte speedValue = (byte)Clamp((int)(64 * speed), 0, 63);
+            // 0-100 scale per the reference driver (rgb_speed_store validates 0-100;
+            // brightness is the LED class max, also 100) — the old 0-63 scaling made
+            // everything dim/slow at best.
+            byte brightnessValue = (byte)Clamp((int)(100 * brightness), 0, 100);
+            byte speedValue = (byte)Clamp((int)(100 * speed), 0, 100);
 
             var command = new byte[]
             {
@@ -341,7 +575,13 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                         return false;
                     Thread.Sleep(CommandDelayMs);
 
-                    // Step 2: Load profile
+                    // Step 2: Custom light mode — without this the firmware stays in
+                    // "dynamic" mode and ignores the user profiles entirely.
+                    if (!SelectCustomLightMode())
+                        return false;
+                    Thread.Sleep(CommandDelayMs);
+
+                    // Step 3: Load profile
                     if (!LoadRgbProfile(profile))
                         return false;
                     Thread.Sleep(CommandDelayMs);
@@ -384,6 +624,8 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
 
         #region HID Communication
 
+        private static readonly NLog.Logger Logger = NLog.LogManager.GetCurrentClassLogger();
+
         private bool SendCommand(byte[] command)
         {
             lock (_deviceLock)
@@ -391,15 +633,50 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                 if (!IsConnected || _stream == null)
                     return false;
 
+                // The Go S MCU speaks fixed 64-byte frames with the command byte
+                // FIRST (hid-lenovo-go-s.c mcu_property_out pads every frame to
+                // GO_S_PACKET_SIZE=64 on an unnumbered report). On Windows that is a
+                // report-ID 0x00 prefix + the frame.
+                byte[] BuildFrame(int length)
+                {
+                    byte[] f = new byte[length];
+                    f[0] = 0x00; // report ID (unnumbered)
+                    Array.Copy(command, 0, f, 1, Math.Min(command.Length, length - 1));
+                    return f;
+                }
+
+                int outLen = 65, featLen = 65;
+                try { int m = _device.GetMaxOutputReportLength(); if (m > command.Length) outLen = m; } catch { }
+                try { int m = _device.GetMaxFeatureReportLength(); if (m > command.Length) featLen = m; } catch { }
+
+                // Output report first unless the collection has none.
+                if (!_useFeatureReports)
+                {
+                    try
+                    {
+                        _stream.Write(BuildFrame(outLen));
+                        CommandSent?.Invoke(this, command);
+                        return true;
+                    }
+                    catch (Exception ex)
+                    {
+                        // Do NOT Disconnect here: the old code did, which made every
+                        // later command return false with no further logging (field
+                        // log showed 2 exceptions for dozens of failed settings).
+                        Logger.Warn($"Go S output-report write [{BitConverter.ToString(command)}] failed: {ex.GetType().Name}: {ex.Message} - trying feature report");
+                        _useFeatureReports = true;
+                    }
+                }
+
                 try
                 {
-                    _stream.Write(command);
+                    _stream.SetFeature(BuildFrame(featLen));
                     CommandSent?.Invoke(this, command);
                     return true;
                 }
-                catch
+                catch (Exception ex)
                 {
-                    Disconnect();
+                    Logger.Warn($"Go S feature-report write [{BitConverter.ToString(command)}] failed: {ex.GetType().Name}: {ex.Message}");
                     return false;
                 }
             }

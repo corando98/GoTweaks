@@ -35,8 +35,16 @@ namespace XboxGamingBarHelper.Labs
             Logger.Info("Starting HidHide installation via winget...");
             if (!TryInstallViaWinget())
             {
-                Logger.Warn("HidHide installation via winget failed");
-                return false;
+                // Field failure 2026-07-31 (Go S): winget exits 0x8A150014 within
+                // seconds even with both accept flags — source-layer init failing
+                // under the elevated helper context. Fall back to the pinned GitHub
+                // release, same pattern as the usbip-win2 installer.
+                Logger.Warn("HidHide installation via winget failed — falling back to direct download");
+                if (!TryInstallViaDirectDownload())
+                {
+                    Logger.Warn("HidHide direct-download installation failed");
+                    return false;
+                }
             }
 
             bool installed = IsInstalled();
@@ -74,9 +82,68 @@ namespace XboxGamingBarHelper.Labs
             return false;
         }
 
+        // Pinned Nefarius release, mirroring the usbip-win2 installer approach.
+        // The .exe is a WiX bundle: /quiet /norestart is its silent mode; exit 3010
+        // = success-needs-reboot. IsInstalled() re-verification after the run is
+        // the real success signal either way.
+        private const string HidHideDirectDownloadUrl =
+            "https://github.com/nefarius/HidHide/releases/download/v1.5.230.0/HidHide_1.5.230_x64.exe";
+
+        private static bool TryInstallViaDirectDownload()
+        {
+            string tempPath = Path.Combine(Path.GetTempPath(), "HidHide_setup.exe");
+            try
+            {
+                Logger.Info($"Downloading HidHide installer from {HidHideDirectDownloadUrl}...");
+                using (var client = new Core.TimedWebClient(TimeSpan.FromSeconds(120)))
+                {
+                    client.Headers.Add("User-Agent", "GoTweaks/1.0");
+                    client.DownloadFile(HidHideDirectDownloadUrl, tempPath);
+                }
+                Logger.Info($"HidHide installer downloaded to {tempPath}");
+
+                var startInfo = new ProcessStartInfo
+                {
+                    FileName = tempPath,
+                    Arguments = "/quiet /norestart",
+                    UseShellExecute = true,
+                    Verb = "runas",
+                    WindowStyle = ProcessWindowStyle.Hidden,
+                };
+                using (Process process = Process.Start(startInfo))
+                {
+                    if (process == null)
+                    {
+                        Logger.Warn("HidHide direct installer failed to start (UAC cancelled?)");
+                        return false;
+                    }
+                    if (!process.WaitForExit(300000))
+                    {
+                        try { process.Kill(); } catch { }
+                        Logger.Warn("HidHide direct installation timed out after 5 minutes");
+                        return false;
+                    }
+                    Logger.Info($"HidHide direct installer exited with code {process.ExitCode}");
+                    return process.ExitCode == 0 || process.ExitCode == 3010;
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"HidHide direct-download install failed: {ex.Message}");
+                return false;
+            }
+            finally
+            {
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+            }
+        }
+
         private static bool RunWingetInstall(string executable)
         {
-            string arguments = $"install --id {HidHideWingetId} -e --accept-package-agreements --accept-source-agreements --silent --disable-interactivity";
+            // --source winget: pins resolution to the community repo so the msstore
+            // source (which needs its own per-context agreement/init and is the
+            // usual 0x8A150014 culprit) is never touched.
+            string arguments = $"install --id {HidHideWingetId} -e --source winget --accept-package-agreements --accept-source-agreements --silent --disable-interactivity";
 
             try
             {

@@ -36,6 +36,22 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
         /// and replay joystick-as-mouse firmware state.
         /// </summary>
         public event Action ControllerReconnected;
+
+        /// <summary>
+        /// Fired when a half's docked/detached state changes (parsed from the b0:01
+        /// status frame). Suppression subscribes to re-run its enable pass: the
+        /// enable-time detached probe RACES this discovery on helper start (field
+        /// log 2026-07-30: enable at 13:22:28.53 chose hideMode=1, dock state
+        /// "L=detached R=detached" arrived at 13:22:28.72), leaving the Xbox bridge
+        /// devnode uncloaked until the next unrelated re-assert.
+        /// </summary>
+        public event Action ControllerDockStateChanged;
+
+        internal void RaiseControllerDockStateChanged()
+        {
+            try { ControllerDockStateChanged?.Invoke(); }
+            catch (Exception ex) { Logger.Warn($"ControllerDockStateChanged handler threw: {ex.Message}"); }
+        }
         private bool isControllerConnected = false;
         private bool isGoSControllerConnected = false;  // Tracks Go S RGB controller connection
 
@@ -582,6 +598,9 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
             LegionLeftStickDeadzone = new LegionLeftStickDeadzoneProperty(leftStickDeadzone, this);
             LegionRightStickDeadzone = new LegionRightStickDeadzoneProperty(rightStickDeadzone, this);
 
+            // Legion Go S device settings (poll rate, d-pad mode, touchpad, IMU, diagnostics)
+            InitGoSSettingsProperties();
+
             // Initialize trigger travel properties
             LegionLeftTriggerStart = new LegionLeftTriggerStartProperty(0, this);
             LegionLeftTriggerEnd = new LegionLeftTriggerEndProperty(0, this);
@@ -856,6 +875,9 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                                 // frames don't apply on this device.
                                 Labs.LegionButtonMonitor.GoSAutoSleepWriter =
                                     (min) => goSController?.SetAutoSleepTime(min) ?? false;
+                                // Delayed one-shot: device diagnostics + persisted
+                                // Go S settings reapply + config readback logging.
+                                ApplyGoSDeviceSettingsOnConnect();
                             }
                             else
                             {
@@ -3331,11 +3353,28 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
         {
             try
             {
-                // Read fan RPM for internal use (OSD)
-                var fanResult = wmiService.GetCpuFanSpeed();
-                if (fanResult.Success && fanResult.Result.HasValue)
+                // Read fan RPM for internal use (OSD). Prefer the EC register when
+                // PawnIO access is already up (fan-curve users): GetCurrentFanRpm is
+                // a port read (~free) vs a ~30ms WMI round-trip - the single largest
+                // line in the idle Update-timings breakdown (2026-08-03). WMI stays
+                // the fallback for units without EC access.
+                bool gotEcRpm = false;
+                if (legionEcAccess != null && legionEcAccess.IsAvailable)
                 {
-                    cpuFanSpeed = fanResult.Result.Value;
+                    try
+                    {
+                        int ecRpm = legionEcAccess.GetCurrentFanRpm();
+                        if (ecRpm >= 0) { cpuFanSpeed = ecRpm; gotEcRpm = true; }
+                    }
+                    catch { /* fall through to WMI */ }
+                }
+                if (!gotEcRpm)
+                {
+                    var fanResult = wmiService.GetCpuFanSpeed();
+                    if (fanResult.Success && fanResult.Result.HasValue)
+                    {
+                        cpuFanSpeed = fanResult.Result.Value;
+                    }
                 }
 
                 // Always push RPM so the OSD + quick-settings fan readout shows a value

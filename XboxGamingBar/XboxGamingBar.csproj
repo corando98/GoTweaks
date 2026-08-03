@@ -123,6 +123,7 @@
     <Compile Include="Data\ViiperJoyconGyroPerHalfProperty.cs" />
     <Compile Include="Data\InstallUsbipProperty.cs" />
     <Compile Include="Data\HidHideInstalledProperty.cs" />
+    <Compile Include="Data\GoSDeviceInfoWidgetProperty.cs" />
     <Compile Include="Data\InstallHidHideProperty.cs" />
     <Compile Include="Data\SetupWarningsProperty.cs" />
     <Compile Include="Data\ViiperAlternateGyroConventionProperty.cs" />
