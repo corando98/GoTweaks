@@ -30,7 +30,19 @@ namespace XboxGamingBarHelper.Labs
     {
         private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
 
-        private const int EffectTickMs = 16;       // ~60Hz
+        // ~30Hz while an effect is actually animating. The LEDs are diffused rings
+        // showing blend-to-static fades - 30Hz is visually identical to 60Hz there,
+        // and the MCU write path never benefited from more (WriteMinIntervalMs
+        // already throttles the HID writes). Halves the animating wake rate.
+        private const int EffectTickMs = 33;
+        // Idle tick: nothing is decaying, no trigger pulled, no restore pending. The
+        // loop only needs to NOTICE new activity; button flashes additionally wake it
+        // instantly via _effectWake, so idling slower costs no visible flash latency.
+        private const int EffectIdleTickMs = 48;
+        // Ambient modes (battery charge / CPU temp) drift over seconds - 4Hz is plenty.
+        private const int EffectAmbientTickMs = 250;
+        private readonly System.Threading.AutoResetEvent _effectWake = new System.Threading.AutoResetEvent(false);
+        private long _lastDecayTickUtc; // wall-clock base for decay dt (see EffectLoop)
         // Below the tick period on purpose: with the two equal (16/16), scheduler jitter made
         // roughly every other tick land just inside the window and get DROPPED by the rate
         // limiter — which is why flash decays sometimes eased back smoothly and sometimes
@@ -68,6 +80,16 @@ namespace XboxGamingBarHelper.Labs
         // static modes (pulse/rainbow/spiral) run at rest and makes the return authoritative
         // rather than dependent on a single dedupe-able solid write.
         private bool _triggerEngaged;
+
+        // Deferred base-profile restore. Handing the RGB back to the static system
+        // IMMEDIATELY on every flash decay re-activates the firmware profile slot,
+        // which restarts ANIMATED base modes (Spiral etc.) from frame zero — with
+        // steady input and a short decay that's several restarts per second, so the
+        // animation never advances and reads as "stuck solid" (report 2026-07-29,
+        // 283 restores in two hours of browsing). Instead, a completed decay ARMS a
+        // restore that only fires after an idle window with no reactive activity.
+        private DateTime _pendingRestoreUtc = DateTime.MinValue;
+        private const int RestoreIdleMs = 1500;
 
         private Thread _effectThread;
         private volatile bool _running;
@@ -249,6 +271,9 @@ namespace XboxGamingBarHelper.Labs
 
         private void OnButtonEdge(object sender, LegionButtonEdgeEventArgs e)
         {
+            // Wake the effect loop immediately: it may be in its slow idle tick, and
+            // a fresh flash must not wait out that interval.
+            try { _effectWake.Set(); } catch { }
             lock (_stateLock)
             {
                 if (_mode == LegionReactiveMode.Disabled) return;
@@ -399,6 +424,21 @@ namespace XboxGamingBarHelper.Labs
             _effectThread.Start();
         }
 
+        /// <summary>
+        /// Fires the armed base-profile restore once the idle window has passed with
+        /// no new reactive activity. One restore per activity lull instead of one per
+        /// flash decay — animated base modes keep their animation state between
+        /// presses instead of restarting from frame zero several times a second.
+        /// </summary>
+        private void TryDeferredRestore()
+        {
+            if (_pendingRestoreUtc == DateTime.MinValue) return;
+            if ((DateTime.UtcNow - _pendingRestoreUtc).TotalMilliseconds < RestoreIdleMs) return;
+            _pendingRestoreUtc = DateTime.MinValue;
+            try { _legion.ReleaseReactiveLighting(); } catch { }
+            _lastSent = (1, 2, 3); // force the next reactive write to land
+        }
+
         private void StopEffectThread()
         {
             _running = false;
@@ -412,8 +452,13 @@ namespace XboxGamingBarHelper.Labs
 
         private void EffectLoop()
         {
+            // Per-iteration pacing decision - EffectTickMs while animating, longer
+            // when at rest. Was an unconditional 60Hz sleep, i.e. 60 wakes/s for a
+            // controller nobody is touching, for the lifetime of any reactive mode.
+            int tickMs;
             while (_running)
             {
+                tickMs = EffectIdleTickMs;
                 LegionReactiveMode mode;
                 lock (_stateLock) { mode = _mode; }
 
@@ -431,27 +476,44 @@ namespace XboxGamingBarHelper.Labs
                         if (pull > 0.03f)
                         {
                             _triggerEngaged = true;
+                            tickMs = EffectTickMs; // animating: full rate
                             WriteColor(ComputeContinuousColor(mode));
                         }
                         else if (_triggerEngaged)
                         {
-                            // Trigger returned to rest: hand the RGB back to the static
-                            // lighting with a full authoritative profile restore instead of
-                            // trusting one more solid write to land.
+                            // Trigger returned to rest: arm the deferred restore instead of
+                            // re-activating the base profile on every single release (see
+                            // _pendingRestoreUtc note).
                             _triggerEngaged = false;
-                            try { _legion.ReleaseReactiveLighting(); } catch { }
+                            _pendingRestoreUtc = DateTime.UtcNow;
                             _lastSent = (1, 2, 3); // force the next engage to write
+                        }
+                        else
+                        {
+                            TryDeferredRestore();
                         }
                     }
                     else
                     {
+                        // Battery / CPU temp ambient modes drift over seconds -
+                        // tick at 4Hz, not 60Hz.
+                        tickMs = EffectAmbientTickMs;
                         WriteColor(ComputeContinuousColor(mode));
                     }
-                    Thread.Sleep(EffectTickMs);
+                    _effectWake.WaitOne(tickMs);
                     continue;
                 }
 
-                float dt = EffectTickMs / 1000f;
+                // Measured elapsed time, not the nominal tick: the loop period now
+                // varies (animating / idle / ambient ticks + event wakes), and the
+                // decay must advance by wall clock or fade duration would depend on
+                // which pacing branch ran. Clamped so a long idle gap can't skip a
+                // fade to the end in one step.
+                long nowTicks = DateTime.UtcNow.Ticks;
+                float dt = _lastDecayTickUtc == 0
+                    ? EffectTickMs / 1000f
+                    : Math.Min(0.1f, (nowTicks - _lastDecayTickUtc) / (float)TimeSpan.TicksPerSecond);
+                _lastDecayTickUtc = nowTicks;
                 float level;
                 (byte r, byte g, byte b) flash;
                 bool released;
@@ -490,6 +552,7 @@ namespace XboxGamingBarHelper.Labs
 
                 if (level > 0.001f)
                 {
+                    tickMs = EffectTickMs; // decay animating: full rate
                     // Blend flash color -> the user's STATIC color by the decaying level, so the
                     // fade lands exactly on the static color (level 0 == static). Fading toward
                     // black and then re-applying the static profile caused a visible snap back to
@@ -500,17 +563,25 @@ namespace XboxGamingBarHelper.Labs
                     byte b = (byte)(baseColor.b + (flash.b - baseColor.b) * level);
                     WriteColor((r, g, b));
                     lock (_stateLock) { _releasedSinceFlash = false; }
+                    _pendingRestoreUtc = DateTime.MinValue; // activity cancels a pending restore
                 }
                 else if (!released)
                 {
-                    // Flash fully decayed and the last frame already equals the static color, so
-                    // hand control back to the static lighting system without a visible change.
-                    try { _legion.ReleaseReactiveLighting(); } catch { }
+                    // Flash fully decayed; the last frame already equals the static color.
+                    // Don't hand control back yet — arm the deferred restore so continued
+                    // typing/gaming doesn't restart an animated base profile per keypress.
                     lock (_stateLock) { _releasedSinceFlash = true; }
+                    _pendingRestoreUtc = DateTime.UtcNow;
                     _lastSent = (1, 2, 3); // force next flash to write
                 }
+                else
+                {
+                    TryDeferredRestore();
+                }
 
-                Thread.Sleep(EffectTickMs);
+                // Wait the per-branch tick; a button edge Sets _effectWake so a
+                // fresh flash never waits out the idle interval.
+                _effectWake.WaitOne(tickMs);
             }
         }
 

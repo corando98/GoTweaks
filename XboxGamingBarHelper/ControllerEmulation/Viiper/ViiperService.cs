@@ -45,6 +45,15 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                 int result;
                 try
                 {
+                    // Cap the Go runtime's worker pool BEFORE the first call loads
+                    // libviiper (the runtime reads GOMAXPROCS once at startup). The
+                    // virtual-pad workload is a handful of goroutines servicing one
+                    // loopback connection; the default (= logical CPU count, 16 on
+                    // a Go 2) just adds idle scheduler churn (~2% of a core across
+                    // worker threads, measured 2026-08-03). Process-local env var -
+                    // affects nothing outside the helper.
+                    try { Environment.SetEnvironmentVariable("GOMAXPROCS", "2"); }
+                    catch { /* non-fatal - default pool size */ }
                     result = LibViiper.viiper_init(listenAddr);
                 }
                 catch (DllNotFoundException ex)

@@ -38,6 +38,13 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
         // and output mix sliders no longer affect anything; their UI was
         // removed at the same time.
         private bool enabled;            // ViiperStickGyroEnabled — master kill switch for the feature
+
+        /// <summary>
+        /// Master kill switch state. Read by the forwarder's idle dedup: while
+        /// stick-gyro synthesis is on, consecutive identical frames can still be
+        /// meaningful (motion is injected into the stick axes), so dedup is off.
+        /// </summary>
+        internal bool IsEnabled => enabled;
         private int gyroSource;          // 0=Mixed (default), 1=Right, 2=Left, 3=Mixed; matches legacy CE convention
         private int stickSelect;         // 0=Left stick, 1=Right stick (Send-to-joystick)
         private int gyroActivationMode;
@@ -363,10 +370,17 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
         private float diagPumpLastGyroX, diagPumpLastGyroY, diagPumpLastGyroZ;
         private float diagPumpLastAccelX, diagPumpLastAccelY, diagPumpLastAccelZ;
 
+        // Set on every calibration pump; the disabled-teardown in
+        // TryComputeStickOverride skips while a pump ran recently, otherwise the
+        // two would build/tear the adapter against each other every frame when the
+        // calibration page is open with stick-gyro disabled.
+        private long lastCalibrationPumpTicksUtc;
+
         public bool PumpJslSampleForCalibration()
         {
             try
             {
+                lastCalibrationPumpTicksUtc = DateTime.UtcNow.Ticks;
                 // Make sure we have an adapter; the regular tick path may not
                 // have run yet (e.g. CE just enabled, or stick-gyro disabled).
                 EnsureGyroAdapter();
@@ -536,7 +550,13 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
             if (nowTicksUtc - lastSettingsRefreshTicks >= SettingsRefreshIntervalTicks)
             {
                 RefreshSettings();
-                EnsureGyroAdapter();
+                // Only maintain the gyro source while the feature is ON. With it
+                // off, this unconditional call rebuilt the adapter every 200ms
+                // refresh and the disabled-path teardown below destroyed it again -
+                // a create/Start/dispose thrash plus two Info lines, 5x/s, for as
+                // long as emulation ran (field log 2026-08-03). The calibration
+                // page keeps its own EnsureGyroAdapter call and works regardless.
+                if (enabled) EnsureGyroAdapter();
                 lastSettingsRefreshTicks = nowTicksUtc;
             }
 
@@ -546,6 +566,18 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
             if (!enabled)
             {
                 statsGateOff++;
+                // Power: a disabled stick-gyro must not keep the sensor stack hot.
+                // Once started, the adapter (Windows-sensor gyrometer at 50ms
+                // ReportInterval, or Legion IMU parsing) kept running after the
+                // user disabled the feature - 20+ wakeups/s plus the sensor hub
+                // held out of low power for data nobody consumes. Tear it down
+                // here; EnsureGyroAdapter rebuilds it on re-enable.
+                if (activeAdapter != null
+                    && DateTime.UtcNow.Ticks - lastCalibrationPumpTicksUtc > TimeSpan.TicksPerSecond * 5)
+                {
+                    Logger.Info("VIIPER stick-gyro disabled - stopping gyro source adapter");
+                    Shutdown();
+                }
                 return false;
             }
 

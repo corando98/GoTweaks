@@ -286,6 +286,11 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
         // forwarded fine but the user can't feel them (then look at where physicalIndex
         // resolved to in DetectPhysicalXInputIndex's log line).
         private int statsRumbleEventsReceived;
+        // Frames skipped by the idle dedup (see EmitDeviceFrame). Surfaced in the
+        // 5s stats line so "is NAK-idle actually engaging" is answerable from a log.
+        private int statsFramesDeduped;
+        // Consecutive stale XInput polls; drives the idle poll-rate downshift.
+        private int xinputIdleStreak;
         private int statsRumbleForwardedOk;
         private int statsRumbleForwardedErr;
 
@@ -956,6 +961,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
         public void ClearInputState()
         {
             labsGuideHeld = false; // drop any held Guide latch
+            lastEmittedFrame = null; // the neutral frame below must not be deduped away
             try
             {
                 var zero = new ViiperXInputVibration();
@@ -1001,8 +1007,88 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
         /// overwriting the switchpro-layout IMU bytes in a per-device copy. Otherwise both
         /// devices receive the same frame. Returns the primary SetInput result.
         /// </summary>
+        // Last frame handed to libviiper, for the idle dedup below.
+        private byte[] lastEmittedFrame;
+
+        /// <summary>
+        /// True when the most recent EmitDeviceFrame call was skipped by the idle
+        /// dedup. Lets the callers keep counting real sends in reportsSent (a
+        /// deduped frame returns success so no failure is logged, but nothing went
+        /// over the wire — counting it as sent made the stats line read
+        /// "reportsSent=619, framesDeduped=619" for the same 619 frames).
+        /// </summary>
+        private bool lastEmitWasDeduped;
+
+        /// <summary>
+        /// True when identical consecutive frames carry no information for this
+        /// target, so re-sending them is pure waste.
+        ///
+        /// libviiper's UpdateInputState signals the endpoint gate UNCONDITIONALLY
+        /// (it never compares state), so every SetInput wakes the interrupt IN
+        /// endpoint and completes a URB. With the Legion HID source that's ~125
+        /// sends/second even with the controller at rest, which keeps the endpoint
+        /// permanently busy and defeats libviiper's NAK-idle mode (Xbox-family
+        /// devices declare NaksWhenIdle: real pads go silent when nothing changes).
+        ///
+        /// Excluded: every target whose frame carries IMU samples. Their consumers
+        /// (Steam Input, emulators) integrate motion against the report cadence —
+        /// one report per real IMU sample — so dropping duplicates would corrupt
+        /// the gyro timebase even when the byte pattern repeats.
+        /// </summary>
+        private bool IdleDedupSupported()
+        {
+            switch (targetType)
+            {
+                case "xbox360":
+                case "xboxelite2":
+                case "xboxgip":
+                    // Unconditional for the xbox family - INCLUDING while stick-gyro
+                    // synthesis is enabled. The dedup compares the FINAL built frame
+                    // (post-merge): when the gyro deadzone suppresses output at rest
+                    // the frames are byte-identical and skipping is correct; when
+                    // motion changes the stick bytes the frames differ and are sent.
+                    // The earlier "!stickGyro.IsEnabled" condition here disabled
+                    // dedup for every default-config user (the master switch
+                    // defaults ON), which defeated libviiper's NAK-idle entirely -
+                    // tester-measured as C6 residency 90%->15% and ~1.5W from an
+                    // idle virtual pad. Xbox frames are absolute state, not an
+                    // integrated timebase, so identical bytes are always skippable;
+                    // the gyro-timing concern only applies to IMU-carrying targets,
+                    // which the default arm below already excludes.
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
         private bool EmitDeviceFrame(byte[] data)
         {
+            lastEmitWasDeduped = false;
+            // Idle dedup: an unchanged frame tells the host nothing. Skipping it
+            // lets libviiper's NAK-idle endpoint stay dormant instead of
+            // completing a URB per sample (~125/s at rest).
+            if (data != null && IdleDedupSupported())
+            {
+                var prev = lastEmittedFrame;
+                if (prev != null && prev.Length == data.Length)
+                {
+                    bool same = true;
+                    for (int i = 0; i < data.Length; i++)
+                    {
+                        if (prev[i] != data[i]) { same = false; break; }
+                    }
+                    if (same)
+                    {
+                        statsFramesDeduped++;
+                        lastEmitWasDeduped = true;
+                        // Signals "no failure" to the caller, which must NOT count it
+                        // as a report sent — see lastEmitWasDeduped at the call sites.
+                        return true;
+                    }
+                }
+                lastEmittedFrame = (byte[])data.Clone();
+            }
+
             uint sec = secondaryDeviceId;
             if (joyconGyroPerHalf && targetType == "joycon-pair" && sec != 0
                 && data != null && data.Length >= 24)
@@ -1632,11 +1718,26 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
             uint lastPacket = unchecked((uint)-1);
             long lastLegionTicks = 0;
             int errorCount = 0;
+            bool xinputLossNeutralized = false; // one neutral frame per device loss
 
-            // Raise the system timer resolution to 1ms so the SteamDeck 4ms paced send is
-            // accurate (default Windows granularity is ~15.6ms). Balanced in finally below.
-            try { if (NativeTimeBeginPeriod(1) == 0) _timerResolutionRaised = true; }
-            catch (Exception ex) { Logger.Debug($"timeBeginPeriod(1) failed: {ex.Message}"); }
+            // Raise the system timer resolution to 1ms ONLY when this loop actually
+            // paces with short sleeps - the XInput source path (Sleep(4/8)). The
+            // LegionHid path is event-driven (WaitForNewSample blocks on the HID
+            // arrival event, a kernel wake, not a timer), so it doesn't need it -
+            // and timeBeginPeriod(1) is SYSTEM-WIDE: it multiplies the machine's
+            // timer interrupt rate for the whole emu session, directly hurting
+            // package C-states and battery (the tester's C6 collapse had this as a
+            // standing contributor even after the URB stream went silent).
+            // Balanced in finally below.
+            if (inputSource != ViiperInputSourceKind.LegionHid)
+            {
+                try { if (NativeTimeBeginPeriod(1) == 0) _timerResolutionRaised = true; }
+                catch (Exception ex) { Logger.Debug($"timeBeginPeriod(1) failed: {ex.Message}"); }
+            }
+            else
+            {
+                Logger.Info("VIIPER forwarder: LegionHid source is event-driven - leaving system timer resolution alone");
+            }
             try
             {
 
@@ -1679,9 +1780,10 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                         || rumbleErr > 0;
                     if (anyActivity)
                     {
+                        int deduped = System.Threading.Interlocked.Exchange(ref statsFramesDeduped, 0);
                         Logger.Info(
                             "VIIPER forwarder 5s stats: source={0}, type={1}, physicalIdx={10}, " +
-                            "reportsSent={2}, reportsFailed={3}, " +
+                            "reportsSent={2}, reportsFailed={3}, framesDeduped={14}, " +
                             "legionFresh={4}, legionStale={5}, legionMissing={6}, " +
                             "xinputFresh={7}, xinputStale={8}, xinputErrors={9}, " +
                             "rumbleRx={11}, rumbleOk={12}, rumbleErr={13}",
@@ -1690,7 +1792,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                             statsLegionFreshSamples, statsLegionStaleSamples, statsLegionMissingSamples,
                             statsXInputFreshPackets, statsXInputStalePackets, statsXInputErrors,
                             physicalIndex,
-                            rumbleRx, rumbleOk, rumbleErr);
+                            rumbleRx, rumbleOk, rumbleErr, deduped);
                     }
                     statsLegionFreshSamples = 0;
                     statsLegionStaleSamples = 0;
@@ -1775,7 +1877,15 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                             // report per fresh IMU sample only ("send only when gyro sends a
                             // timestamp"). Match that: event-driven at the true ~125Hz HID rate,
                             // one frame-counter tick per real sample.
-                            Thread.Sleep(4);
+                            //
+                            // Pace on the sample EVENT, not a 4ms sleep: `continue`
+                            // skips the loop-bottom wait, so the old Sleep(4) here
+                            // spun this thread at 250Hz between 8ms-apart HID
+                            // reports - ~220 stale wakes/s on top of the ~125
+                            // fresh ones (visible as legionStale~2x legionFresh in
+                            // the 5s stats). Waking on the monitor's signal costs
+                            // one wake per real report instead.
+                            LegionButtonMonitor.WaitForNewSample(16);
                             continue;
                         }
                         else
@@ -1867,7 +1977,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                             // joycon-pair is active. libviiper slices the same wire frame
                             // into the appropriate Joy-Con half via its profile; in per-half
                             // gyro mode each half instead gets its matching controller IMU.
-                            if (EmitDeviceFrame(data)) statsReportsSent++;
+                            if (EmitDeviceFrame(data)) { if (!lastEmitWasDeduped) statsReportsSent++; }
                             else statsReportsFailed++;
                         }
                     }
@@ -1877,6 +1987,17 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                         if (rc != ViiperXInput.ErrorSuccess)
                         {
                             statsXInputErrors++;
+                            // Device dropped mid-hold (field report 2026-07-29: Legion left
+                            // half randomly disconnects during use): without this, the
+                            // virtual pad keeps the LAST emitted frame — a held button
+                            // stays pressed in-game until the device re-enumerates. Push
+                            // one neutral frame per loss, then keep polling for its return.
+                            if (!xinputLossNeutralized)
+                            {
+                                xinputLossNeutralized = true;
+                                Logger.Info($"XInput device {physicalIndex} unreadable (rc=0x{rc:X8}) — neutralizing virtual pad until it returns");
+                                try { ClearInputState(); } catch { }
+                            }
                             if (errorCount++ < 5 && Logger.IsDebugEnabled)
                             {
                                 Logger.Debug($"XInput.GetState({physicalIndex}) rc=0x{rc:X8}");
@@ -1885,13 +2006,22 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                             continue;
                         }
                         errorCount = 0;
+                        xinputLossNeutralized = false;
 
                         if (xiState.PacketNumber == lastPacket)
                         {
                             statsXInputStalePackets++;
-                            Thread.Sleep(4);
+                            // Idle downshift: after ~1s with no fresh packet, halve
+                            // the poll rate (250Hz -> 125Hz). Costs at most +4ms on
+                            // the first input after an idle second; halves the
+                            // steady-state wakeups + XInputGetState syscalls that
+                            // keep a handheld out of deep C-states while the
+                            // virtual pad sits idle.
+                            xinputIdleStreak++;
+                            Thread.Sleep(xinputIdleStreak > 250 ? 8 : 4);
                             continue;
                         }
+                        xinputIdleStreak = 0;
                         lastPacket = xiState.PacketNumber;
                         statsXInputFreshPackets++;
                         currentAuxButtons = 0;  // XInput has no Legion aux buttons.
@@ -1945,7 +2075,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                             // joycon-pair is active. libviiper slices the same wire frame
                             // into the appropriate Joy-Con half via its profile; in per-half
                             // gyro mode each half instead gets its matching controller IMU.
-                            if (EmitDeviceFrame(data)) statsReportsSent++;
+                            if (EmitDeviceFrame(data)) { if (!lastEmitWasDeduped) statsReportsSent++; }
                             else statsReportsFailed++;
                         }
                     }
