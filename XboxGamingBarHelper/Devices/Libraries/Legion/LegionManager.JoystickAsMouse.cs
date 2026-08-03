@@ -168,6 +168,61 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
             }
         }
 
+        // --- Gamepad-button scroll hold-to-repeat -------------------------------
+        // Firmware mouse-scroll mappings on STANDARD gamepad buttons (Desktop
+        // Controls "scroll wheel") are one-notch-per-press — holding does nothing
+        // (field report 2026-07-29). For wheel mappings the firmware mapping is
+        // CLEARED and registered here instead; Program.HotkeyHandlers' watcher
+        // polls the raw gamepad sample and drives key-repeat style scrolling
+        // while the button is held (same engine as the Legion extra buttons).
+        private readonly object gamepadScrollLock = new object();
+        private readonly System.Collections.Generic.Dictionary<ushort, int> gamepadScrollRemaps =
+            new System.Collections.Generic.Dictionary<ushort, int>(); // XInput button mask -> wheel code 4..7
+        private int? leftTriggerScrollCode;
+        private int? rightTriggerScrollCode;
+
+        internal (System.Collections.Generic.KeyValuePair<ushort, int>[] buttons, int? lt, int? rt) GetGamepadScrollRemaps()
+        {
+            lock (gamepadScrollLock)
+            {
+                return (System.Linq.Enumerable.ToArray(gamepadScrollRemaps), leftTriggerScrollCode, rightTriggerScrollCode);
+            }
+        }
+
+        private void ClearGamepadScrollRemaps()
+        {
+            lock (gamepadScrollLock)
+            {
+                gamepadScrollRemaps.Clear();
+                leftTriggerScrollCode = null;
+                rightTriggerScrollCode = null;
+            }
+        }
+
+        /// <summary>XInput wButtons mask for a standard gamepad button; 0 when the
+        /// button has no sample-visible bit (stick directions).</summary>
+        internal static ushort XInputMaskForGamepadButton(GamepadButton b)
+        {
+            switch (b)
+            {
+                case GamepadButton.DPadUp: return 0x0001;
+                case GamepadButton.DPadDown: return 0x0002;
+                case GamepadButton.DPadLeft: return 0x0004;
+                case GamepadButton.DPadRight: return 0x0008;
+                case GamepadButton.Start: return 0x0010;
+                case GamepadButton.Select: return 0x0020;
+                case GamepadButton.LSClick: return 0x0040;
+                case GamepadButton.RSClick: return 0x0080;
+                case GamepadButton.LB: return 0x0100;
+                case GamepadButton.RB: return 0x0200;
+                case GamepadButton.A: return 0x1000;
+                case GamepadButton.B: return 0x2000;
+                case GamepadButton.X: return 0x4000;
+                case GamepadButton.Y: return 0x8000;
+                default: return 0;
+            }
+        }
+
         /// <summary>
         /// Applies gamepad button mappings from JSON.
         /// JSON format: {"LSClick":{"Type":1,"GamepadAction":3,"KeyboardKeys":[],"MouseButton":0},...}
@@ -188,6 +243,10 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                     Logger.Warn("Cannot apply gamepad button mappings: controller not connected");
                     return;
                 }
+
+                // The incoming JSON is the authoritative full mapping set — rebuild
+                // the helper-side scroll registry from scratch alongside it.
+                ClearGamepadScrollRemaps();
 
                 // Parse the outer JSON to get button->mapping entries
                 // Format: {"LSClick":{...},"A":{...},...}
@@ -224,6 +283,43 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                     }
                     else
                     {
+                        // Mouse WHEEL mappings (dropdown 3=ScrollUp, 4=ScrollDown → wheel
+                        // codes 4/5): don't firmware-map (one notch per press, no repeat).
+                        // Clear the firmware mapping and register a helper-side repeat
+                        // driven from the raw gamepad sample instead. Stick directions
+                        // have no sample-visible bit and keep the firmware path.
+                        if (type == 2 && (mouseButton == 3 || mouseButton == 4))
+                        {
+                            int wheelCode = mouseButton + 1;
+                            bool handled = false;
+                            if (button == GamepadButton.LT || button == GamepadButton.RT)
+                            {
+                                lock (gamepadScrollLock)
+                                {
+                                    if (button == GamepadButton.LT) leftTriggerScrollCode = wheelCode;
+                                    else rightTriggerScrollCode = wheelCode;
+                                }
+                                handled = true;
+                            }
+                            else
+                            {
+                                ushort mask = XInputMaskForGamepadButton(button);
+                                if (mask != 0)
+                                {
+                                    lock (gamepadScrollLock) { gamepadScrollRemaps[mask] = wheelCode; }
+                                    handled = true;
+                                }
+                            }
+
+                            if (handled)
+                            {
+                                controller.ClearGamepadButtonMapping(button);
+                                System.Threading.Thread.Sleep(HID_COMMAND_DELAY_MS);
+                                Logger.Info($"Gamepad button {buttonName} wheel mapping -> helper-side hold-to-repeat (code={wheelCode})");
+                                continue;
+                            }
+                        }
+
                         var mappingType = (MappingType)(type + 1); // 0->Gamepad(1), 1->Keyboard(2), 2->Mouse(3)
                         byte[] mappings;
 

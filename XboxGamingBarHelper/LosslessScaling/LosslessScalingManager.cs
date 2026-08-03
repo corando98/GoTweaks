@@ -176,7 +176,11 @@ namespace XboxGamingBarHelper.LosslessScaling
         // fresh result is observed at once (and the cache refreshed).
         private bool cachedIsRunning = false;
         private DateTime lastRunningCheck = DateTime.MinValue;
-        private static readonly TimeSpan RunningCacheTtl = TimeSpan.FromMilliseconds(1000);
+        // 5s: Update() polls at 1s, and a 1s TTL meant the process-table scan ran
+        // on every tick for anyone with LS installed (~15ms/s of the idle Update
+        // chain, measured 2026-08-03). LS starting/stopping is a user-visible,
+        // seconds-scale event - a <=5s detection lag is invisible.
+        private static readonly TimeSpan RunningCacheTtl = TimeSpan.FromSeconds(5);
 
         // Installation re-detection throttle (so the Scale tab can appear/disappear
         // at runtime without a helper restart when LS is installed/uninstalled).

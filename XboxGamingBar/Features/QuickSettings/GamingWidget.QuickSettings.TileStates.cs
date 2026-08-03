@@ -490,8 +490,10 @@ namespace XboxGamingBar
                     int selectedIndex = TDPModeComboBox?.SelectedIndex ?? 0;
                     string modeText;
                     SolidColorBrush tdpModeBrush;
-                    // Win11 theme: fixed severity color for the bottom accent bar
-                    // (green=Quiet, blue=Balanced, red=Performance, purple=Custom).
+                    // Win11 theme: fixed severity color for the bottom accent bar,
+                    // matched to the Legion power light bar so both surfaces agree
+                    // (field report, Go S): blue=Quiet, white=Balanced,
+                    // red=Performance, purple=Custom.
                     SolidColorBrush tdpModeColor;
 
                     // Use custom presets if enabled
@@ -507,11 +509,11 @@ namespace XboxGamingBar
                             {
                                 case 1: // Quiet - Desaturated Blue
                                     tdpModeBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 35, 45, 60));
-                                    tdpModeColor = tileSeverityGreenBrush;
+                                    tdpModeColor = tileSeverityBlueBrush;
                                     break;
                                 case 2: // Balanced - Grey
                                     tdpModeBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 50, 50, 55));
-                                    tdpModeColor = tileSeverityBlueBrush;
+                                    tdpModeColor = tileSeverityWhiteBrush;
                                     break;
                                 case 3: // Performance - Desaturated Red
                                     tdpModeBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 60, 40, 40));
@@ -552,12 +554,12 @@ namespace XboxGamingBar
                             case 1: // Quiet - Desaturated Blue
                                 modeText = isLegion ? "Quiet" : $"Quiet ({genericTDPValues[0]}W)";
                                 tdpModeBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 35, 45, 60));
-                                tdpModeColor = tileSeverityGreenBrush;
+                                tdpModeColor = tileSeverityBlueBrush;
                                 break;
                             case 2: // Balanced - Grey
                                 modeText = isLegion ? "Balanced" : $"Balanced ({genericTDPValues[1]}W)";
                                 tdpModeBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 50, 50, 55));
-                                tdpModeColor = tileSeverityBlueBrush;
+                                tdpModeColor = tileSeverityWhiteBrush;
                                 break;
                             case 3: // Performance - Desaturated Red
                                 modeText = isLegion ? "Performance" : $"Perf ({genericTDPValues[2]}W)";
@@ -573,7 +575,7 @@ namespace XboxGamingBar
                             default:
                                 modeText = isLegion ? "Balanced" : $"Balanced ({genericTDPValues[1]}W)";
                                 tdpModeBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 50, 50, 55));
-                                tdpModeColor = tileSeverityBlueBrush;
+                                tdpModeColor = tileSeverityWhiteBrush;
                                 break;
                         }
                     }

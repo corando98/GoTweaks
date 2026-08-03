@@ -827,6 +827,11 @@ namespace XboxGamingBarHelper
                         finally { prop.SuppressHardwareApply = false; }
                     };
                     Logger.Info("Labs: Created unified Legion button monitor with battery support");
+
+                    // Drives helper-side scroll repeat for STANDARD gamepad buttons
+                    // mapped to the mouse wheel (Desktop Controls). Depends on the
+                    // monitor's gamepad sample stream, so it starts alongside it.
+                    StartGamepadScrollWatcher();
                 }
 
                 if (!legionButtonMonitorBatteryHooked)

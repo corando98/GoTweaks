@@ -67,6 +67,10 @@ namespace XboxGamingBar
                 Logger.Info($"GamingWidget_VisibleChanged: Visible={isVisible}, DisplayMode={sender?.GameBarDisplayMode.ToString() ?? "Unknown"}");
                 UpdateGameBarForegroundSignal("VisibleChanged");
 
+                // A hidden widget has nobody watching the metrics tiles — drop the
+                // helper's 1Hz sensor walk + push until it comes back.
+                UpdateMetricsConsumerState(widgetVisible: isVisible);
+
                 // Put gamepad focus on the active tab so the pad can navigate immediately on
                 // open — but only if nothing is focused yet, so we never steal focus from a
                 // user already interacting. Deferred so layout has settled first.

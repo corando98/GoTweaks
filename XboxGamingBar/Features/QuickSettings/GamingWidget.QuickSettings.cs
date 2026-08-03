@@ -70,6 +70,7 @@ namespace XboxGamingBar
         private SolidColorBrush tileSeverityRedBrush;
         private SolidColorBrush tileSeverityPurpleBrush;
         private SolidColorBrush tileSeverityYellowBrush;
+        private SolidColorBrush tileSeverityWhiteBrush;
 
         private bool quickSettingsInitialized = false;
 
@@ -288,6 +289,7 @@ namespace XboxGamingBar
             tileSeverityRedBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xFF, 0x6B, 0x6B));    // App's established warning red
             tileSeverityPurpleBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xB4, 0xA0, 0xFF)); // Distinct from tileActionBrush
             tileSeverityYellowBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xFF, 0xD6, 0x66)); // Battery mid-charge (ours, not the fork's)
+            tileSeverityWhiteBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xE8, 0xE8, 0xE8)); // Balanced TDP mode (matches the Go S power light bar)
         }
 
         /// <summary>
@@ -697,22 +699,50 @@ namespace XboxGamingBar
                 PanelBrightnessValueText.Text = $"{(int)e.NewValue}%";
         }
 
+        // Live consumer state for the metrics push. The helper's 1Hz Quick Metrics
+        // tick walks LibreHardwareMonitor and pushes over the pipe; that work is
+        // pure waste whenever nothing is displaying it. The tiles only exist on the
+        // Quick tab, so the push is requested only while the widget is visible AND
+        // the Quick tab is the active one — on top of the user's own toggle. The
+        // stored preference (QS_MetricsEnabled) is never modified by these.
+        private bool metricsWidgetVisible = true;
+        private bool metricsQuickTabActive = true;
+        private bool? lastSentMetricsRequest;
+
+        /// <summary>True when something is actually looking at the metrics tiles.</summary>
+        private bool MetricsPushWanted => quickMetricsEnabled && metricsWidgetVisible && metricsQuickTabActive;
+
+        /// <summary>
+        /// Called when the widget's visibility or active tab changes; re-sends the
+        /// composite request only when it actually flips.
+        /// </summary>
+        internal void UpdateMetricsConsumerState(bool? widgetVisible = null, bool? quickTabActive = null)
+        {
+            if (widgetVisible.HasValue) metricsWidgetVisible = widgetVisible.Value;
+            if (quickTabActive.HasValue) metricsQuickTabActive = quickTabActive.Value;
+            SendQuickMetricsEnabledToHelper();
+        }
+
         private void SendQuickMetricsEnabledToHelper()
         {
             try
             {
                 if (!App.IsConnected) return;
 
+                bool wanted = MetricsPushWanted;
+                if (lastSentMetricsRequest == wanted) return; // no state change; skip the wire
+                lastSentMetricsRequest = wanted;
+
                 var request = new Windows.Foundation.Collections.ValueSet
                 {
                     { "Command", (int)Shared.Enums.Command.Set },
                     { "Function", (int)Shared.Enums.Function.QuickMetricsEnabled },
-                    { "Content", quickMetricsEnabled }
+                    { "Content", wanted }
                 };
                 // Fire-and-forget: helper processes this but doesn't send a response,
                 // so using SendRequestAsync would timeout after 10s for no reason
                 App.PipeClient?.SendValueSet(request);
-                Logger.Info($"Sent Quick Metrics enabled state to helper: {quickMetricsEnabled}");
+                Logger.Info($"Sent Quick Metrics push request to helper: {wanted} (toggle={quickMetricsEnabled}, visible={metricsWidgetVisible}, quickTab={metricsQuickTabActive})");
             }
             catch (Exception ex)
             {

@@ -18,7 +18,12 @@ namespace Shared.Utilities
 
         private static bool _runningCache;
         private static DateTime _runningCacheUtc = DateTime.MinValue;
-        private static readonly TimeSpan RunningCacheTtl = TimeSpan.FromMilliseconds(900);
+        // 5s: RTSSManager.Update calls IsRunning every 1s tick, and the uncached
+        // path is a full process-table scan. At 900ms the cache never survived a
+        // tick, so the scan ran at 1Hz forever (~18ms/s of the idle Update chain,
+        // measured 2026-08-03). The only consumer of fast edges is the
+        // became-running FPS-limiter re-init, which tolerates a <=5s lag.
+        private static readonly TimeSpan RunningCacheTtl = TimeSpan.FromSeconds(5);
 
         public static bool IsRunning()
         {

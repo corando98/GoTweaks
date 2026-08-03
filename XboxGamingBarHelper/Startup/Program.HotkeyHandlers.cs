@@ -268,12 +268,14 @@ namespace XboxGamingBarHelper
         // One tick fires immediately on press - a quick tap still scrolls exactly
         // one notch - then repeats after a short initial delay, standard key-repeat
         // feel. Codes are the 1-based firmware mouse enum: 4=Up, 5=Down, 6=Left, 7=Right.
-        private static readonly Dictionary<Labs.LegionInputButton, CancellationTokenSource> _scrollRepeats =
-            new Dictionary<Labs.LegionInputButton, CancellationTokenSource>();
+        // Keys are opaque: Legion extra buttons pass their LegionInputButton, the
+        // gamepad-button watcher below passes "pad:<mask>" strings.
+        private static readonly Dictionary<object, CancellationTokenSource> _scrollRepeats =
+            new Dictionary<object, CancellationTokenSource>();
         private const int ScrollRepeatInitialDelayMs = 280;
         private const int ScrollRepeatIntervalMs = 55;
 
-        private static void StartScrollRepeat(Labs.LegionInputButton button, int scrollCode)
+        private static void StartScrollRepeat(object button, int scrollCode)
         {
             StopScrollRepeat(button);
             var cts = new CancellationTokenSource();
@@ -296,7 +298,7 @@ namespace XboxGamingBarHelper
             });
         }
 
-        private static void StopScrollRepeat(Labs.LegionInputButton button)
+        private static void StopScrollRepeat(object button)
         {
             CancellationTokenSource cts = null;
             lock (_scrollRepeats)
@@ -304,6 +306,118 @@ namespace XboxGamingBarHelper
                 if (_scrollRepeats.TryGetValue(button, out cts)) _scrollRepeats.Remove(button);
             }
             try { cts?.Cancel(); cts?.Dispose(); } catch { }
+        }
+
+        // --- Gamepad-button scroll watcher -----------------------------------
+        // Standard gamepad buttons mapped to Mouse ScrollUp/Down in the Desktop
+        // Controls remapper have their FIRMWARE mapping cleared (one notch per
+        // press, no repeat) and are registered in LegionManager instead; this
+        // watcher polls the raw Legion gamepad sample and drives the shared
+        // scroll-repeat engine while they're held. Idles to a cheap dictionary
+        // check when nothing is registered.
+        private static System.Threading.Timer gamepadScrollTimer;
+        private static ushort gamepadScrollHeldMask;
+        private static bool ltScrollHeld;
+        private static bool rtScrollHeld;
+        private const int GamepadScrollPollMs = 30;
+        private const byte TriggerScrollThreshold = 64;
+
+        internal static void StartGamepadScrollWatcher()
+        {
+            if (gamepadScrollTimer != null) return;
+            gamepadScrollTimer = new System.Threading.Timer(_ => GamepadScrollTick(), null, 1000, GamepadScrollPollMs);
+            Logger.Info("Gamepad-button scroll watcher started");
+        }
+
+        private static void GamepadScrollTick()
+        {
+            try
+            {
+                var lm = legionManager;
+                if (lm == null) return;
+                var (buttons, lt, rt) = lm.GetGamepadScrollRemaps();
+
+                if (buttons.Length == 0 && !lt.HasValue && !rt.HasValue)
+                {
+                    ReleaseAllGamepadScrolls();
+                    return;
+                }
+
+                bool haveSample = Labs.LegionButtonMonitor.TryGetLatestGamepadSample(out var s);
+                // A stale stream (pad asleep/detached) counts as all-released so a
+                // vanished device can never leave the wheel scrolling forever.
+                if (haveSample && (DateTime.UtcNow.Ticks - s.TimestampTicksUtc) > TimeSpan.TicksPerMillisecond * 500)
+                {
+                    haveSample = false;
+                }
+                ushort pressed = haveSample ? s.Buttons : (ushort)0;
+
+                // Drop held state for masks that are no longer registered (mapping
+                // set was re-applied without them).
+                for (int i = 0; i < 16; i++)
+                {
+                    ushort bit = (ushort)(1 << i);
+                    if ((gamepadScrollHeldMask & bit) == 0) continue;
+                    bool stillRegistered = false;
+                    foreach (var kv in buttons) { if (kv.Key == bit) { stillRegistered = true; break; } }
+                    if (!stillRegistered)
+                    {
+                        gamepadScrollHeldMask = (ushort)(gamepadScrollHeldMask & ~bit);
+                        StopScrollRepeat($"pad:{bit}");
+                    }
+                }
+
+                foreach (var kv in buttons)
+                {
+                    bool now = (pressed & kv.Key) != 0;
+                    bool was = (gamepadScrollHeldMask & kv.Key) != 0;
+                    if (now == was) continue;
+                    if (now)
+                    {
+                        gamepadScrollHeldMask |= kv.Key;
+                        StartScrollRepeat($"pad:{kv.Key}", kv.Value);
+                    }
+                    else
+                    {
+                        gamepadScrollHeldMask = (ushort)(gamepadScrollHeldMask & ~kv.Key);
+                        StopScrollRepeat($"pad:{kv.Key}");
+                    }
+                }
+
+                bool ltNow = haveSample && lt.HasValue && s.LeftTrigger >= TriggerScrollThreshold;
+                if (ltNow != ltScrollHeld)
+                {
+                    ltScrollHeld = ltNow;
+                    if (ltNow) StartScrollRepeat("pad:LT", lt.Value);
+                    else StopScrollRepeat("pad:LT");
+                }
+                bool rtNow = haveSample && rt.HasValue && s.RightTrigger >= TriggerScrollThreshold;
+                if (rtNow != rtScrollHeld)
+                {
+                    rtScrollHeld = rtNow;
+                    if (rtNow) StartScrollRepeat("pad:RT", rt.Value);
+                    else StopScrollRepeat("pad:RT");
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Debug($"Gamepad scroll tick failed: {ex.Message}");
+            }
+        }
+
+        private static void ReleaseAllGamepadScrolls()
+        {
+            if (gamepadScrollHeldMask != 0)
+            {
+                for (int i = 0; i < 16; i++)
+                {
+                    ushort bit = (ushort)(1 << i);
+                    if ((gamepadScrollHeldMask & bit) != 0) StopScrollRepeat($"pad:{bit}");
+                }
+                gamepadScrollHeldMask = 0;
+            }
+            if (ltScrollHeld) { ltScrollHeld = false; StopScrollRepeat("pad:LT"); }
+            if (rtScrollHeld) { rtScrollHeld = false; StopScrollRepeat("pad:RT"); }
         }
 
         private static void InjectScrollTick(int scrollCode)

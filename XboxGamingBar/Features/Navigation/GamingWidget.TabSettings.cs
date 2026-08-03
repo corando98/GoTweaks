@@ -79,6 +79,7 @@ namespace XboxGamingBar
                 // (under the isLoadingTabPrefs guard) so the Toggled handler doesn't
                 // re-persist during init; UpdateSetupTabStatus applies it after sync.
                 setupTabForced = values["SetupTabForced"] as bool? ?? false;
+                setupTabDismissed = values["SetupTabDismissed"] as bool? ?? false;
                 if (ShowSetupTabToggle != null)
                 {
                     ShowSetupTabToggle.IsOn = setupTabForced;
@@ -86,7 +87,7 @@ namespace XboxGamingBar
                 // Arm the one-time Setup-tab show: fires on the first widget open
                 // after this version lands (fresh installs and updaters alike).
                 setupTabShowOnceArmed = !(values["SetupTabShownOnce"] as bool? ?? false);
-                if (setupTabForced)
+                if (setupTabForced && !setupTabDismissed)
                 {
                     // Forced tab shows immediately at construction instead of waiting
                     // for the first sync-driven UpdateSetupTabStatus.

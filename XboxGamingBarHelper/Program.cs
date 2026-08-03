@@ -204,7 +204,10 @@ namespace XboxGamingBarHelper
         /// </summary>
         private static string heartbeatFilePath;
         private static DateTime lastHeartbeatWrite = DateTime.MinValue;
-        private const int HeartbeatIntervalMs = 2000;
+        // 5s: the widget's freeze detector needs 5 consecutive same-mtime polls at
+        // 3s spacing (~15s) before it acts; 5s writes produce at most 2, so the
+        // margin holds while the per-second disk write drops to one per 5s.
+        private const int HeartbeatIntervalMs = 5000;
 
         /// <summary>
         /// Helper version string for widget to detect version mismatch after updates
@@ -879,6 +882,48 @@ namespace XboxGamingBarHelper
             {
                 Logger.Error(ex, "Error during shutdown");
             }
+        }
+
+        // ---- Per-manager Update() timing (idle-CPU attribution, 2026-08-03) ----
+        // The 1s manager chain runs as threadpool continuations and shows up in
+        // profiling as one anonymous hot "timer mill" thread. This names its
+        // contents: accumulated wall-clock per manager, logged every 30 ticks so
+        // "what is the helper actually spending its tick on" is answerable from
+        // a plain log export.
+        private static readonly Dictionary<string, long> updateTimingTicks = new Dictionary<string, long>();
+        private static int updateTimingTickCount;
+
+        private static void AccumulateUpdateTiming(Core.IManager manager, long elapsedTicks)
+        {
+            string name = manager?.GetType().Name ?? "?";
+            updateTimingTicks.TryGetValue(name, out long prev);
+            updateTimingTicks[name] = prev + elapsedTicks;
+        }
+
+        private static void MaybeLogUpdateTimings()
+        {
+            if (++updateTimingTickCount < 30) return;
+            updateTimingTickCount = 0;
+            try
+            {
+                double toMs = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                var parts = new List<string>();
+                double totalMs = 0;
+                foreach (var kvp in updateTimingTicks)
+                {
+                    double ms = kvp.Value * toMs;
+                    totalMs += ms;
+                    if (ms >= 1.0) parts.Add($"{kvp.Key}={ms:F0}ms");
+                }
+                parts.Sort((a, b) => {
+                    double av = double.Parse(a.Split('=')[1].TrimEnd('m', 's'));
+                    double bv = double.Parse(b.Split('=')[1].TrimEnd('m', 's'));
+                    return bv.CompareTo(av);
+                });
+                Logger.Info($"Update timings (30s window, total {totalMs:F0}ms): {string.Join(", ", parts)}");
+                updateTimingTicks.Clear();
+            }
+            catch { updateTimingTicks.Clear(); }
         }
 
         /// <summary>
@@ -1780,6 +1825,15 @@ namespace XboxGamingBarHelper
                 legionManager.LegionTouchpadVibration,
                 // Joystick as mouse properties
                 legionManager.LegionJoystickAsMouseMode,
+                legionManager.GoSPollRate,
+                legionManager.GoSDpadMode,
+                legionManager.GoSTouchpadEnabled,
+                legionManager.GoSTouchpadVibration,
+                legionManager.GoSTouchpadMode,
+                legionManager.GoSMouseWheelStep,
+                legionManager.GoSImuEnabled,
+                legionManager.GoSImuBypass,
+                legionManager.GoSDeviceInfo,
                 legionManager.LegionJoystickMouseSens,
                 // Gamepad button mapping
                 legionManager.LegionGamepadMapping,
@@ -1886,6 +1940,22 @@ namespace XboxGamingBarHelper
                         // re-presentation so both halves converge.
                         try { legionButtonMonitor?.SetAutoSleepTime(settingsManager?.LegionControllerSleepMinutes?.Value ?? LegionControllerSleepMinutesProperty.Default); }
                         catch (Exception ex) { Logger.Warn($"Controller sleep-timer reapply after reconnect failed: {ex.Message}"); }
+                    });
+                };
+
+                // Dock-state transitions re-run the suppression enable pass: the
+                // enable-time detached probe races the first b0:01 dock-state frame
+                // on helper start (2026-07-30 field log: enable chose hideMode=1
+                // 200ms before "L=detached R=detached" landed), so a detached boot
+                // left the Xbox bridge uncloaked. Re-assert applies the escalation
+                // with fresh state; its own 15s loop guard prevents restart loops.
+                legionManager.ControllerDockStateChanged += () =>
+                {
+                    _ = Task.Run(async () =>
+                    {
+                        await Task.Delay(1500);
+                        try { controllerEmulationManager?.SuppressionManager?.ReassertSuppressionIfEnabled(); }
+                        catch (Exception ex) { Logger.Warn($"Suppression re-assert after dock-state change failed: {ex.Message}"); }
                     });
                 };
             }
@@ -2187,13 +2257,16 @@ namespace XboxGamingBarHelper
                     // Log and continue so sibling managers keep ticking.
                     try
                     {
+                        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                         manager.Update();
+                        AccumulateUpdateTiming(manager, System.Diagnostics.Stopwatch.GetTimestamp() - t0);
                     }
                     catch (Exception ex)
                     {
                         Logger.Warn($"Manager {manager?.GetType().Name} Update() threw: {ex.Message}");
                     }
                 }
+                MaybeLogUpdateTimings();
             }
 
             // Clean up heartbeat file before exiting

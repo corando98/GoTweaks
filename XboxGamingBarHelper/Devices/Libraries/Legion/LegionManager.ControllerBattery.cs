@@ -92,15 +92,47 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
             catch { }
         }
 
+        // Consecutive no-response streak. Some units/firmware simply never answer
+        // b0:01: each attempt then burns the full ReadDeviceStatus timeout (500ms
+        // of blocked threadpool) every poll and logs a line. After enough silence,
+        // stretch the poll so a mute device costs (and logs) almost nothing; any
+        // successful response resets to the normal cadence.
+        private int _deviceStatusNoResponseStreak;
+        private DateTime _deviceStatusBackoffUntilUtc = DateTime.MinValue;
+        private const int DeviceStatusBackoffAfterMisses = 5;
+        private const int DeviceStatusBackoffSeconds = 60;
+
         private void PollDeviceStatus()
         {
             try
             {
                 if (controllerService == null || !isControllerConnected) return;
+                if (DateTime.UtcNow < _deviceStatusBackoffUntilUtc) return;
                 var result = controllerService.ReadDeviceStatus();
                 if (result == null)
                 {
-                    Logger.Info("PollDeviceStatus: no b0:01 response (timeout or monitor inactive)");
+                    _deviceStatusNoResponseStreak++;
+                    if (_deviceStatusNoResponseStreak == DeviceStatusBackoffAfterMisses)
+                    {
+                        Logger.Info($"PollDeviceStatus: no b0:01 response {DeviceStatusBackoffAfterMisses}x - backing off to {DeviceStatusBackoffSeconds}s polls until it answers");
+                    }
+                    else if (_deviceStatusNoResponseStreak < DeviceStatusBackoffAfterMisses)
+                    {
+                        Logger.Debug("PollDeviceStatus: no b0:01 response (timeout or monitor inactive)");
+                    }
+                    if (_deviceStatusNoResponseStreak >= DeviceStatusBackoffAfterMisses)
+                    {
+                        _deviceStatusBackoffUntilUtc = DateTime.UtcNow.AddSeconds(DeviceStatusBackoffSeconds);
+                    }
+                }
+                else
+                {
+                    if (_deviceStatusNoResponseStreak >= DeviceStatusBackoffAfterMisses)
+                    {
+                        Logger.Info("PollDeviceStatus: b0:01 responding again - resuming normal poll cadence");
+                    }
+                    _deviceStatusNoResponseStreak = 0;
+                    _deviceStatusBackoffUntilUtc = DateTime.MinValue;
                 }
             }
             catch (Exception ex)
@@ -480,6 +512,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                 if (dockStateChanged)
                 {
                     Logger.Info($"Controller dock state changed: L={(leftDocked ? "docked" : "detached")} R={(rightDocked ? "docked" : "detached")} (AnyControllerDetached={AnyControllerDetached})");
+                    RaiseControllerDockStateChanged();
                     try
                     {
                         ControllerDockedLeft.SetValueAndSync(leftDocked);

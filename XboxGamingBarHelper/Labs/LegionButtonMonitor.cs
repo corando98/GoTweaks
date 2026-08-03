@@ -3257,7 +3257,11 @@ namespace XboxGamingBarHelper.Labs
                                     int h = kv.Key;
                                     sb.Append($"{(byte)(h >> 16):X2}:{(byte)(h >> 8):X2}:{(byte)h:X2}={kv.Value} ");
                                 }
-                                Logger.Info(sb.ToString());
+                                // Debug: fires every second for the life of the read
+                                // loop - at Info it was the biggest steady-state log
+                                // source (string build + file I/O per second, and it
+                                // buries real events in user log exports).
+                                Logger.Debug(sb.ToString());
                                 _hidReportRateCount = 0;
                                 _hidReportRateLastEmitTicks = _rateNow;
                                 _hidReportHeaderCounts.Clear();

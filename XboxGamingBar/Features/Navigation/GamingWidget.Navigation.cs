@@ -198,6 +198,16 @@ namespace XboxGamingBar
                 }
                 lastUserNavTag = tag;
 
+                // One line per REAL tab switch (drift-reverts return above). Cheap,
+                // and the only way to attribute "how did I end up on tab X" reports
+                // — every switch path (touch, A-press, LT/RT, programmatic jumps,
+                // EnsureValidActiveTab, default-tab) funnels through here.
+                Logger.Info($"Nav tab switched to '{tag}' (armed={armed})");
+
+                // Metrics tiles live on the Quick tab only — stop the helper's 1Hz
+                // sensor walk + push while any other tab is showing.
+                UpdateMetricsConsumerState(quickTabActive: tag == "Quick");
+
                 // Hide all sections
                 SetupScrollViewer.Visibility = Visibility.Collapsed;
                 QuickSettingsScrollViewer.Visibility = Visibility.Collapsed;

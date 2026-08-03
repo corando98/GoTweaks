@@ -362,6 +362,11 @@ namespace XboxGamingBarHelper.ControllerEmulation
                 {
                     Logger.Info($"HidHide suppression updated via API: hidden={hiddenDeviceIds.Count}, target={hideTargetMode}");
                     RestartDevices(changedDeviceIds);
+                    // Our own restart can re-present the XUSB function under a NEW
+                    // IG_ instance number, orphaning the cloak we just applied — and
+                    // the reconnect re-assert is deliberately suppressed inside the
+                    // own-restart window. Reconcile once after arrivals settle.
+                    SchedulePostRestartReconcile(deviceType, hideTargetMode, excludedDeviceIds);
                 }
 
                 if (desiredIds.Count == 0)
@@ -378,6 +383,87 @@ namespace XboxGamingBarHelper.ControllerEmulation
                 Logger.Warn($"HidHide API suppression enable failed: {ex.Message}. Falling back to CLI.");
                 return false;
             }
+        }
+
+        // 1 while a post-restart reconcile one-shot is queued (Interlocked flag).
+        private int postRestartReconcilePending;
+
+        /// <summary>
+        /// One-shot, ADD-ONLY reconcile ~5s after our own device restarts. A
+        /// cycle-port/devnode restart can re-present the XUSB function under a NEW
+        /// IG_ instance number, orphaning the cloak applied moments earlier
+        /// (observed 2026-07-31: enable cloaked IG_00, the pad came back as IG_01
+        /// with live inputs in joy.cpl) — and the reconnect re-assert that would
+        /// normally catch the fresh node is deliberately suppressed inside the 15s
+        /// own-restart window. This pass re-enumerates candidates and cloaks any
+        /// that slipped through; it never restarts devices, so it cannot loop.
+        /// Existing handles to the fresh node survive (nothing forces a re-open),
+        /// but every new open from then on is blocked.
+        /// </summary>
+        private void SchedulePostRestartReconcile(DeviceType deviceType, int hideTargetMode, IReadOnlyCollection<string> excludedDeviceIds)
+        {
+            if (System.Threading.Interlocked.Exchange(ref postRestartReconcilePending, 1) == 1)
+            {
+                return;
+            }
+            _ = System.Threading.Tasks.Task.Run(async () =>
+            {
+                try
+                {
+                    await System.Threading.Tasks.Task.Delay(5000);
+                    lock (syncRoot)
+                    {
+                        if (!cloakingEnabled)
+                        {
+                            return;
+                        }
+                        if (!TryGetApiService(out IHidHideControlService service, logMissing: false))
+                        {
+                            return;
+                        }
+
+                        HashSet<string> desiredIds = new HashSet<string>(
+                            EnumerateDeviceInstanceIds(deviceType, hideTargetMode),
+                            StringComparer.OrdinalIgnoreCase);
+                        if (excludedDeviceIds != null && excludedDeviceIds.Count > 0)
+                        {
+                            HashSet<string> excluded = new HashSet<string>(excludedDeviceIds, StringComparer.OrdinalIgnoreCase);
+                            desiredIds.RemoveWhere(id => excluded.Contains(id));
+                        }
+
+                        int added = 0;
+                        foreach (string id in desiredIds)
+                        {
+                            if (hiddenDeviceIds.Contains(id))
+                            {
+                                continue;
+                            }
+                            if (TryApiAddBlockedInstanceId(service, id))
+                            {
+                                hiddenDeviceIds.Add(id);
+                                added++;
+                                Logger.Info($"HidHide post-restart reconcile: cloaked re-presented node '{id}'");
+                            }
+                        }
+                        if (added > 0)
+                        {
+                            Logger.Info($"HidHide post-restart reconcile: added {added} node(s) that re-presented under new instance paths after our restart");
+                        }
+                        else
+                        {
+                            Logger.Debug("HidHide post-restart reconcile: no orphaned nodes");
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Logger.Warn($"HidHide post-restart reconcile failed: {ex.Message}");
+                }
+                finally
+                {
+                    System.Threading.Interlocked.Exchange(ref postRestartReconcilePending, 0);
+                }
+            });
         }
 
         /// <summary>
@@ -1142,6 +1228,29 @@ namespace XboxGamingBarHelper.ControllerEmulation
                 return;
             }
 
+            // TEST MODE: the allowlist is persisted in HidHide's own store, so simply
+            // not re-adding entries changes nothing. Per-path RemoveApplicationPath
+            // proved useless here (2026-07-30 test run: EVERY removal threw "The
+            // supplied file path doesn't exist" — the client validates the on-disk
+            // path during dos-device conversion, so stale entries can never be
+            // removed and even live ones failed). ClearApplicationsList wipes the
+            // store wholesale without per-path validation; the add loop below then
+            // re-adds the helper. Reverting the flag restores the full set on the
+            // next registration pass.
+            if (TestAllowlistHelperOnly)
+            {
+                try
+                {
+                    service.ClearApplicationsList();
+                    registered.Clear();
+                    Logger.Info("[TEST allowlist] cleared entire HidHide application allowlist (helper re-added below)");
+                }
+                catch (Exception ex)
+                {
+                    Logger.Warn($"[TEST allowlist] ClearApplicationsList failed: {ex.Message}");
+                }
+            }
+
             // Register each path in its own try so one bad entry (e.g. Gaming App
             // exe not installed, GameInputService path missing) can't abort the rest.
             // Previously a single PathNotFound threw out of the loop with the helper
@@ -1256,6 +1365,22 @@ namespace XboxGamingBarHelper.ControllerEmulation
             }
         }
 
+        // ============ TEMPORARY TEST FLAG (2026-07-30) — REVERT AFTER TEST ============
+        // true = HidHide allowlist contains ONLY the helper exe: Game Bar, Gaming App,
+        // GameInput service and system input brokers are NOT allowlisted AND any
+        // previously-persisted entries are actively REMOVED on registration. Purpose:
+        // confirm that browser/GameInput-brokered gamepad testers "seeing through" the
+        // cloak is the allowlist (saga round 12) and not a cloak failure. Side effects
+        // while true: Game Bar controller NAV will not work while suppression is
+        // active, and GameInput-based games won't see the emulated-pad passthrough.
+        // Test concluded 2026-07-31: with the allowlist stripped to the helper the
+        // Chromium tester STILL saw the pad (its WGI backend + browser-process
+        // handle cache bypass HIDClass filtering entirely — see the detached-
+        // HidHide saga memo round 13d), while joy.cpl honored the cloak. The
+        // allowlist is therefore not the browser-visibility mechanism; restored.
+        private const bool TestAllowlistHelperOnly = false;
+        // ==============================================================================
+
         private static IReadOnlyCollection<string> EnumerateAllowedApplicationPaths()
         {
             HashSet<string> appPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1263,6 +1388,11 @@ namespace XboxGamingBarHelper.ControllerEmulation
             if (!string.IsNullOrWhiteSpace(helperPath))
             {
                 appPaths.Add(helperPath.Trim());
+            }
+
+            if (TestAllowlistHelperOnly)
+            {
+                return appPaths;
             }
 
             foreach (string gameBarPath in EnumeratePackageExecutablePaths(
