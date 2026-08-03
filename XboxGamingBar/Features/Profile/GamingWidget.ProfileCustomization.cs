@@ -149,6 +149,21 @@ namespace XboxGamingBar
             SyncProfileSettingsBackingFields();
             SaveProfileCustomizationSettings();
             SendProfileSaveFlagsToHelper();
+
+            // A flag enabled while a per-game profile is active must CAPTURE the
+            // current value into that profile immediately. The flags otherwise
+            // only route FUTURE changes, so the current level never landed in the
+            // profile and the next re-apply (game restart) reverted it.
+            // SaveCurrentSettingsToProfile writes only flag-enabled categories and
+            // carries its own timing guards (helper update, initial sync, DGP
+            // active). The helper does the same capture for its categories on the
+            // ProfileSaveFlags message sent above.
+            if (currentProfileName != null && currentProfileName.StartsWith("Game_"))
+            {
+                Logger.Info($"Profile save flags changed with '{currentProfileName}' active - capturing current settings");
+                SaveCurrentSettingsToProfile(currentProfileName);
+            }
+
             // Re-render the profile tables immediately so the row visibility (which
             // categories are shown/hidden) reflects the new Save* selection without
             // requiring the widget to be closed and reopened.

@@ -71,6 +71,20 @@ namespace XboxGamingBarHelper
             {
                 var cfg = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, bool>>(configJson);
                 if (cfg == null) return;
+                // Snapshot the pre-update flags: a flag flipping OFF->ON while a
+                // per-game profile is active must CAPTURE the current live value
+                // into that profile. Without this, enabling e.g. "Save TDP"
+                // mid-game only routes FUTURE changes - the current level never
+                // lands in the profile, so the next profile re-apply (game
+                // restart) reverts it and the user has to set it again.
+                // (Diego repro 2026-08-03.)
+                bool wasTDP = ProfileSaveFlagsState.TDP;
+                bool wasCPUBoost = ProfileSaveFlagsState.CPUBoost;
+                bool wasCPUEPP = ProfileSaveFlagsState.CPUEPP;
+                bool wasNintendo = ProfileSaveFlagsState.NintendoLayout;
+                bool wasVibration = ProfileSaveFlagsState.Vibration;
+                bool wasLighting = ProfileSaveFlagsState.Lighting;
+
                 if (cfg.TryGetValue("TDP", out var v1)) ProfileSaveFlagsState.TDP = v1;
                 if (cfg.TryGetValue("CPUBoost", out var v2)) ProfileSaveFlagsState.CPUBoost = v2;
                 if (cfg.TryGetValue("CPUEPP", out var v3)) ProfileSaveFlagsState.CPUEPP = v3;
@@ -87,6 +101,8 @@ namespace XboxGamingBarHelper
                 if (cfg.TryGetValue("Vibration", out var v16)) ProfileSaveFlagsState.Vibration = v16;
                 if (cfg.TryGetValue("Lighting", out var v17)) ProfileSaveFlagsState.Lighting = v17;
                 if (cfg.TryGetValue("ButtonMappings", out var v18)) ProfileSaveFlagsState.ButtonMappings = v18;
+                CaptureNewlyEnabledFlagsIntoProfile(wasTDP, wasCPUBoost, wasCPUEPP, wasNintendo, wasVibration, wasLighting);
+
                 Logger.Info("Applied ProfileSaveFlags from widget "
                     + $"(TDP={ProfileSaveFlagsState.TDP}, CPUBoost={ProfileSaveFlagsState.CPUBoost}, "
                     + $"CPUEPP={ProfileSaveFlagsState.CPUEPP}, "
@@ -97,6 +113,71 @@ namespace XboxGamingBarHelper
             catch (Exception ex)
             {
                 Logger.Error($"ApplyProfileSaveFlags: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// For each helper-routed save flag that just flipped OFF->ON while a
+        /// per-game profile is active, write the current live value into that
+        /// profile immediately. The GameProfileProperty setters do their own
+        /// equality check + debounced Save(), so redundant captures are free.
+        /// Categories consulted widget-side (FPSLimit, OSPowerMode, HDR,
+        /// Resolution, RefreshRate, OverlayLevel, ...) are captured by the widget.
+        /// </summary>
+        private static void CaptureNewlyEnabledFlagsIntoProfile(
+            bool wasTDP, bool wasCPUBoost, bool wasCPUEPP,
+            bool wasNintendo, bool wasVibration, bool wasLighting)
+        {
+            try
+            {
+                if (profileManager == null || profileManager.CurrentProfile.IsGlobalProfile)
+                    return; // no per-game profile active - nothing to capture into
+
+                var cur = profileManager.CurrentProfile;
+                string game = cur.GameId.Name;
+
+                if (!wasTDP && ProfileSaveFlagsState.TDP && performanceManager != null)
+                {
+                    Logger.Info($"Save-TDP enabled mid-profile: capturing current TDP={performanceManager.TDP.Value}W into '{game}'");
+                    cur.TDP = performanceManager.TDP;
+                    cur.TDPBoostEnabled = performanceManager.TDPBoostEnabled.Value;
+                    cur.TDPBoostSPPT = performanceManager.TDPBoostSPPT.Value;
+                    cur.TDPBoostFPPT = performanceManager.TDPBoostFPPT.Value;
+                }
+                if (!wasCPUBoost && ProfileSaveFlagsState.CPUBoost && powerManager != null)
+                {
+                    Logger.Info($"Save-CPUBoost enabled mid-profile: capturing current value into '{game}'");
+                    cur.CPUBoost = powerManager.CPUBoost;
+                }
+                if (!wasCPUEPP && ProfileSaveFlagsState.CPUEPP && powerManager != null)
+                {
+                    Logger.Info($"Save-CPUEPP enabled mid-profile: capturing current value into '{game}'");
+                    cur.CPUEPP = powerManager.CPUEPP;
+                }
+                if (!wasNintendo && ProfileSaveFlagsState.NintendoLayout && legionManager != null)
+                {
+                    Logger.Info($"Save-NintendoLayout enabled mid-profile: capturing current value into '{game}'");
+                    cur.LegionNintendoLayout = legionManager.LegionNintendoLayout.Value;
+                }
+                if (!wasVibration && ProfileSaveFlagsState.Vibration && legionManager != null)
+                {
+                    Logger.Info($"Save-Vibration enabled mid-profile: capturing current values into '{game}'");
+                    cur.LegionVibration = legionManager.LegionVibration.Value;
+                    cur.LegionVibrationMode = legionManager.LegionVibrationMode.Value;
+                }
+                if (!wasLighting && ProfileSaveFlagsState.Lighting && legionManager != null)
+                {
+                    Logger.Info($"Save-Lighting enabled mid-profile: capturing current values into '{game}'");
+                    cur.LegionLightMode = legionManager.LegionLightMode.Value;
+                    cur.LegionLightColor = legionManager.LegionLightColor.Value;
+                    cur.LegionLightBrightness = legionManager.LegionLightBrightness.Value;
+                    cur.LegionLightSpeed = legionManager.LegionLightSpeed.Value;
+                    cur.LegionPowerLight = legionManager.LegionPowerLight.Value;
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"CaptureNewlyEnabledFlagsIntoProfile: {ex.Message}");
             }
         }
 

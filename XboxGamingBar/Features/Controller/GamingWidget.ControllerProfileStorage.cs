@@ -417,18 +417,41 @@ namespace XboxGamingBar
             return combo;
         }
 
+        // Last known System action id per button, kept in step with the (lazily
+        // created) hidden combo. The combo only exists once the remap UI for that
+        // button has been realized; a profile capture before that — entering
+        // Desktop Mode right after a resume/relaunch is the field case — used to
+        // fall through to SystemActionIds[0], silently rewriting EVERY System-type
+        // button to action 4 (Screenshot). Field report 2026-07-31: "Desktop/Page
+        // buttons randomly both get assigned to Screenshot" after hibernate, with
+        // the Desktop profile holding 4/4 while Global still held the real 7/5.
+        private readonly Dictionary<string, int> _buttonSystemActionIds = new Dictionary<string, int>();
+
         private int SystemActionIdFromCombo(string buttonName)
         {
             if (_buttonSystemCombos.TryGetValue(buttonName, out var combo) && combo != null &&
                 combo.SelectedIndex >= 0 && combo.SelectedIndex < SystemActionIds.Length)
             {
-                return SystemActionIds[combo.SelectedIndex];
+                int live = SystemActionIds[combo.SelectedIndex];
+                _buttonSystemActionIds[buttonName] = live;
+                return live;
             }
+            // Combo not realized yet: keep whatever the profile last loaded rather
+            // than defaulting to the first list entry.
+            if (_buttonSystemActionIds.TryGetValue(buttonName, out int known))
+            {
+                Logger.Info($"SystemActionIdFromCombo({buttonName}): combo not realized — preserving stored action {known}");
+                return known;
+            }
+            Logger.Warn($"SystemActionIdFromCombo({buttonName}): no combo and no stored action — defaulting to {SystemActionIds[0]}");
             return SystemActionIds[0];
         }
 
         private void SetSystemComboFromActionId(string buttonName, int actionId)
         {
+            // Record first: this runs on every profile load, so even when the combo
+            // can't be created yet the id survives for the next capture.
+            _buttonSystemActionIds[buttonName] = actionId;
             var combo = EnsureButtonSystemCombo(buttonName);
             if (combo == null) return;
             int idx = Array.IndexOf(SystemActionIds, actionId);
@@ -1080,6 +1103,12 @@ namespace XboxGamingBar
                 if (mapping.Type == 1)
                     UpdateKeyboardKeyTags(buttonName, mapping.KeyboardKeys);
             }
+            // Record the loaded System action id even when the combo can't be
+            // created yet (panel not realized) — otherwise the next profile
+            // capture has nothing to fall back on and rewrites the button to
+            // SystemActionIds[0] (Screenshot).
+            if (mapping.Type == 3)
+                _buttonSystemActionIds[buttonName] = mapping.MouseButton;
             var sysCombo = EnsureButtonSystemCombo(buttonName);
             if (sysCombo != null)
             {
