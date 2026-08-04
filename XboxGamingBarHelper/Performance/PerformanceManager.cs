@@ -1133,9 +1133,11 @@ namespace XboxGamingBarHelper.Performance
                 FillGpuSensorsFromAdlxFallback(pendingValues);
             }
 
-            // Apply all values at once so PushQuickMetrics never sees partially-reset state
+            // Apply all values at once so PushQuickMetrics never sees partially-reset state.
+            // PM-owned sensors are skipped: the PM-table override is their sole writer.
             foreach (var kvp in pendingValues)
             {
+                if (IsPmOwnedSensor(kvp.Key)) continue;
                 kvp.Key.Value = kvp.Value;
             }
 
@@ -1566,7 +1568,8 @@ namespace XboxGamingBarHelper.Performance
             var sb = new System.Text.StringBuilder();
             sb.AppendLine($"SPL {PmFloat(q, 0x00):F0}W (now {PmFloat(q, 0x04):F1}W)  FPPT {PmFloat(q, 0x08):F0}W ({PmFloat(q, 0x0C):F1}W)  SPPT {PmFloat(q, 0x10):F0}W ({PmFloat(q, 0x14):F1}W)");
             sb.AppendLine($"STT limit {PmFloat(q, 0x18):F0}C   Tctl limit {PmFloat(q, 0x70):F0}C");
-            sb.AppendLine($"TDC VDD {PmFloat(q, 0x34):F1}/{PmFloat(q, 0x30):F0}A   SoC {PmFloat(q, 0x3C):F1}/{PmFloat(q, 0x38):F0}A   EDC {PmFloat(q, 0x44):F1}/{PmFloat(q, 0x40):F0}A");
+            sb.AppendLine($"TDC VDD {PmFloat(q, 0x34):F1}/{PmFloat(q, 0x30):F0}A   SoC {PmFloat(q, 0x3C):F1}/{PmFloat(q, 0x38):F0}A");
+            sb.AppendLine($"CPU {PmFloat(q, 0x44):F1}C (limit {PmFloat(q, 0x40):F0}C)   2nd {PmFloat(q, 0x4C):F1}C (limit {PmFloat(q, 0x48):F0}C)");
             sb.AppendLine($"GFX {PmFloat(q, 0x1AC):F0}MHz (max {PmFloat(q, 0x1A8):F0})   {PmFloat(q, 0x1A4):F1}C (limit {PmFloat(q, 0x1A0):F0}C)");
             sb.AppendLine($"Volt {PmFloat(q, 0x68):F3}V / {PmFloat(q, 0x6C):F3}V   temps? 0x84={PmFloat(q, 0x84):F1} 0x88={PmFloat(q, 0x88):F1} (unconfirmed)");
             return sb.ToString().TrimEnd();
@@ -1580,6 +1583,12 @@ namespace XboxGamingBarHelper.Performance
         // Stage 2 - skipping LHM hardware walks outright - follows once the GPU
         // usage/wattage offsets are identified from load captures.
         private long pmSensorLastReadTicks;
+        // True once a PM-table read has succeeded: PM becomes the SOLE writer for
+        // the sensors it covers. Racing the LHM/ADLX walk lost intermittently -
+        // field 2026-08-03: overlay GPU temp stuck at the ADLX hotspot-limit
+        // constant (99C, the 0x80 table constant) while the PM value was correct.
+        private bool pmSensorsActive;
+        public bool PmSensorsActive => pmSensorsActive;
 
         private void TryApplyPmSensorOverrides()
         {
@@ -1592,15 +1601,40 @@ namespace XboxGamingBarHelper.Performance
                 // First 56 qwords cover every mapped offset (through 0x1AC).
                 ulong[] q = new ulong[56];
                 if (!ryzenSmuService.TryReadPmTableRaw(q)) return;
+                // Field-validated offsets (Diego's Go 2 vs overlay, 2026-08-03):
+                // 0x04 APU package power, 0x44 CPU temperature (pairs with the
+                // 100C limit at 0x40), 0x1A4 GFX temperature, 0x1AC GFX clock MHz.
                 float apuPower = PmFloat(q, 0x04);
+                float cpuTemp = PmFloat(q, 0x44);
                 float gfxTemp = PmFloat(q, 0x1A4);
-                if (apuPower > 0 && apuPower < 200) CPUWattage.Value = apuPower;
-                if (gfxTemp > 5 && gfxTemp < 120) GPUTemperature.Value = gfxTemp;
+                float gfxClk = PmFloat(q, 0x1AC);
+                bool any = false;
+                if (apuPower > 0 && apuPower < 200) { CPUWattage.Value = apuPower; any = true; }
+                if (cpuTemp > 5 && cpuTemp < 115) { CPUTemperature.Value = cpuTemp; any = true; }
+                if (gfxTemp > 5 && gfxTemp < 120) { GPUTemperature.Value = gfxTemp; any = true; }
+                if (gfxClk > 100 && gfxClk < 4000) { GPUClock.Value = gfxClk; any = true; }
+                if (any && !pmSensorsActive)
+                {
+                    pmSensorsActive = true;
+                    Logger.Info("PM-table sensor overrides ACTIVE: CPU wattage/temp + GPU temp/clock now sourced from the SMU table (LHM/ADLX no longer write these)");
+                }
             }
             catch (Exception ex)
             {
                 Logger.Debug($"TryApplyPmSensorOverrides: {ex.Message}");
             }
+        }
+
+        /// <summary>True for sensors the PM table owns while active - the LHM/ADLX
+        /// apply loop must not overwrite them (they raced, and the walk's wrong
+        /// values won intermittently).</summary>
+        private bool IsPmOwnedSensor(HardwareSensor sensor)
+        {
+            if (!pmSensorsActive) return false;
+            return ReferenceEquals(sensor, CPUWattage)
+                || ReferenceEquals(sensor, CPUTemperature)
+                || ReferenceEquals(sensor, GPUTemperature)
+                || ReferenceEquals(sensor, GPUClock);
         }
         private bool pmTableTelemetryEnabled;
 
