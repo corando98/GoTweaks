@@ -477,7 +477,12 @@ namespace XboxGamingBar
                 // Generate cache filename using same algorithm as helper
                 using (var md5 = System.Security.Cryptography.MD5.Create())
                 {
-                    var hash = md5.ComputeHash(System.Text.Encoding.UTF8.GetBytes(exePath.ToLowerInvariant()));
+                    // v2: MUST match the helper's GameIconHelper cache key exactly.
+                    // The helper bumped to "v2|" (generic-glyph poisoning fix); this
+                    // widget-side copy kept computing the v1 name and re-found the
+                    // poisoned file the helper had abandoned - the DGP card/toast
+                    // stayed generic while every helper-fed surface healed.
+                    var hash = md5.ComputeHash(System.Text.Encoding.UTF8.GetBytes("v2|" + exePath.ToLowerInvariant()));
                     var hashString = BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
 
                     var exeName = Path.GetFileNameWithoutExtension(exePath);
