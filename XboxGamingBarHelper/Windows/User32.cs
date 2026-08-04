@@ -1419,6 +1419,12 @@ namespace XboxGamingBarHelper.Windows
         private static extern int DisplayConfigSetDeviceInfo(ref DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE setPacket);
 
         [DllImport("user32.dll")]
+        private static extern int DisplayConfigSetDeviceInfo(ref DISPLAYCONFIG_SET_HDR_STATE setPacket);
+
+        [DllImport("user32.dll")]
+        private static extern int DisplayConfigGetDeviceInfo(ref DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2 requestPacket);
+
+        [DllImport("user32.dll")]
         private static extern int DisplayConfigSetDeviceInfo(ref DISPLAYCONFIG_SET_SDR_WHITE_LEVEL setPacket);
 
         [DllImport("user32.dll")]
@@ -1444,6 +1450,10 @@ namespace XboxGamingBarHelper.Windows
 
         private const int DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO = 9;
         private const int DISPLAYCONFIG_DEVICE_INFO_SET_ADVANCED_COLOR_STATE = 10;
+        // Windows 11 24H2 additions (wingdi.h, sequential after GET_SDR_WHITE_LEVEL=11):
+        // 12 GET_MONITOR_SPECIALIZATION, 13 SET_MONITOR_SPECIALIZATION, 14 SET_RESERVED1.
+        private const int DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO_2 = 15;
+        private const int DISPLAYCONFIG_DEVICE_INFO_SET_HDR_STATE = 16;
 
         // Undocumented packet types for SDR white-level write — different reverse-engineered
         // sources cite different values. -18 is what Go2HDR ships with (verified working on
@@ -1593,6 +1603,30 @@ namespace XboxGamingBarHelper.Windows
             public uint enableAdvancedColor;
         }
 
+        // 24H2: distinguishes HDR from SDR-with-Automatic-Color-Management. Under
+        // ACM the legacy advancedColorEnabled bit is TRUE with HDR OFF, which made
+        // GoTweaks report HDR as running (field report 2026-08-03).
+        // activeColorMode: 0=SDR, 1=WCG, 2=HDR.
+        [StructLayout(LayoutKind.Sequential)]
+        private struct DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2
+        {
+            public DISPLAYCONFIG_DEVICE_INFO_HEADER header;
+            public uint value;
+            public uint colorEncoding;
+            public uint bitsPerColorChannel;
+            public uint activeColorMode;
+
+            public bool HighDynamicRangeSupported => (value & 0x10) == 0x10;
+            public bool HdrActive => activeColorMode == 2;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct DISPLAYCONFIG_SET_HDR_STATE
+        {
+            public DISPLAYCONFIG_DEVICE_INFO_HEADER header;
+            public uint enableHdr;
+        }
+
         // SDR white level is sent in units of 1/1000 of 80 nits (i.e. nits * 1000 / 80).
         // Two known struct layouts in the wild: one ends with a UCHAR finalValue (Pack=4, total 28 bytes),
         // one with ULONG finalValue (Pack=4, total 32 bytes). Different Win11 builds accept different ones —
@@ -1695,6 +1729,23 @@ namespace XboxGamingBarHelper.Windows
                 // Check the first/primary display
                 if (paths.Length > 0)
                 {
+                    // 24H2+: ADVANCED_COLOR_INFO_2's activeColorMode tells HDR apart
+                    // from SDR-with-ACM. The legacy advancedColorEnabled bit is TRUE
+                    // under ACM with HDR off, so it false-positives on ACM systems.
+                    var colorInfo2 = new DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2();
+                    colorInfo2.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO_2;
+                    colorInfo2.header.size = Marshal.SizeOf<DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2>();
+                    colorInfo2.header.adapterId = paths[0].targetInfo.adapterId;
+                    colorInfo2.header.id = paths[0].targetInfo.id;
+
+                    if (DisplayConfigGetDeviceInfo(ref colorInfo2) == ERROR_SUCCESS)
+                    {
+                        Logger.Info($"HDR (info2): supported={colorInfo2.HighDynamicRangeSupported}, activeColorMode={colorInfo2.activeColorMode}, hdrActive={colorInfo2.HdrActive}");
+                        return (colorInfo2.HighDynamicRangeSupported, colorInfo2.HdrActive);
+                    }
+                    // Older Windows: fall back to the legacy advanced-color check
+                    // (no ACM there, so the bit is trustworthy).
+
                     var colorInfo = new DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO();
                     colorInfo.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO;
                     colorInfo.header.size = Marshal.SizeOf<DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO>();
@@ -1748,6 +1799,22 @@ namespace XboxGamingBarHelper.Windows
 
                 if (paths.Length > 0)
                 {
+                    // 24H2+: SET_HDR_STATE toggles HDR specifically. The legacy
+                    // SET_ADVANCED_COLOR_STATE toggles "advanced color", which on an
+                    // ACM system flips ACM rather than HDR.
+                    var setHdr = new DISPLAYCONFIG_SET_HDR_STATE();
+                    setHdr.header.type = DISPLAYCONFIG_DEVICE_INFO_SET_HDR_STATE;
+                    setHdr.header.size = Marshal.SizeOf<DISPLAYCONFIG_SET_HDR_STATE>();
+                    setHdr.header.adapterId = paths[0].targetInfo.adapterId;
+                    setHdr.header.id = paths[0].targetInfo.id;
+                    setHdr.enableHdr = enable ? 1u : 0u;
+                    if (DisplayConfigSetDeviceInfo(ref setHdr) == ERROR_SUCCESS)
+                    {
+                        Logger.Info($"HDR set via SET_HDR_STATE: {enable}");
+                        return true;
+                    }
+                    // Older Windows: legacy advanced-color toggle.
+
                     var setState = new DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE();
                     setState.header.type = DISPLAYCONFIG_DEVICE_INFO_SET_ADVANCED_COLOR_STATE;
                     setState.header.size = Marshal.SizeOf<DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE>();
