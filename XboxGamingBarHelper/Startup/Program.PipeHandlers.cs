@@ -1002,6 +1002,15 @@ namespace XboxGamingBarHelper
                     }
                 }
                 // Quick Metrics: Enable/disable metrics push timer
+                else if (functionValue == (int)Function.Debug_PmTableTelemetry)
+                {
+                    if (request.Content != null && performanceManager != null)
+                    {
+                        bool telemetryOn = request.Content.ToString().Equals("true", StringComparison.OrdinalIgnoreCase);
+                        performanceManager.PmTableTelemetryEnabled = telemetryOn;
+                        Logger.Info($"Pipe: PM-table telemetry {(telemetryOn ? "enabled" : "disabled")} (Debug Tools)");
+                    }
+                }
                 else if (functionValue == (int)Function.QuickMetricsEnabled)
                 {
                     if (request.Content != null && performanceManager != null)

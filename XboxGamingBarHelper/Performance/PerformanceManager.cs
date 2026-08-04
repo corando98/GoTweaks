@@ -1537,6 +1537,73 @@ namespace XboxGamingBarHelper.Performance
         /// silently do nothing, leaving the OSD stuck on the last value instead of showing what
         /// the EC actually enforces.
         /// </summary>
+        private int pmTableTelemetryTick;
+        private bool pmTableFullDumpDone;
+        private bool pmTableTelemetryEnabled;
+
+        /// <summary>
+        /// Gates the PM-table exploration logging; driven by the widget's
+        /// "Enable Debug Tools" toggle. Re-enabling produces a fresh full dump.
+        /// </summary>
+        public bool PmTableTelemetryEnabled
+        {
+            get => pmTableTelemetryEnabled;
+            set
+            {
+                if (value && !pmTableTelemetryEnabled) pmTableFullDumpDone = false;
+                pmTableTelemetryEnabled = value;
+            }
+        }
+
+        /// <summary>PM-table exploration telemetry - see call site comment.</summary>
+        private void LogPmTableTelemetry()
+        {
+            try
+            {
+                // 427 qwords covers the 0xD54-byte Strix table.
+                ulong[] qwords = new ulong[427];
+                if (!ryzenSmuService.TryReadPmTableRaw(qwords)) return;
+
+                float[] floats = new float[qwords.Length * 2];
+                for (int i = 0; i < qwords.Length; i++)
+                {
+                    floats[i * 2] = BitConverter.ToSingle(BitConverter.GetBytes((uint)(qwords[i] & 0xFFFFFFFF)), 0);
+                    floats[i * 2 + 1] = BitConverter.ToSingle(BitConverter.GetBytes((uint)(qwords[i] >> 32)), 0);
+                }
+
+                if (!pmTableFullDumpDone)
+                {
+                    pmTableFullDumpDone = true;
+                    Logger.Info("PM table FULL DUMP (one-time, floats by byte offset):");
+                    var sb = new System.Text.StringBuilder();
+                    for (int i = 0; i < floats.Length; i += 8)
+                    {
+                        sb.Clear();
+                        sb.Append($"PMTable[0x{i * 4:X3}]:");
+                        for (int j = i; j < Math.Min(i + 8, floats.Length); j++)
+                        {
+                            sb.Append(' ').Append(floats[j].ToString("G6"));
+                        }
+                        Logger.Info(sb.ToString());
+                    }
+                }
+
+                // Compact 10s trend line: first 24 floats (0x00-0x5C) - known limit/
+                // value pairs plus the unmapped neighbors most likely to be
+                // temperatures/currents.
+                var line = new System.Text.StringBuilder("PM table 10s: ");
+                for (int i = 0; i < 24 && i < floats.Length; i++)
+                {
+                    line.Append($"[0x{i * 4:X2}]={floats[i]:G5} ");
+                }
+                Logger.Info(line.ToString());
+            }
+            catch (Exception ex)
+            {
+                Logger.Debug($"LogPmTableTelemetry: {ex.Message}");
+            }
+        }
+
         private void ScheduleLegionPawnIOVerificationRead()
         {
             System.Threading.Tasks.Task.Run(async () =>
@@ -1759,6 +1826,18 @@ namespace XboxGamingBarHelper.Performance
                         Logger.Debug("UpdateCurrentTDP (Legion WMI): Could not read all TDP values");
                     }
                     return;
+                }
+
+                // ---- PM-table telemetry (EXPLORATION, 2026-08-03) ----
+                // Every 10th tick: one compact line of the first 24 floats, plus a
+                // one-time full-table dump on first success. The 0x5D (Strix) table
+                // has NO public offset map beyond the first lines - these logs are
+                // how we find tctl / skin temp / GFX clock / per-core offsets from
+                // field data. Demote/remove once the offsets are mapped.
+                if (pmTableTelemetryEnabled && ryzenSmuService != null && pawnIOAvailable && ++pmTableTelemetryTick >= 10)
+                {
+                    pmTableTelemetryTick = 0;
+                    LogPmTableTelemetry();
                 }
 
                 // PawnIO method: read the SMU-enforced limits from the PM table -

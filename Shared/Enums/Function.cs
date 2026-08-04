@@ -620,5 +620,6 @@
         GoS_ImuBypass,              // bool - raw IMU passthrough into the gamepad HID stream (experimental)
         GoS_DeviceInfo,             // string - read-only diagnostics (FW, MCU id, touchpad/IMU manufacturer)
         GoS_TouchpadVibration,      // bool - touchpad haptic feedback (Go S cmd 0x08 0x03)
+        Debug_PmTableTelemetry,     // bool - gate the PM-table exploration logging (Enable Debug Tools)
     }
 }

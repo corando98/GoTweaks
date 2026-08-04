@@ -54,6 +54,22 @@ namespace XboxGamingBar
             {
                 PawnIODebugTools.Visibility = EnableDebugToolsToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
 
+                // Debug-gated helper telemetry (PM-table exploration logging) follows
+                // this toggle. Fire-and-forget: helper doesn't respond.
+                try
+                {
+                    if (App.IsConnected)
+                    {
+                        App.PipeClient?.SendValueSet(new Windows.Foundation.Collections.ValueSet
+                        {
+                            { "Command", (int)Shared.Enums.Command.Set },
+                            { "Function", (int)Shared.Enums.Function.Debug_PmTableTelemetry },
+                            { "Content", EnableDebugToolsToggle.IsOn }
+                        });
+                    }
+                }
+                catch (Exception ex) { Logger.Debug($"Debug telemetry toggle send failed: {ex.Message}"); }
+
                 if (EnableDebugToolsToggle.IsOn)
                 {
                     // Request CPU info from helper

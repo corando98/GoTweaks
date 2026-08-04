@@ -332,8 +332,17 @@ namespace XboxGamingBarHelper.PawnIO
         {
             stapmLimit = 0; fastLimit = 0; slowLimit = 0;
             if (!_initialized || _pmTableUnsupported) return false;
-
             lock (_pmTableLock)
+            {
+                return TryReadPmTableLimitsUnlocked(out stapmLimit, out fastLimit, out slowLimit);
+            }
+        }
+
+        // Caller must hold _pmTableLock (C# locks are reentrant, but keeping the
+        // core unlocked makes the raw-read reuse explicit).
+        private bool TryReadPmTableLimitsUnlocked(out float stapmLimit, out float fastLimit, out float slowLimit)
+        {
+            stapmLimit = 0; fastLimit = 0; slowLimit = 0;
             {
                 // The module doc asks for the Access_PCI mutant around resolve/
                 // update (shared with HWiNFO/LHM). Best-effort: proceed without it
@@ -391,6 +400,30 @@ namespace XboxGamingBarHelper.PawnIO
                     }
                     pciMutex?.Dispose();
                 }
+            }
+        }
+
+        /// <summary>
+        /// Reads the full PM table (up to its 0xD54-byte Strix size) as raw qwords.
+        /// EXPLORATION SUPPORT: RyzenAdj has no offset map for the 0x5D tables
+        /// beyond the stable first lines, so field dumps of the whole table are how
+        /// we discover which offsets carry tctl / skin temp / GFX clock / per-core
+        /// data on this family. Same resolve/update pipeline as the limits read.
+        /// </summary>
+        public bool TryReadPmTableRaw(ulong[] qwords)
+        {
+            if (qwords == null || qwords.Length == 0) return false;
+            if (!_initialized || _pmTableUnsupported) return false;
+            lock (_pmTableLock)
+            {
+                if (!_pmTableResolved)
+                {
+                    // Reuse the limits path for first resolve so the unsupported
+                    // latch stays in one place.
+                    if (!TryReadPmTableLimitsUnlocked(out _, out _, out _)) return false;
+                }
+                if (!_pawnIO.ExecuteFunction("ioctl_update_pm_table", null, null)) return false;
+                return _pawnIO.ExecuteFunction("ioctl_read_pm_table", null, qwords);
             }
         }
 
