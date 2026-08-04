@@ -548,6 +548,7 @@ namespace XboxGamingBarHelper.Systems
         private void SystemEvents_DisplaySettingsChanged(object sender, EventArgs e)
         {
             Logger.Info("Display settings changed (dock/undock detected)");
+            drrLastDisplayChangeUtcTicks = DateTime.UtcNow.Ticks;
             // Delay refresh to allow Windows to fully update display configuration
             // Without delay, we may query stale values (e.g., 60Hz instead of 144Hz)
             System.Threading.Tasks.Task.Delay(1000).ContinueWith(_ =>
@@ -655,6 +656,16 @@ namespace XboxGamingBarHelper.Systems
         // mode change, including our own tile applies).
         private int drrObservedMaxRate;
         private int drrSampleTickCounter;
+        // Set by the display-change handler. The tracker must NOT push the
+        // property inside a display transition: a DRR boost detection is often
+        // CAUSED by the incoming mode change, so the main-loop push and the
+        // display-change handler's own push race on the same property while the
+        // widget is mid-transition - field wedge 2026-08-03 17:53: the main loop
+        // never returned from that push ("Refresh rate boost observed" was its
+        // last act 20ms before "Display settings changed"), killing the Update
+        // loop, the pipe self-heal, and eventually the pipe itself. The handler
+        // pushes the fresh rate itself right after the transition settles.
+        private long drrLastDisplayChangeUtcTicks;
 
         // ---- Detection fast path (phase 2, 2026-08-03) ----
         // While a detected game's process is alive, most ticks skip the full
@@ -1190,7 +1201,10 @@ namespace XboxGamingBarHelper.Systems
                     Logger.Info($"Refresh rate boost observed: {drrObservedMaxRate} -> {sampledRate}Hz (Dynamic Refresh Rate)");
                     drrObservedMaxRate = sampledRate;
                 }
-                if (drrObservedMaxRate > 0 && refreshRate.Value != drrObservedMaxRate)
+                bool displayTransitionActive =
+                    DateTime.UtcNow.Ticks - drrLastDisplayChangeUtcTicks < TimeSpan.TicksPerSecond * 5;
+                if (drrObservedMaxRate > 0 && refreshRate.Value != drrObservedMaxRate
+                    && !displayTransitionActive)
                 {
                     refreshRate.SetSampledValue(drrObservedMaxRate);
                 }
