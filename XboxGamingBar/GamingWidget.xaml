@@ -6407,6 +6407,19 @@
                                                 <!-- CPU Info -->
                                                 <TextBlock x:Name="PawnIOCpuInfoText" Text="CPU: Not detected" FontSize="12" Foreground="#A0A0A0" Margin="0,0,0,8"/>
 
+                                                <!-- Live PM table readout -->
+                                                <Grid Margin="0,0,0,8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="SMU PM Table (live)" FontSize="13" Foreground="#FFFFFF" VerticalAlignment="Center"/>
+                                                    <Button Grid.Column="1" Content="Refresh" Height="28" FontSize="11" Click="PawnIOPmSnapshotRefresh_Click"/>
+                                                </Grid>
+                                                <TextBlock x:Name="PawnIOPmTableText" Text="Press Refresh to read"
+                                                           FontSize="11" Foreground="#A0C8A0" FontFamily="Consolas"
+                                                           TextWrapping="Wrap" Margin="0,0,0,8"/>
+
                                                 <!-- Curve Optimizer All -->
                                                 <Grid Margin="0,0,0,8">
                                                     <Grid.ColumnDefinitions>

@@ -1163,6 +1163,10 @@ namespace XboxGamingBarHelper.Performance
                 BatteryRemainingTime.Value = calculatedTimeRemaining;
             }
 
+            // PM-table sensor overrides ride the same consumer-gated tick and win
+            // over the LHM values applied above (see TryApplyPmSensorOverrides).
+            TryApplyPmSensorOverrides();
+
             // Piggy-back the widget metrics push on this tick. Previously a separate
             // 1Hz Timer fired ~halfway between Update() calls and read the same fields;
             // bundling here gives the widget the freshest values and removes a thread.
@@ -1539,6 +1543,65 @@ namespace XboxGamingBarHelper.Performance
         /// </summary>
         private int pmTableTelemetryTick;
         private bool pmTableFullDumpDone;
+
+        private static float PmFloat(ulong[] qwords, int byteOffset)
+        {
+            int qi = byteOffset / 8;
+            if (qi < 0 || qi >= qwords.Length) return 0;
+            uint bits = (byteOffset % 8 == 0)
+                ? (uint)(qwords[qi] & 0xFFFFFFFF)
+                : (uint)(qwords[qi] >> 32);
+            return BitConverter.ToSingle(BitConverter.GetBytes(bits), 0);
+        }
+
+        /// <summary>
+        /// Formatted live PM-table readout for the debug panel. Offsets from the
+        /// 0x5D000B field mapping (2026-08-03); uncertain ones are labeled.
+        /// </summary>
+        public string GetPmTableSnapshot()
+        {
+            if (ryzenSmuService == null || !pawnIOAvailable) return "PawnIO not available";
+            ulong[] q = new ulong[427];
+            if (!ryzenSmuService.TryReadPmTableRaw(q)) return "PM table unavailable on this unit";
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine($"SPL {PmFloat(q, 0x00):F0}W (now {PmFloat(q, 0x04):F1}W)  FPPT {PmFloat(q, 0x08):F0}W ({PmFloat(q, 0x0C):F1}W)  SPPT {PmFloat(q, 0x10):F0}W ({PmFloat(q, 0x14):F1}W)");
+            sb.AppendLine($"STT limit {PmFloat(q, 0x18):F0}C   Tctl limit {PmFloat(q, 0x70):F0}C");
+            sb.AppendLine($"TDC VDD {PmFloat(q, 0x34):F1}/{PmFloat(q, 0x30):F0}A   SoC {PmFloat(q, 0x3C):F1}/{PmFloat(q, 0x38):F0}A   EDC {PmFloat(q, 0x44):F1}/{PmFloat(q, 0x40):F0}A");
+            sb.AppendLine($"GFX {PmFloat(q, 0x1AC):F0}MHz (max {PmFloat(q, 0x1A8):F0})   {PmFloat(q, 0x1A4):F1}C (limit {PmFloat(q, 0x1A0):F0}C)");
+            sb.AppendLine($"Volt {PmFloat(q, 0x68):F3}V / {PmFloat(q, 0x6C):F3}V   temps? 0x84={PmFloat(q, 0x84):F1} 0x88={PmFloat(q, 0x88):F1} (unconfirmed)");
+            return sb.ToString().TrimEnd();
+        }
+
+        // ---- PM-table sensor overrides (stage 1 of replacing the LHM walk) ----
+        // Confident offsets only: 0x04 STAPM VALUE = live APU package power (same
+        // "SoC total" semantics our CPUWattage already has on Legion devices), and
+        // 0x1A4 GFX temperature (pairs with the 90C limit at 0x1A0). CPU core temp
+        // (0x84 vs 0x88) stays with LHM until a load capture disambiguates them.
+        // Stage 2 - skipping LHM hardware walks outright - follows once the GPU
+        // usage/wattage offsets are identified from load captures.
+        private long pmSensorLastReadTicks;
+
+        private void TryApplyPmSensorOverrides()
+        {
+            if (ryzenSmuService == null || !pawnIOAvailable) return;
+            long now = DateTime.UtcNow.Ticks;
+            if (now - pmSensorLastReadTicks < TimeSpan.TicksPerSecond) return;
+            pmSensorLastReadTicks = now;
+            try
+            {
+                // First 56 qwords cover every mapped offset (through 0x1AC).
+                ulong[] q = new ulong[56];
+                if (!ryzenSmuService.TryReadPmTableRaw(q)) return;
+                float apuPower = PmFloat(q, 0x04);
+                float gfxTemp = PmFloat(q, 0x1A4);
+                if (apuPower > 0 && apuPower < 200) CPUWattage.Value = apuPower;
+                if (gfxTemp > 5 && gfxTemp < 120) GPUTemperature.Value = gfxTemp;
+            }
+            catch (Exception ex)
+            {
+                Logger.Debug($"TryApplyPmSensorOverrides: {ex.Message}");
+            }
+        }
         private bool pmTableTelemetryEnabled;
 
         /// <summary>

@@ -1519,6 +1519,19 @@ namespace XboxGamingBarHelper
                     }
                 }
                 // PawnIO Debug: Get CPU Info
+                else if (functionValue == (int)Function.PawnIOGetPmSnapshot)
+                {
+                    response = new global::Windows.Foundation.Collections.ValueSet();
+                    try
+                    {
+                        response.Add("Content", performanceManager?.GetPmTableSnapshot() ?? "PerformanceManager not initialized");
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.Error($"Pipe: PawnIOGetPmSnapshot failed: {ex.Message}");
+                        response.Add("Content", $"Error: {ex.Message}");
+                    }
+                }
                 else if (functionValue == (int)Function.PawnIOGetCpuInfo)
                 {
                     Logger.Info("Pipe: PawnIOGetCpuInfo request received");
