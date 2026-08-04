@@ -62,7 +62,10 @@ namespace XboxGamingBarHelper.Icons
             // Use hash to create a unique, filesystem-safe filename
             using (var md5 = MD5.Create())
             {
-                var hash = md5.ComputeHash(Encoding.UTF8.GetBytes(exePath.ToLowerInvariant()));
+                // v2: keyed cache version - bumping re-extracts every icon through
+                // the fixed pipeline (heals generic-glyph entries cached by the
+                // pre-fix XboxGames path without needing to detect them).
+                var hash = md5.ComputeHash(Encoding.UTF8.GetBytes("v2|" + exePath.ToLowerInvariant()));
                 var hashString = BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
 
                 // Also include exe name for easier debugging
@@ -160,9 +163,16 @@ namespace XboxGamingBarHelper.Icons
         {
             try
             {
-                // Check if this is a UWP app (in WindowsApps folder)
-                // UWP apps don't have embedded icons - they use separate PNG assets
-                if (exePath.IndexOf("WindowsApps", StringComparison.OrdinalIgnoreCase) >= 0)
+                // Check if this is a UWP/Xbox app. UWP apps don't have embedded
+                // icons - they use separate PNG assets. XboxGames installs
+                // (C:\XboxGames\<game>\Content\) ship the same logo assets AND
+                // their exes are ACL-protected: ExtractAssociatedIcon on them
+                // returns Windows' GENERIC executable glyph (not null), which then
+                // got cached and shown everywhere (field regression 2026-08-03 -
+                // the detection rework resolved real XboxGames exe paths where the
+                // old MainModule lookup failed, exposing this hole).
+                if (exePath.IndexOf("WindowsApps", StringComparison.OrdinalIgnoreCase) >= 0
+                    || exePath.IndexOf("XboxGames", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
                     var uwpIcon = ExtractUwpAppIcon(exePath, size, cornerRadius);
                     if (uwpIcon != null)
@@ -171,6 +181,21 @@ namespace XboxGamingBarHelper.Icons
                         return uwpIcon;
                     }
                     Logger.Debug($"ExtractIconBitmap: No UWP icon found, falling back to ExtractAssociatedIcon");
+                }
+
+                // Refuse to extract from an exe we can't actually read:
+                // ExtractAssociatedIcon degrades to the generic executable glyph
+                // instead of failing, and a cached generic icon poisons every
+                // surface until the cache entry dies. No icon -> the widget-side
+                // fallback takes over instead.
+                try
+                {
+                    using (File.OpenRead(exePath)) { }
+                }
+                catch (Exception accessEx)
+                {
+                    Logger.Debug($"ExtractIconBitmap: exe not readable ({accessEx.GetType().Name}) - skipping extraction for {exePath}");
+                    return null;
                 }
 
                 // Use managed API - Icon.ExtractAssociatedIcon
