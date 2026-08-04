@@ -1439,10 +1439,24 @@ namespace XboxGamingBarHelper.Performance
                                 Logger.Info($"PawnIO: TDP set commands accepted");
                                 if (legionDetected && legionManager != null)
                                 {
-                                    // On Legion hardware the WMI read shows what the EC
-                                    // actually enforces — let the verification read fill
-                                    // Current* so the OSD/widget report the truth instead
-                                    // of echoing the requested values.
+                                    // Display the COMMANDED values. The old behavior let a
+                                    // WMI verification read overwrite Current* on the theory
+                                    // that "the EC shows what's actually enforced" - but the
+                                    // SMU limit demonstrably clamps package power while the
+                                    // EC's WMI-reported config stays at its own stale values
+                                    // (field-verified on Go 2, 2026-08-03). Showing the EC
+                                    // numbers under the PawnIO method made the Limits row
+                                    // contradict the working slider. The verification read
+                                    // still runs but only LOGS the EC-side view.
+                                    CurrentSPL = spl;
+                                    CurrentSPPT = sppt;
+                                    CurrentFPPT = fppt;
+                                    var pawnIoTdpString = $"SPL:{spl}W SPPT:{sppt}W FPPT:{fppt}W";
+                                    if (pawnIoTdpString != lastTdpString)
+                                    {
+                                        currentTdp.SetValue(pawnIoTdpString);
+                                        lastTdpString = pawnIoTdpString;
+                                    }
                                     ScheduleLegionPawnIOVerificationRead();
                                     return;
                                 }
@@ -1539,16 +1553,16 @@ namespace XboxGamingBarHelper.Performance
                         return;
                     }
 
-                    CurrentSPL = slow.Value;
-                    CurrentSPPT = fast.Value;
-                    CurrentFPPT = peak.Value;
-
-                    var newTdpString = $"SPL:{slow}W SPPT:{fast}W FPPT:{peak}W";
-                    if (newTdpString != lastTdpString)
+                    // Log-only: the SMU limit is what the PawnIO method actually
+                    // enforces; the EC's WMI view routinely differs without meaning
+                    // the write failed. Overwriting the display here made the Limits
+                    // row contradict a working slider. The discrepancy stays visible
+                    // in the log for units where the EC really does override (the
+                    // field report this path was built for).
+                    var ecTdpString = $"SPL:{slow}W SPPT:{fast}W FPPT:{peak}W";
+                    if (ecTdpString != lastTdpString)
                     {
-                        Logger.Info($"ScheduleLegionPawnIOVerificationRead: EC-enforced TDP is '{newTdpString}' (PawnIO write may not have stuck)");
-                        currentTdp.SetValue(newTdpString);
-                        lastTdpString = newTdpString;
+                        Logger.Info($"Legion EC-side TDP config reads '{ecTdpString}' (differs from SMU-commanded '{lastTdpString}'; informational under PawnIO method)");
                     }
                 }
                 catch (Exception ex)
