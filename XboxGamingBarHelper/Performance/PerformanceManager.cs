@@ -1570,7 +1570,7 @@ namespace XboxGamingBarHelper.Performance
             sb.AppendLine($"STT limit {PmFloat(q, 0x18):F0}C   Tctl limit {PmFloat(q, 0x70):F0}C");
             sb.AppendLine($"TDC VDD {PmFloat(q, 0x34):F1}/{PmFloat(q, 0x30):F0}A   SoC {PmFloat(q, 0x3C):F1}/{PmFloat(q, 0x38):F0}A");
             sb.AppendLine($"CPU {PmFloat(q, 0x44):F1}C (limit {PmFloat(q, 0x40):F0}C)   2nd {PmFloat(q, 0x4C):F1}C (limit {PmFloat(q, 0x48):F0}C)");
-            sb.AppendLine($"GFX {PmFloat(q, 0x1AC):F0}MHz (max {PmFloat(q, 0x1A8):F0})   {PmFloat(q, 0x1A4):F1}C (limit {PmFloat(q, 0x1A0):F0}C)");
+            sb.AppendLine($"GFX {PmFloat(q, 0x1AC):F0}MHz (max {PmFloat(q, 0x1A8):F0})   edge {PmFloat(q, 0x1BC):F1}C/{PmFloat(q, 0x1B8):F0}   hotspot {PmFloat(q, 0x1A4):F1}C/{PmFloat(q, 0x1A0):F0}");
             sb.AppendLine($"Volt {PmFloat(q, 0x68):F3}V / {PmFloat(q, 0x6C):F3}V   temps? 0x84={PmFloat(q, 0x84):F1} 0x88={PmFloat(q, 0x88):F1} (unconfirmed)");
             return sb.ToString().TrimEnd();
         }
@@ -1601,12 +1601,17 @@ namespace XboxGamingBarHelper.Performance
                 // First 56 qwords cover every mapped offset (through 0x1AC).
                 ulong[] q = new ulong[56];
                 if (!ryzenSmuService.TryReadPmTableRaw(q)) return;
-                // Field-validated offsets (Diego's Go 2 vs overlay, 2026-08-03):
-                // 0x04 APU package power, 0x44 CPU temperature (pairs with the
-                // 100C limit at 0x40), 0x1A4 GFX temperature, 0x1AC GFX clock MHz.
+                // Field-validated offsets (Diego's Go 2 vs overlay + idle/load dump
+                // diff, 2026-08-03): 0x04 APU package power, 0x44 CPU temperature
+                // (100C limit at 0x40), 0x1AC GFX clock MHz. GPU temp uses 0x1BC -
+                // the EDGE sensor (own 90C limit at 0x1B8, 48->65C idle->load,
+                // tracks sanely alongside CPU temp). 0x1A4 is the HOTSPOT/junction
+                // sensor (50->86C on the same diff, pins ~98 under load) - real,
+                // but not what users expect as "GPU temp"; shown separately in the
+                // debug snapshot.
                 float apuPower = PmFloat(q, 0x04);
                 float cpuTemp = PmFloat(q, 0x44);
-                float gfxTemp = PmFloat(q, 0x1A4);
+                float gfxTemp = PmFloat(q, 0x1BC);
                 float gfxClk = PmFloat(q, 0x1AC);
                 bool any = false;
                 if (apuPower > 0 && apuPower < 200) { CPUWattage.Value = apuPower; any = true; }
