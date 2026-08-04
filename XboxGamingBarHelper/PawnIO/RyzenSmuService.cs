@@ -309,6 +309,96 @@ namespace XboxGamingBarHelper.PawnIO
             return false;
         }
 
+        // ---- PM table (limits read-back, 2026-08-03) ----
+        // The RyzenSMU PawnIO module exposes the full PM-table pipeline with
+        // Strix/Z2Extreme family coverage (resolve = version msg 0x06 + base msg
+        // 0x66, update = transfer msg 0x65, read = phys read of the DRAM-resident
+        // table). The first table lines are stable across versions (RyzenAdj:
+        // "offset of first lines are stable"): STAPM_LIMIT@0x00, STAPM_VALUE@0x04,
+        // FAST_LIMIT@0x08, FAST_VALUE@0x0C, SLOW_LIMIT@0x10, SLOW_VALUE@0x14 -
+        // all floats. Gives the Limits display ground truth (what the SMU is
+        // enforcing) instead of echoing commanded values.
+        private bool _pmTableResolved;
+        private bool _pmTableUnsupported;
+        private ulong _pmTableVersion;
+        private readonly object _pmTableLock = new object();
+
+        /// <summary>
+        /// Reads the SMU-enforced power limits from the PM table. Returns false
+        /// (latching unsupported on resolve failure) when the module/family can't
+        /// serve the table. Values in watts.
+        /// </summary>
+        public bool TryReadPmTableLimits(out float stapmLimit, out float fastLimit, out float slowLimit)
+        {
+            stapmLimit = 0; fastLimit = 0; slowLimit = 0;
+            if (!_initialized || _pmTableUnsupported) return false;
+
+            lock (_pmTableLock)
+            {
+                // The module doc asks for the Access_PCI mutant around resolve/
+                // update (shared with HWiNFO/LHM). Best-effort: proceed without it
+                // rather than fail if another tool holds it too long.
+                System.Threading.Mutex pciMutex = null;
+                bool held = false;
+                try
+                {
+                    try
+                    {
+                        pciMutex = new System.Threading.Mutex(false, "Global\\Access_PCI");
+                        held = pciMutex.WaitOne(200);
+                    }
+                    catch { /* mutex unavailable - proceed */ }
+
+                    if (!_pmTableResolved)
+                    {
+                        ulong[] resolveOut = new ulong[2];
+                        if (!_pawnIO.ExecuteFunction("ioctl_resolve_pm_table", null, resolveOut))
+                        {
+                            Logger.Info("PM table resolve failed - limits read-back unavailable on this unit");
+                            _pmTableUnsupported = true;
+                            return false;
+                        }
+                        _pmTableVersion = resolveOut[0];
+                        _pmTableResolved = true;
+                        Logger.Info($"PM table resolved: version=0x{_pmTableVersion:X}, base=0x{resolveOut[1]:X}");
+                    }
+
+                    // Refresh the DRAM copy, then read the first three qwords
+                    // (limit/value float pairs).
+                    if (!_pawnIO.ExecuteFunction("ioctl_update_pm_table", null, null))
+                        return false;
+                    ulong[] qwords = new ulong[3];
+                    if (!_pawnIO.ExecuteFunction("ioctl_read_pm_table", null, qwords))
+                        return false;
+
+                    stapmLimit = QwordLowFloat(qwords[0]);
+                    fastLimit = QwordLowFloat(qwords[1]);
+                    slowLimit = QwordLowFloat(qwords[2]);
+
+                    // Sanity: limits are watts, single digits to low hundreds.
+                    if (stapmLimit <= 0 || stapmLimit > 300 || fastLimit <= 0 || fastLimit > 300 || slowLimit <= 0 || slowLimit > 300)
+                    {
+                        Logger.Debug($"PM table limits failed sanity check: stapm={stapmLimit}, fast={fastLimit}, slow={slowLimit}");
+                        return false;
+                    }
+                    return true;
+                }
+                finally
+                {
+                    if (held)
+                    {
+                        try { pciMutex.ReleaseMutex(); } catch { }
+                    }
+                    pciMutex?.Dispose();
+                }
+            }
+        }
+
+        private static float QwordLowFloat(ulong qword)
+        {
+            return BitConverter.ToSingle(BitConverter.GetBytes((uint)(qword & 0xFFFFFFFF)), 0);
+        }
+
         /// <summary>
         /// Gets the SMU firmware version.
         /// </summary>

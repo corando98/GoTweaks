@@ -1761,6 +1761,30 @@ namespace XboxGamingBarHelper.Performance
                     return;
                 }
 
+                // PawnIO method: read the SMU-enforced limits from the PM table -
+                // ground truth for the Limits display (the SMU's own view, not the
+                // commanded echo and not the EC's WMI config). Falls back silently
+                // to the last-commanded display when the table is unavailable.
+                if (tdpMethod == TdpMethod.PawnIO && ryzenSmuService != null && pawnIOAvailable)
+                {
+                    if (ryzenSmuService.TryReadPmTableLimits(out float stapmW, out float fastW, out float slowW))
+                    {
+                        // Lenovo naming: SPL = sustained (STAPM), SPPT = slow PPT,
+                        // FPPT = fast PPT.
+                        CurrentSPL = (int)Math.Round(stapmW);
+                        CurrentSPPT = (int)Math.Round(slowW);
+                        CurrentFPPT = (int)Math.Round(fastW);
+                        var pmTdpString = $"SPL:{CurrentSPL}W SPPT:{CurrentSPPT}W FPPT:{CurrentFPPT}W";
+                        if (pmTdpString != lastTdpString)
+                        {
+                            Logger.Info($"UpdateCurrentTDP (PM table): '{pmTdpString}'");
+                            currentTdp.SetValue(pmTdpString);
+                            lastTdpString = pmTdpString;
+                        }
+                    }
+                    return;
+                }
+
                 // WinRing0 removed - deprecated TDP method, no longer bundled
                 // RyzenAdj/WinRing0 TDP reading is no longer available
                 return;
