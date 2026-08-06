@@ -508,13 +508,24 @@ namespace XboxGamingBarHelper.PawnIO
         }
 
         /// <summary>
-        /// CPUs that require MP1 mailbox for TDP commands (Strix Point family and newer).
-        /// These use MP1 addresses: CMD=0x3B10928, RSP=0x3B10978, ARGS=0x3B10998
+        /// CPUs whose SPL/SPPT/FPPT set commands (PHOENIX_SET_* = 0x14/0x15/0x16)
+        /// go through the MP1 mailbox, not RSMU. RyzenAdj sends these via
+        /// _do_adjust() (= MP1) for the whole Renoir→StrixHalo APU line; our
+        /// PHOENIX_SET_* IDs match its 0x14/0x15/0x16 exactly.
+        ///
+        /// Phoenix / Phoenix2 (base Ryzen Z2 in the Legion Go 2, PM table 0x4C)
+        /// were missing here: routing 0x14 to RSMU is a no-op that echoes the
+        /// current STAPM limit unchanged, so every TDP set was silently ignored
+        /// and the chip stayed at its stock 18/25/105W profile — the "reverts to
+        /// 25W" field report (M T, Go 2 base Z2, 2026-08-05). Hawk Point is the
+        /// same silicon's refresh, already routed here and working.
         /// </summary>
         private bool RequiresMp1Mailbox()
         {
             switch (_cpuCodeName)
             {
+                case CpuCodeName.Phoenix:        // base Ryzen Z2 (Legion Go 2)
+                case CpuCodeName.Phoenix2:
                 case CpuCodeName.HawkPoint:
                 case CpuCodeName.StrixPoint:
                 case CpuCodeName.StrixHalo:      // Ryzen AI Max 385/395
