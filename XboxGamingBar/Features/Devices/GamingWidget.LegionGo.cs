@@ -264,6 +264,22 @@ namespace XboxGamingBar
 
         // ---- Driver Updates (Lenovo) --------------------------------------------------
 
+        private void GoSTestRumble_Click(object sender, Windows.UI.Xaml.RoutedEventArgs e)
+        {
+            try
+            {
+                if (!App.IsConnected) return;
+                App.PipeClient?.SendValueSet(new Windows.Foundation.Collections.ValueSet
+                {
+                    { "Command", (int)Shared.Enums.Command.Set },
+                    { "Function", (int)Shared.Enums.Function.GoS_TestRumble },
+                    { "Content", true }
+                });
+                Logger.Info("Sent GoS_TestRumble to helper");
+            }
+            catch (System.Exception ex) { Logger.Error($"GoSTestRumble_Click failed: {ex.Message}"); }
+        }
+
         private void DriverUpdatesExpandToggle_Click(object sender, Windows.UI.Xaml.RoutedEventArgs e)
         {
             if (DriverUpdatesContent == null || DriverUpdatesExpandIcon == null) return;

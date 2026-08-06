@@ -7309,6 +7309,19 @@
                                     <ToggleSwitch x:Name="GoSTouchpadVibrationToggle" Grid.Column="1" IsOn="True" Style="{StaticResource ModernToggleStyle}"/>
                                 </Grid>
 
+                                <!-- Controller rumble test (validates the 0x04 report) -->
+                                <Grid Margin="0,12,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                        <TextBlock Text="Controller rumble" FontSize="14" Foreground="#FFFFFF"/>
+                                        <TextBlock Text="Tap to test (experimental)" FontSize="11" Foreground="#888888"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="Test" Height="32" FontSize="12" Click="GoSTestRumble_Click"/>
+                                </Grid>
+
                                 <Grid Margin="0,12,0,0">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>

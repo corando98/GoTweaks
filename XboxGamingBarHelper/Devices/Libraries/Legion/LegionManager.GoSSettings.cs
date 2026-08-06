@@ -37,6 +37,31 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
             GoSDeviceInfo = new GoSDeviceInfoProperty(this);
         }
 
+        /// <summary>
+        /// One-shot rumble pulse to validate the Go S RumbleData report (0x04).
+        /// Full strength for ~400ms, then off. Fire-and-forget on a worker so the
+        /// pipe handler returns immediately.
+        /// </summary>
+        public void TestGoSRumble()
+        {
+            if (!isGoSControllerConnected || goSController == null)
+            {
+                Logger.Warn("Go S test rumble skipped: controller not connected");
+                return;
+            }
+            System.Threading.Tasks.Task.Run(async () =>
+            {
+                try
+                {
+                    bool ok = goSController.SetRumble(0xFF, 0xFF);
+                    Logger.Info($"Go S test rumble: start ok={ok}");
+                    await System.Threading.Tasks.Task.Delay(400);
+                    goSController.SetRumble(0x00, 0x00);
+                }
+                catch (Exception ex) { Logger.Warn($"Go S test rumble threw: {ex.Message}"); }
+            });
+        }
+
         internal void ApplyGoSPollRate(int index)
         {
             if (!isGoSControllerConnected || goSController == null) return;

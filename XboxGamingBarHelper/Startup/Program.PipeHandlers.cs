@@ -1519,6 +1519,12 @@ namespace XboxGamingBarHelper
                     }
                 }
                 // PawnIO Debug: Get CPU Info
+                else if (functionValue == (int)Function.GoS_TestRumble)
+                {
+                    Logger.Info("Pipe: GoS_TestRumble request received");
+                    try { legionManager?.TestGoSRumble(); }
+                    catch (Exception ex) { Logger.Warn($"GoS_TestRumble failed: {ex.Message}"); }
+                }
                 else if (functionValue == (int)Function.PawnIOGetPmSnapshot)
                 {
                     response = new global::Windows.Foundation.Collections.ValueSet();

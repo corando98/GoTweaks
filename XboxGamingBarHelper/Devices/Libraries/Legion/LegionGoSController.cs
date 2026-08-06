@@ -293,6 +293,49 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
             return SendCommand(new byte[] { 0x08, 0x03, (byte)(enabled ? 0x01 : 0x00) });
         }
 
+        /// <summary>
+        /// Direct controller rumble via the Go S RumbleData output report.
+        /// Source: ShadowBlip/InputPlumber legos driver (src/drivers/legos).
+        /// 9-byte report, report ID 0x04 as the FIRST byte:
+        ///   [0x04, 0x00, 0x08, 0x00, leftMotor, rightMotor, 0, 0, 0]
+        /// leftMotor/rightMotor are 0-255 motor speeds. work_mode + the two
+        /// motor_feature bytes are unknown (InputPlumber leaves them 0).
+        ///
+        /// UNTESTED on Windows: unlike our config commands (report ID 0x00 on
+        /// the 0xFFA0 config collection), this is a NUMBERED report (ID 0x04)
+        /// and may require a different HID collection than the one Connect()
+        /// opened - InputPlumber writes it to the XInput hidraw. We try the open
+        /// config stream first; the tester's log + feel is the validation.
+        /// Go S ONLY - on Go 1/2 report 0x04 is INPUT data, not rumble.
+        /// </summary>
+        public bool SetRumble(byte leftMotor, byte rightMotor)
+        {
+            lock (_deviceLock)
+            {
+                if (!IsConnected || _stream == null) return false;
+                try
+                {
+                    int len = 9;
+                    try { int m = _device.GetMaxOutputReportLength(); if (m > len) len = m; } catch { }
+                    byte[] report = new byte[len];
+                    report[0] = 0x04; // report ID (RumbleData)
+                    report[1] = 0x00;
+                    report[2] = 0x08;
+                    report[3] = 0x00;
+                    report[4] = leftMotor;
+                    report[5] = rightMotor;
+                    // bytes 6-8 (work_mode, l/r motor_feature) left 0
+                    _stream.Write(report);
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    Logger.Warn($"Go S SetRumble([{leftMotor},{rightMotor}]) failed: {ex.GetType().Name}: {ex.Message}");
+                    return false;
+                }
+            }
+        }
+
         /// <summary>IMU (gyro) master enable. [0x04, 0x07, 0/1]</summary>
         public bool SetImuEnabled(bool enabled)
         {
