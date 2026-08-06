@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using XboxGamingBarHelper.Core;
+using XboxGamingBarHelper.Settings;
 
 namespace XboxGamingBarHelper.Devices.Libraries.Legion
 {
@@ -810,6 +811,33 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
             Logger.Info($"LegionVibration changed to {Value}");
             LastApplySucceeded = Manager != null && Manager.TrySetVibration(Value);
             LastApplyFailureReason = LastApplySucceeded ? null : "Vibration intensity could not be applied.";
+
+            // Bridge to the emulated-rumble scale. TrySetVibration writes the
+            // Legion Go 1/2 FIRMWARE vibration register, which is a no-op on the
+            // Go S (different protocol - "controller not connected") and, on any
+            // device, doesn't touch the rumble that comes back through controller
+            // emulation. When emulation is on, that emulated rumble is what the
+            // user actually feels, scaled by ViiperRumbleIntensity - a separate
+            // setting the Quick-tab toggle never reached. Field report (Go S, ALes
+            // 2026-08-04): off/weak/strong all rumbled identically. Map the 0-3
+            // level onto the 0-100% rumble scale so the toggle works everywhere.
+            try
+            {
+                var settings = SettingsManager.GetInstance();
+                if (settings?.ViiperRumbleIntensity != null)
+                {
+                    int percent = (int)System.Math.Round(System.Math.Max(0, System.Math.Min(3, Value)) * 100.0 / 3.0);
+                    if (settings.ViiperRumbleIntensity.Value != percent)
+                    {
+                        Logger.Info($"LegionVibration {Value} -> emulated rumble intensity {percent}%");
+                        settings.ViiperRumbleIntensity.SetValue(percent);
+                    }
+                }
+            }
+            catch (System.Exception ex)
+            {
+                Logger.Warn($"LegionVibration->ViiperRumbleIntensity bridge failed: {ex.Message}");
+            }
         }
     }
 
