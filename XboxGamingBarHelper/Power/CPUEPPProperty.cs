@@ -43,6 +43,22 @@ namespace XboxGamingBarHelper.Power
                 }
             }
 
+            // EPP 0 is the UNSET default of GameProfile.cpuEPP (a non-nullable int
+            // with no "not configured" sentinel), NOT a value the user chose - the
+            // slider defaults to 80 and normal use never lands on 0. Writing it
+            // clobbered the power plan to 0% on AC/DC or power-mode transitions for
+            // users who never touched the EPP slider (field-confirmed, M T
+            // 2026-08-06). The _hasUserModified heuristic above can't tell a real
+            // slider drag from a programmatic handoff SetValue(0), so gate on the
+            // value itself: GoTweaks only manages EPP the user actually set.
+            if (Value <= 0)
+            {
+                Logger.Info($"CPU EPP: value is {Value} (unset) - not writing power-plan EPP; GoTweaks only manages an EPP the user has set");
+                LastApplySucceeded = true;
+                LastApplyFailureReason = null;
+                return;
+            }
+
             bool dcOk = PowerManager.SetEppValue(false, (uint)Value);
             bool acOk = PowerManager.SetEppValue(true, (uint)Value);
             LastApplySucceeded = dcOk && acOk;
