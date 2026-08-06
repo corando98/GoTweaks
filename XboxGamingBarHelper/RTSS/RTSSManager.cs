@@ -758,7 +758,18 @@ namespace XboxGamingBarHelper.RTSS
             }
             catch (Exception ex)
             {
-                Logger.Debug($"Error updating OSD: {ex.Message}");
+                // A live rtssOSD whose Update() throws means RTSS recreated its
+                // shared memory out from under us (RTSS restart/update, or another
+                // hook remapping it) - the cached handle now fails SHM validation.
+                // Swallowing this left rtssOSD non-null-but-dead: the recreation
+                // path (`if (rtssOSD == null) new OSD(...)`) never re-ran and the
+                // overlay stayed gone until a helper restart. Field report
+                // 2026-08-06 (Go 2): "OSD works, then fails again, doesn't come
+                // back." Dispose + null so the next tick rebuilds against the
+                // current shared memory.
+                Logger.Warn($"RTSS OSD update failed ({ex.GetType().Name}: {ex.Message}) - resetting OSD handle to recover on the next tick");
+                try { rtssOSD.Dispose(); } catch { }
+                rtssOSD = null;
             }
         }
 
