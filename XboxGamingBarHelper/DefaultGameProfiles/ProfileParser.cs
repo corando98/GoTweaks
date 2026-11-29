@@ -824,8 +824,10 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
             }
 
             // Acronym/initials version (e.g., "Battlefield 6" -> "bf6.exe", "Grand Theft Auto V" -> "gtav.exe")
+            // At least 3 characters: 2-letter guesses collide with real games' exes
+            // (Football Manager 2027 runs fm.exe, which matched "Forza Motorsport").
             var acronym = GenerateAcronym(title, commonWords);
-            if (!string.IsNullOrEmpty(acronym) && acronym.Length >= 2)
+            if (!string.IsNullOrEmpty(acronym) && acronym.Length >= 3)
             {
                 names.Add(acronym + ".exe");
             }
