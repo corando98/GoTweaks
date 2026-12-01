@@ -145,14 +145,14 @@ namespace XboxGamingBar
                 {
                     case 0: // Disabled (no auto-start; still launchable on demand)
                         daServiceIsRunning = false;
-                        DAServiceStatusText.Text = "Auto-start off - Legion Space won't run at boot (still launchable)";
+                        DAServiceStatusText.Text = "Legion Space stopped - won't run at boot (still launchable)";
                         DAServiceStatusText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0, 200, 83)); // Green
                         ToggleDAServiceButton.Content = "Enable";
                         ToggleDAServiceButton.IsEnabled = true;
                         break;
                     case 1: // Enabled (auto-starts at boot)
                         daServiceIsRunning = true;
-                        DAServiceStatusText.Text = "Auto-start on - Legion Space runs at boot";
+                        DAServiceStatusText.Text = "Legion Space is active (running or set to start at boot)";
                         DAServiceStatusText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 170, 0)); // Orange
                         ToggleDAServiceButton.Content = "Disable";
                         ToggleDAServiceButton.IsEnabled = true;
@@ -501,7 +501,7 @@ namespace XboxGamingBar
                 // Load Legion L settings
                 if (settings.Values.TryGetValue("LegionL_Action", out var lAction) && lAction is int lActionInt)
                 {
-                    if (LegionLActionComboBox != null && lActionInt >= 0 && lActionInt <= 7)
+                    if (LegionLActionComboBox != null && lActionInt >= 0 && lActionInt <= 8)
                         LegionLActionComboBox.SelectedIndex = lActionInt;
                 }
                 if (settings.Values.TryGetValue("LegionL_Shortcut", out var lShortcut) && lShortcut is string lShortcutStr)
@@ -517,7 +517,7 @@ namespace XboxGamingBar
                 // Load Legion R settings
                 if (settings.Values.TryGetValue("LegionR_Action", out var rAction) && rAction is int rActionInt)
                 {
-                    if (LegionRActionComboBox != null && rActionInt >= 0 && rActionInt <= 7)
+                    if (LegionRActionComboBox != null && rActionInt >= 0 && rActionInt <= 8)
                         LegionRActionComboBox.SelectedIndex = rActionInt;
                 }
                 if (settings.Values.TryGetValue("LegionR_Shortcut", out var rShortcut) && rShortcut is string rShortcutStr)
@@ -532,7 +532,7 @@ namespace XboxGamingBar
 
                 // Long-press variants
                 if (settings.Values.TryGetValue("LegionL_LongAction", out var lLongA) && lLongA is int lLongAi &&
-                    LegionLLongActionComboBox != null && lLongAi >= 0 && lLongAi <= 7)
+                    LegionLLongActionComboBox != null && lLongAi >= 0 && lLongAi <= 8)
                     LegionLLongActionComboBox.SelectedIndex = lLongAi;
                 if (settings.Values.TryGetValue("LegionL_LongShortcut", out var lLongS) && lLongS is string lLongSs)
                     LoadKeysFromString("LegionLLong", lLongSs, FindName("LegionLLongKeyTags") as ItemsControl);
@@ -540,7 +540,7 @@ namespace XboxGamingBar
                     FindName("LegionLLongCommandTextBox") is TextBox lLongTb)
                     lLongTb.Text = lLongCs;
                 if (settings.Values.TryGetValue("LegionR_LongAction", out var rLongA) && rLongA is int rLongAi &&
-                    LegionRLongActionComboBox != null && rLongAi >= 0 && rLongAi <= 7)
+                    LegionRLongActionComboBox != null && rLongAi >= 0 && rLongAi <= 8)
                     LegionRLongActionComboBox.SelectedIndex = rLongAi;
                 if (settings.Values.TryGetValue("LegionR_LongShortcut", out var rLongS) && rLongS is string rLongSs)
                     LoadKeysFromString("LegionRLong", rLongSs, FindName("LegionRLongKeyTags") as ItemsControl);
@@ -641,7 +641,10 @@ namespace XboxGamingBar
 
                 int selection = actionComboBox.SelectedIndex;
                 bool enabled = selection > 0;
-                int actionType = selection == 1 ? 0 : selection == 2 ? 1 : selection == 3 ? 2 : selection == 4 ? 3 : selection == 5 ? 4 : selection == 6 ? 5 : selection == 7 ? 6 : 0;
+                // UI index N maps to helper action N-1 (list order == LegionButtonAction order). The old
+                // hand-written ternary chain stopped at index 7 and fell back to 0 (Guide), so any
+                // newer action was silently sent as Guide.
+                int actionType = selection > 0 ? selection - 1 : 0;
 
                 string shortcutOrCommand = "";
                 if (selection == 2)
@@ -702,7 +705,10 @@ namespace XboxGamingBar
                 int selection = actionComboBox.SelectedIndex; // 0=Disabled, 1=Xbox Guide, 2=Shortcut, 3=Command, 4=Focus GoTweaks
                 bool enabled = selection != 0;
                 // Convert UI selection to helper action type: 0=Xbox Guide, 1=Shortcut, 2=Command, 3=Focus GoTweaks
-                int actionType = selection == 1 ? 0 : selection == 2 ? 1 : selection == 3 ? 2 : selection == 4 ? 3 : selection == 5 ? 4 : selection == 6 ? 5 : selection == 7 ? 6 : 0;
+                // UI index N maps to helper action N-1 (list order == LegionButtonAction order). The old
+                // hand-written ternary chain stopped at index 7 and fell back to 0 (Guide), so any
+                // newer action was silently sent as Guide.
+                int actionType = selection > 0 ? selection - 1 : 0;
 
                 string shortcutOrCommand = "";
                 if (selection == 2)

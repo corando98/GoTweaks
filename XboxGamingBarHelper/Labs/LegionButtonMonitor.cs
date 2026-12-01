@@ -24,6 +24,12 @@ namespace XboxGamingBarHelper.Labs
         ToggleDesktopControls = 4,
         TouchKeyboard = 5,
         ToggleControllerEmulation = 6,
+        // "Xbox Button": behaves exactly like the Xbox Guide button on a controller. Normalized
+        // to XboxGuide at configure time (NormalizeAction) so it rides the identical virtual-pad
+        // Guide press/release path and guide-route bookkeeping.
+        // (Slot 7 briefly held "Call Steam Guide" in 0.3.2791 — removed as identical to this;
+        // a saved 7 therefore still maps to the same Guide behavior.)
+        XboxButton = 7,
     }
 
     /// <summary>
@@ -33,6 +39,13 @@ namespace XboxGamingBarHelper.Labs
     /// </summary>
     internal class LegionButtonMonitor : IDisposable
     {
+        /// <summary>Maps a stored action index to the action the monitor executes.</summary>
+        private static LegionButtonAction NormalizeAction(int action)
+        {
+            var a = (LegionButtonAction)action;
+            return a == LegionButtonAction.XboxButton ? LegionButtonAction.XboxGuide : a;
+        }
+
         private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
         // Lenovo tablet controller HID identifiers (Legion Go / Go 2 families).
         private const ushort LEGION_TABLET_VID = 0x17EF;
@@ -1112,7 +1125,7 @@ namespace XboxGamingBarHelper.Labs
             onFocusGoTweaksTriggered = focusGoTweaksCallback;
 
             bool isLegionL = button == "L";
-            var actionType = (LegionButtonAction)action;
+            var actionType = NormalizeAction(action);
             string shortcutKeys = actionType == LegionButtonAction.RunCommand ? "" : (shortcutOrCommand ?? "");
             string commandPath = actionType == LegionButtonAction.RunCommand ? (shortcutOrCommand ?? "") : "";
 
@@ -1153,7 +1166,7 @@ namespace XboxGamingBarHelper.Labs
         public void ConfigureButtonLongPress(string button, bool enabled, int action, string shortcutOrCommand)
         {
             bool isLegionL = button == "L";
-            var actionType = (LegionButtonAction)action;
+            var actionType = NormalizeAction(action);
             string shortcutKeys = actionType == LegionButtonAction.RunCommand ? "" : (shortcutOrCommand ?? "");
             string commandPath = actionType == LegionButtonAction.RunCommand ? (shortcutOrCommand ?? "") : "";
 
@@ -1199,7 +1212,7 @@ namespace XboxGamingBarHelper.Labs
             onCommandTriggered = commandCallback;
             onFocusGoTweaksTriggered = focusGoTweaksCallback;
 
-            var actionType = (LegionButtonAction)action;
+            var actionType = NormalizeAction(action);
             string shortcutKeys = actionType == LegionButtonAction.RunCommand ? "" : (shortcutOrCommand ?? "");
             string commandPath = actionType == LegionButtonAction.RunCommand ? (shortcutOrCommand ?? "") : "";
 
@@ -1268,14 +1281,18 @@ namespace XboxGamingBarHelper.Labs
         /// Exposed so ViiperEmulationManager can decide whether to spin up its Guide-only
         /// virtual pad (sole owner of the Guide route since the ViGEm retirement).
         /// </summary>
+        // XboxButton is normalized to XboxGuide at configure time; kept explicit for safety.
+        private static bool IsGuideAction(LegionButtonAction a) =>
+            a == LegionButtonAction.XboxGuide || a == LegionButtonAction.XboxButton;
+
         public bool HasGuideActionConfigured =>
-            (legionLEnabled && legionLActionType == LegionButtonAction.XboxGuide) ||
-            (legionREnabled && legionRActionType == LegionButtonAction.XboxGuide) ||
+            (legionLEnabled && IsGuideAction(legionLActionType)) ||
+            (legionREnabled && IsGuideAction(legionRActionType)) ||
             // Long-press bindings can route to Guide too — without these terms a
             // hold=Guide mapping never spins up the guide-only pad (dead binding
             // whenever full emulation is off).
-            (legionLLongEnabled && legionLLongActionType == LegionButtonAction.XboxGuide) ||
-            (legionRLongEnabled && legionRLongActionType == LegionButtonAction.XboxGuide) ||
+            (legionLLongEnabled && IsGuideAction(legionLLongActionType)) ||
+            (legionRLongEnabled && IsGuideAction(legionRLongActionType)) ||
             (scrollUpEnabled && scrollUpActionType == LegionButtonAction.XboxGuide) ||
             (scrollDownEnabled && scrollDownActionType == LegionButtonAction.XboxGuide) ||
             (scrollClickEnabled && scrollClickActionType == LegionButtonAction.XboxGuide);

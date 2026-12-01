@@ -1254,10 +1254,15 @@ namespace XboxGamingBar
             }
         }
 
+        private const string QuickTileDs4DeviceType = "dualshock4";
+        // Device type to go back to after the DS4 step (the user's own pick, usually Xbox).
+        private string quickTileTypeBeforeDs4;
+
         /// <summary>
-        /// Plain enable/disable for controller emulation (the ControllerEmuPower tile).
-        /// It never touches the device type: On
-        /// re-enables whatever device the user last had selected.
+        /// The ControllerEmuPower tile: Off -> On (last-used device type, usually Xbox) ->
+        /// DS4 -> Off. Only DS4 is added to the cycle (not every variant, which made turning
+        /// emulation off clumsy before). Leaving DS4 restores the previous device type, so
+        /// the next On is the user's usual type again.
         /// </summary>
         private void ToggleControllerEmulationPower()
         {
@@ -1271,13 +1276,39 @@ namespace XboxGamingBar
                 return;
             }
 
-            bool newState = !controllerEmulationEnabled.Value;
-            controllerEmulationEnabled.SetValue(newState);
+            string current = viiperDeviceType?.Value ?? "";
+
+            if (!controllerEmulationEnabled.Value)
+            {
+                SetControllerEmulationFromTile(true);
+                Logger.Info($"Controller tile: Off -> On ({current})");
+                return;
+            }
+
+            if (!string.Equals(current, QuickTileDs4DeviceType, StringComparison.Ordinal) && viiperDeviceType != null)
+            {
+                quickTileTypeBeforeDs4 = current;
+                viiperDeviceType.SetValue(QuickTileDs4DeviceType);
+                Logger.Info($"Controller tile: {current} -> DS4");
+                return;
+            }
+
+            SetControllerEmulationFromTile(false);
+            if (!string.IsNullOrEmpty(quickTileTypeBeforeDs4) && viiperDeviceType != null)
+            {
+                viiperDeviceType.SetValue(quickTileTypeBeforeDs4);
+            }
+            Logger.Info($"Controller tile: DS4 -> Off (device type restored to {quickTileTypeBeforeDs4 ?? "dualshock4"})");
+            quickTileTypeBeforeDs4 = null;
+        }
+
+        private void SetControllerEmulationFromTile(bool enabled)
+        {
+            controllerEmulationEnabled.SetValue(enabled);
             if (ControllerEmulationEnabledToggle != null)
             {
-                ControllerEmulationEnabledToggle.IsOn = newState;
+                ControllerEmulationEnabledToggle.IsOn = enabled;
             }
-            Logger.Info($"Controller Emulation power toggled: {(newState ? "On" : "Off")} (device type unchanged: {viiperDeviceType?.Value ?? "?"})");
         }
 
         private void ToggleRemapControlsProfile()

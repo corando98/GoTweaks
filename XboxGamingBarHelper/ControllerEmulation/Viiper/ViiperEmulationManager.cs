@@ -289,6 +289,16 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
             // visible in helper_2026-05-20_23.log around 23:13:14.
             lock (startLock)
             {
+                // Attached-controller auto-off: the Legion pad is "turned off" while another
+                // gamepad is in use, so no virtual pad (full or guide-only) may stay plugged —
+                // it would still mirror the Legion input and could grab player 1.
+                if (legionAutoOffActive)
+                {
+                    if (isRunning) StopLocked();
+                    if (guideOnlyMode) StopGuideOnly();
+                    return;
+                }
+
                 bool backendOn = settingsManager?.EmulationBackend?.Value ?? false;
                 bool emulationEnabled = legacyManager?.EmulationEnabled ?? true;
 
@@ -345,6 +355,30 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
         {
             try { ReapplyMode(); }
             catch (Exception ex) { Logger.Warn($"ViiperEmulationManager.OnGuideRouteChanged threw: {ex.Message}"); }
+        }
+
+        private static volatile bool legionAutoOffActive;
+
+        /// <summary>True while attached-controller auto-off holds the virtual pad unplugged.</summary>
+        public static bool IsLegionAutoOffActive => legionAutoOffActive;
+
+        /// <summary>
+        /// Attached-controller auto-off (AttachedControllerAutoOff): true unplugs the VIIPER
+        /// virtual pad (and the guide-only pad) and keeps it unplugged; false re-applies the
+        /// normal mode, so emulation comes back exactly as the user had it configured.
+        /// Runs the (slow, HidHide/usbip-touching) re-apply off the caller's thread.
+        /// </summary>
+        public static void SetLegionAutoOff(bool active)
+        {
+            if (legionAutoOffActive == active) return;
+            legionAutoOffActive = active;
+            var inst = activeInstance;
+            if (inst == null) return;
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                try { inst.ReapplyMode(); }
+                catch (Exception ex) { Logger.Warn($"SetLegionAutoOff({active}) re-apply threw: {ex.Message}"); }
+            });
         }
 
         /// <summary>
@@ -407,10 +441,13 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
             if (pressed)
             {
                 inst._guideOnlyPressTicks = DateTime.UtcNow.Ticks;
-                return inst.SubmitGuideOnlyFrame(true);
+                bool ok = inst.SubmitGuideOnlyFrame(true);
+                inst.MaybeStartGuideChordMirror();
+                return ok;
             }
 
             // Release: honor the minimum hold so a fast tap-burst still registers.
+            inst.StopGuideChordMirror();
             long heldMs = (DateTime.UtcNow.Ticks - inst._guideOnlyPressTicks) / TimeSpan.TicksPerMillisecond;
             if (heldMs >= GuideOnlyMinHoldMs)
             {
@@ -430,8 +467,88 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
             return true;
         }
 
+        // ---- Steam Guide chords in guide-only mode ----------------------------------------
+        // Steam only treats Guide+R1 (screenshot), Guide+recording chords etc. as shortcuts
+        // when Guide and the other button arrive on the SAME controller. In guide-only mode
+        // Guide comes from this virtual pad while every other button comes from the physical
+        // Legion pad, so chords never fired. While Guide is held AND Steam / a Steam game is
+        // in front, mirror the physical pad's live state (buttons, triggers, sticks) onto
+        // this pad together with Guide; Steam then sees the full chord on one controller.
+        // Gated on Steam so other apps never see doubled input. (With Controller Emulation
+        // on, Guide already merges into the forwarded pad, so chords work there as-is.)
+        private const int GuideChordMirrorIntervalMs = 8;
+        private readonly object guideOnlySubmitLock = new object();
+        private System.Threading.CancellationTokenSource guideChordMirrorCts;
+
+        private void MaybeStartGuideChordMirror()
+        {
+            int slot = guideOnlyPhysicalXInputSlot;
+            if (slot < 0) return;
+            if (!XboxGamingBarHelper.Labs.SteamForeground.IsSteamOrSteamGameInFront(out string reason))
+            {
+                Logger.Debug($"VIIPER guide-only: no chord mirroring ({reason})");
+                return;
+            }
+
+            StopGuideChordMirror();
+            var cts = new System.Threading.CancellationTokenSource();
+            guideChordMirrorCts = cts;
+            Logger.Info($"VIIPER guide-only: mirroring physical slot{slot} while Guide is held so Steam Guide shortcuts work ({reason})");
+            System.Threading.Tasks.Task.Run(async () =>
+            {
+                try
+                {
+                    while (!cts.IsCancellationRequested && guideOnlyMode)
+                    {
+                        var state = new ViiperXInputState();
+                        if (ViiperXInput.GetState((uint)slot, ref state) == ViiperXInput.ErrorSuccess)
+                        {
+                            if (cts.IsCancellationRequested) break;
+                            SubmitGuideOnlyMirroredFrame(state.Gamepad);
+                        }
+                        await System.Threading.Tasks.Task.Delay(GuideChordMirrorIntervalMs, cts.Token);
+                    }
+                }
+                catch (OperationCanceledException) { }
+                catch (Exception ex) { Logger.Warn($"VIIPER guide-only chord mirror threw: {ex.Message}"); }
+            });
+        }
+
+        private void StopGuideChordMirror()
+        {
+            var cts = System.Threading.Interlocked.Exchange(ref guideChordMirrorCts, null);
+            if (cts == null) return;
+            try { cts.Cancel(); } catch { }
+            // Serialize with any in-flight mirrored frame so the Guide-up frame lands last.
+            lock (guideOnlySubmitLock) { }
+            cts.Dispose();
+        }
+
+        private void SubmitGuideOnlyMirroredFrame(ViiperXInputGamepad pad)
+        {
+            // Same xbox360 wire layout as SubmitGuideOnlyFrame, populated from the physical pad.
+            var frame = new byte[20];
+            ushort buttons = (ushort)(pad.Buttons | XInputGuideBit);
+            frame[0] = (byte)(buttons & 0xFF);
+            frame[1] = (byte)(buttons >> 8);
+            frame[4] = pad.LeftTrigger;
+            frame[5] = pad.RightTrigger;
+            frame[6] = (byte)(pad.ThumbLX & 0xFF); frame[7] = (byte)((pad.ThumbLX >> 8) & 0xFF);
+            frame[8] = (byte)(pad.ThumbLY & 0xFF); frame[9] = (byte)((pad.ThumbLY >> 8) & 0xFF);
+            frame[10] = (byte)(pad.ThumbRX & 0xFF); frame[11] = (byte)((pad.ThumbRX >> 8) & 0xFF);
+            frame[12] = (byte)(pad.ThumbRY & 0xFF); frame[13] = (byte)((pad.ThumbRY >> 8) & 0xFF);
+            lock (guideOnlySubmitLock)
+            {
+                if (guideChordMirrorCts == null || !guideOnlyMode || activeDeviceId == 0) return;
+                try { service.SetInput(activeBusId, activeDeviceId, frame); }
+                catch (Exception ex) { Logger.Debug($"VIIPER guide-only mirrored SetInput threw: {ex.Message}"); }
+            }
+        }
+
         private bool SubmitGuideOnlyFrame(bool pressed)
         {
+          lock (guideOnlySubmitLock)
+          {
             // xbox360 wire format (BuildXbox360Input): 20 bytes, [0..3] buttons (u32 LE),
             // [4]=LT, [5]=RT, [6..7]=LX, [8..9]=LY, [10..11]=RX, [12..13]=RY. All zero
             // except for the Guide bit (0x0400) at byte 1 when pressed.
@@ -453,6 +570,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                 Logger.Warn($"VIIPER guide-only SubmitGuideOnlyFrame threw: {ex.Message}");
                 return false;
             }
+          }
         }
 
         private void StartGuideOnly()
@@ -483,7 +601,12 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
             // CE master is off, so the user wants their real pad visible. The guide-only
             // virtual pad sits alongside it just to deliver Game-Bar guide presses.
 
-            ViiperPnpCleanup.CleanupAllKnownGhosts();
+            // BLOCKING: the sweep must finish before AddDevice/attach. It used to run on the
+            // thread pool and pnputil-remove a "ghost" seconds later — by then usbip had
+            // re-attached the new pad under the SAME instance ID (stable serial), so it
+            // removed the LIVE virtual device out from under usbip2_ude, followed by a
+            // detach: kernel pool corruption / BSOD 0x13A (helper log 2026-11-25 10:08:45).
+            ViiperPnpCleanup.CleanupAllKnownGhostsBlocking();
 
             // A prior emulation session's pad may have been auto-reattached by usbip2_ude
             // after our DetachAll - force the next attach pass to sweep such zombies, else
@@ -604,6 +727,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
         private void StopGuideOnly()
         {
             if (!guideOnlyMode) return;
+            StopGuideChordMirror();
 
             try { service.FeedbackReceived -= OnGuideOnlyFeedback; }
             catch { /* best-effort unsubscribe */ }
@@ -668,6 +792,11 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
         {
             lock (startLock)
             {
+                if (legionAutoOffActive)
+                {
+                    Logger.Info("VIIPER start skipped: attached-controller auto-off is active");
+                    return false;
+                }
                 return StartLocked();
             }
         }
@@ -738,7 +867,12 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
             // pin a game's rumble routing to one, so live rumble events stop
             // reaching the active device. Run this BEFORE AddDevice so the bus
             // is clean when the new device arrives.
-            ViiperPnpCleanup.CleanupAllKnownGhosts();
+            // BLOCKING: the sweep must finish before AddDevice/attach. It used to run on the
+            // thread pool and pnputil-remove a "ghost" seconds later — by then usbip had
+            // re-attached the new pad under the SAME instance ID (stable serial), so it
+            // removed the LIVE virtual device out from under usbip2_ude, followed by a
+            // detach: kernel pool corruption / BSOD 0x13A (helper log 2026-11-25 10:08:45).
+            ViiperPnpCleanup.CleanupAllKnownGhostsBlocking();
 
             // joycon-pair publishes two separate USB devices (left + right
             // Joy-Cons) on the same bus. libviiper has no "joycon-pair"
@@ -751,6 +885,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
             if (!addResult.Success)
             {
                 Logger.Warn($"VIIPER failed to add {registryName} device (target={targetType}); tearing down.");
+                ReleaseSuppressionAfterFailedStart();
                 service.RemoveBus(activeBusId);
                 service.Dispose();
                 return false;
@@ -765,6 +900,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                 if (!secondary.Success)
                 {
                     Logger.Warn("VIIPER joycon-pair: secondary joycon-right add failed; tearing down primary.");
+                    ReleaseSuppressionAfterFailedStart();
                     service.RemoveDevice(activeBusId, activeDeviceId);
                     service.RemoveBus(activeBusId);
                     service.Dispose();
@@ -828,6 +964,26 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                 forwarder.UpdatePhysicalIndex(repinnedIdx);
             }
             return true;
+        }
+
+        /// <summary>
+        /// Undo the HidHide cloak applied earlier in StartLocked when the start aborts
+        /// before a virtual pad exists. StopLocked can't do this for us: it bails on
+        /// !isRunning, and isRunning is only set once the forwarder is up. Without this,
+        /// a failed AddDevice left the physical controller hidden with no virtual pad
+        /// replacing it, so all controller input died a few seconds after launch (once
+        /// the deferred startup apply ran) until the helper was restarted.
+        /// </summary>
+        private void ReleaseSuppressionAfterFailedStart()
+        {
+            if (!viiperOwnsSuppression) return;
+            try
+            {
+                legacyManager?.SuppressionManager?.Disable();
+                Logger.Info("VIIPER: HidHide suppression released after failed start");
+            }
+            catch (Exception ex) { Logger.Warn($"VIIPER HidHide Disable (failed start) threw: {ex.Message}"); }
+            viiperOwnsSuppression = false;
         }
 
         /// <summary>
