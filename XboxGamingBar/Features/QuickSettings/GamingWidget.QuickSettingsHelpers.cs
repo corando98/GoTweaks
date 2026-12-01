@@ -50,9 +50,15 @@ namespace XboxGamingBar
         {
             if (legionPowerLight == null) return;
 
-            // Toggle the current state
+            // Toggle the current state. Go through the settings toggle when it exists so the
+            // controller profile is saved too: the widget loads the power light from that profile
+            // at start-up (it never takes it from the helper), so a tile toggle that only set the
+            // property came back as the old value after a restart (Alex, 1 Dec 2026).
             bool newState = !legionPowerLight.Value;
-            legionPowerLight.SetValue(newState);
+            if (LegionPowerLightToggle != null)
+                LegionPowerLightToggle.IsOn = newState;
+            else
+                legionPowerLight.SetValue(newState);
 
             Logger.Info($"Power Light toggled: {(newState ? "On" : "Off")}");
         }
