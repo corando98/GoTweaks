@@ -1388,6 +1388,14 @@ namespace XboxGamingBarHelper.Performance
                     case TdpMethod.PawnIO:
                         if (pawnIOAvailable && ryzenSmuService != null && ryzenSmuService.IsInitialized)
                         {
+                            // In Quiet, Balanced and Performance the firmware sets the limits. The
+                            // saved TDP belongs to Custom, as with the WMI method above.
+                            int legionMode = legionDetected && legionManager != null ? legionManager.CurrentPerformanceMode : 255;
+                            if (legionMode >= 1 && legionMode <= 3)
+                            {
+                                Logger.Info($"Skipping PawnIO TDP {spl}W - not in Custom mode (current mode: {legionMode})");
+                                return;
+                            }
                             if (legionDetected)
                             {
                                 // #94 (Marctraider): SMU writes on Legion devices get

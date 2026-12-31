@@ -570,11 +570,7 @@ namespace XboxGamingBarHelper
                 }
             }
 
-            // In Quiet, Balanced and Performance the firmware sets the limits. The saved TDP belongs
-            // to Custom; with the PawnIO method it would override the preset.
-            int mode = legionManager?.LegionGoDetected?.Value == true ? legionManager.LegionPerformanceMode.Value : 255;
-            bool firmwarePreset = mode >= 1 && mode <= 3;
-            performanceManager.TDP.SetProfileValue(profileManager.GlobalProfile.TDP, applyToHardware: !firmwarePreset);
+            performanceManager.TDP.SetProfileValue(profileManager.GlobalProfile.TDP);
             performanceManager.TDPBoostEnabled.SetValue(profileManager.GlobalProfile.TDPBoostEnabled);
             // Per-profile boost deltas must come along on helper-side switches too —
             // previously only the widget pushed them, so with the widget closed the
@@ -589,10 +585,7 @@ namespace XboxGamingBarHelper
             // hardware indefinitely. SetTDP reads the boost state at debounce-fire
             // time, so this single call closes the window; the 150ms debounce dedupes
             // against any apply already in flight.
-            if (firmwarePreset)
-                legionManager.SetPerformanceMode(mode); // replaces limits a game profile may have left
-            else
-                performanceManager.SetTDP(performanceManager.TDP.Value);
+            performanceManager.SetTDP(performanceManager.TDP.Value);
             powerManager.CPUBoost.SetValue(profileManager.GlobalProfile.CPUBoost);
             powerManager.CPUEPP.SetValue(profileManager.GlobalProfile.CPUEPP);
             profileManager.PerGameProfile.SetValue(false);
