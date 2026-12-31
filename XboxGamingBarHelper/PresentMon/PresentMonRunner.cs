@@ -49,13 +49,14 @@ namespace XboxGamingBarHelper.PresentMon
 
         private readonly string _exePath;
         private readonly PresentMonMetrics _metrics;
-        private readonly object _gate = new object();
+        private readonly object _lifecycleLock = new object();
 
         private Process _process;
         private int _targetPid;
         private string _targetExe;
         private bool _active;
         private bool _disposed;
+        private Timer _restartTimer;
         private Timer _flushTimer;
         private Timer _heartbeatTimer;
         private int _restartCount;
@@ -93,7 +94,7 @@ namespace XboxGamingBarHelper.PresentMon
         public void Start(int processId, string processExeName)
         {
             if (processId <= 0) return;
-            lock (_gate)
+            lock (_lifecycleLock)
             {
                 if (_disposed) return;
                 if (_active && _targetPid == processId) return;
@@ -108,51 +109,54 @@ namespace XboxGamingBarHelper.PresentMon
                 _afmfRows = 0;
                 _repeatedRows = 0;
                 _lsfgPid = 0;
-                ResetColumns();
-                _metrics.Reset();
                 SpawnUnlocked();
             }
         }
 
         public void Stop(string reason)
         {
-            lock (_gate) StopUnlocked(reason);
+            lock (_lifecycleLock) StopUnlocked(reason);
         }
 
         private void StopUnlocked(string reason)
         {
             _active = false;
-            int pid = _targetPid;
             _targetPid = 0;
             _targetExe = null;
-            try { _flushTimer?.Dispose(); } catch { }
+            ReleaseProcessUnlocked(reason);
+            _metrics.Reset();
+        }
+
+        private void ReleaseProcessUnlocked(string reason)
+        {
+            _restartTimer?.Dispose();
+            _restartTimer = null;
+            _flushTimer?.Dispose();
             _flushTimer = null;
-            try { _heartbeatTimer?.Dispose(); } catch { }
+            _heartbeatTimer?.Dispose();
             _heartbeatTimer = null;
 
-            if (_process != null)
+            var proc = _process;
+            _process = null;
+            if (proc != null)
             {
+                proc.Exited -= OnProcessExited;
                 try
                 {
-                    if (!_process.HasExited)
+                    if (!proc.HasExited)
                     {
                         Logger.Info($"PresentMonRunner: stopping subprocess (reason={reason})");
-                        try { _process.Kill(); } catch { }
+                        proc.Kill();
                     }
-                    _process.Dispose();
                 }
                 catch (Exception ex) { Logger.Debug($"PresentMonRunner: stop exception: {ex.Message}"); }
-                _process = null;
+                try { proc.Dispose(); }
+                catch (Exception ex) { Logger.Debug($"PresentMonRunner: dispose exception: {ex.Message}"); }
+
+                // A killed PresentMon leaves its ETW session behind. Clean it before respawning.
+                Program.CleanupOrphanEtwSessions();
             }
-
-            // PresentMon.Kill() does not release its ETW session; if we don't
-            // stop the leftover session ourselves, the next spawn hangs silently
-            // on provider enable. Cheap, no-op when there's nothing to clean.
-            try { Program.CleanupOrphanEtwSessions(); }
-            catch (Exception ex) { Logger.Debug($"PresentMonRunner: post-stop ETW cleanup threw {ex.Message}"); }
-
             ResetColumns();
-            _metrics.Reset();
         }
 
         private void ResetColumns()
@@ -215,26 +219,29 @@ namespace XboxGamingBarHelper.PresentMon
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
                 };
-                var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
+                var p = new Process { StartInfo = psi };
+                _process = p;
                 p.OutputDataReceived += OnStdoutLine;
                 p.ErrorDataReceived += OnStderrLine;
                 p.Exited += OnProcessExited;
                 if (!p.Start())
                 {
                     Logger.Warn("PresentMonRunner: Process.Start returned false");
+                    _process = null;
+                    p.Dispose();
                     _active = false;
                     return;
                 }
                 p.BeginOutputReadLine();
                 p.BeginErrorReadLine();
-                _process = p;
+                p.EnableRaisingEvents = true;
                 _flushTimer = new Timer(_ => { try { _metrics.FlushPerSecond(); } catch { } }, null, 1000, 1000);
-                _heartbeatTimer = new Timer(_ => OnHeartbeat(), null, 5000, 5000);
+                _heartbeatTimer = new Timer(_ => OnHeartbeat(p), null, 5000, 5000);
             }
             catch (Exception ex)
             {
                 Logger.Warn($"PresentMonRunner: spawn failed: {ex.GetType().Name}: {ex.Message}");
-                _active = false;
+                StopUnlocked("spawn failed");
             }
         }
 
@@ -343,7 +350,16 @@ namespace XboxGamingBarHelper.PresentMon
             }
         }
 
-        private void OnHeartbeat()
+        private void OnHeartbeat(Process expected)
+        {
+            lock (_lifecycleLock)
+            {
+                if (!_active || !ReferenceEquals(expected, _process)) return;
+                OnHeartbeatUnlocked();
+            }
+        }
+
+        private void OnHeartbeatUnlocked()
         {
             try
             {
@@ -495,29 +511,32 @@ namespace XboxGamingBarHelper.PresentMon
 
         private void OnProcessExited(object sender, EventArgs e)
         {
-            int exitCode = -1;
-            try { exitCode = _process?.ExitCode ?? -1; } catch { }
-            Logger.Info($"PresentMonRunner: subprocess exited (exitCode={exitCode}, linesParsed={Interlocked.Read(ref _linesParsed)})");
-            lock (_gate)
+            // Process disposal can wait for this callback. Never take the lifecycle
+            // lock here, even for an exit raised synchronously by HasExited.
+            ThreadPool.QueueUserWorkItem(_ => HandleExit((Process)sender));
+        }
+
+        private void HandleExit(Process exited)
+        {
+            lock (_lifecycleLock)
             {
-                if (!_active || _disposed) return;
+                if (!_active || _disposed || !ReferenceEquals(exited, _process)) return;
+                int exitCode = -1;
+                try { exitCode = exited.ExitCode; } catch { }
+                Logger.Info($"PresentMonRunner: subprocess exited (exitCode={exitCode}, linesParsed={Interlocked.Read(ref _linesParsed)})");
                 if (_restartCount >= 2)
                 {
                     Logger.Warn("PresentMonRunner: hit restart cap, will not respawn");
-                    _active = false;
+                    StopUnlocked("restart cap");
                     return;
                 }
                 _restartCount++;
-                Timer t = null;
-                t = new Timer(_ =>
+                _restartTimer = new Timer(_ =>
                 {
-                    try { t.Dispose(); } catch { }
-                    lock (_gate)
+                    lock (_lifecycleLock)
                     {
-                        if (!_active || _disposed) return;
-                        try { _process?.Dispose(); } catch { }
-                        _process = null;
-                        ResetColumns();
+                        if (!_active || _disposed || !ReferenceEquals(exited, _process)) return;
+                        ReleaseProcessUnlocked("respawn");
                         SpawnUnlocked();
                     }
                 }, null, 2000, Timeout.Infinite);
@@ -526,7 +545,7 @@ namespace XboxGamingBarHelper.PresentMon
 
         public void Dispose()
         {
-            lock (_gate)
+            lock (_lifecycleLock)
             {
                 _disposed = true;
                 StopUnlocked("dispose");
