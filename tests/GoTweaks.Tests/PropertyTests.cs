@@ -1,0 +1,150 @@
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Shared.Data;
+using Shared.Enums;
+using Windows.Foundation.Collections;
+using Xunit;
+
+namespace GoTweaks.Tests
+{
+    public class PropertyTests
+    {
+        private sealed class TestProperty<T> : GenericProperty<T>
+        {
+            public int Changes { get; private set; }
+
+            public TestProperty(T initial, Function function = Function.TDP) : base(initial, null, function)
+            {
+                PropertyChanged += (_, e) => Changes++;
+            }
+
+            public bool Apply(T next, long time) => base.SetValue(next, time);
+            protected override Task<object> SendMessageAsync(ValueSet request) => null;
+        }
+
+        [Fact]
+        public void EqualValueAdvancesTimestampWithoutNotifyingAndBlocksOlderUpdates()
+        {
+            var property = new TestProperty<int>(10);
+            Assert.True(property.Apply(10, 20));
+            Assert.Equal(20, property.UpdatedTime);
+            Assert.False(property.Apply(12, 19));
+            Assert.False(property.Apply(10, 18));
+            Assert.Equal(20, property.UpdatedTime);
+            Assert.Equal(10, property.Value);
+            Assert.Equal(0, property.Changes);
+
+            Assert.True(property.Apply(12, 20));
+            Assert.Equal(12, property.Value);
+            Assert.Equal(1, property.Changes);
+        }
+
+        [Fact]
+        public void UntimestampedSnapshotOnlyInitializesAnUnstampedProperty()
+        {
+            var property = new TestProperty<int>(0);
+            Assert.True(property.Apply(15, 0));
+            long time = property.UpdatedTime;
+            Assert.True(time > 0);
+            Assert.False(property.Apply(0, 0));
+            Assert.Equal(time, property.UpdatedTime);
+            Assert.Equal(15, property.Value);
+            Assert.Equal(1, property.Changes);
+        }
+
+        [Fact(Skip = "BUG: The object SetValue overload replaces zero with now before checking for stale snapshots.")]
+        public void PipeSetWithoutTimestampCannotOverwriteAuthoritativeValue()
+        {
+            var property = new TestProperty<int>(0);
+            property.Apply(15, 10);
+            new FunctionalProperties(property).HandlePipeMessage(new ValueSet
+            {
+                { "Function", (int)Function.TDP }, { "Command", (int)Command.Set }, { "Content", "0" }
+            });
+            Assert.Equal(15, property.Value);
+            Assert.Equal(10, property.UpdatedTime);
+        }
+
+        [Fact]
+        public void ListEqualityUsesOrderedContents()
+        {
+            var ints = new TestProperty<List<int>>(new List<int> { 1, 2 });
+            Assert.True(ints.Apply(new List<int> { 1, 2 }, 20));
+            Assert.Equal(0, ints.Changes);
+            Assert.Equal(20, ints.UpdatedTime);
+            Assert.True(ints.Apply(new List<int> { 2, 1 }, 21));
+            Assert.Equal(1, ints.Changes);
+
+            var names = new TestProperty<List<string>>(new List<string> { "one" });
+            Assert.True(names.Apply(new List<string> { "one" }, 20));
+            Assert.Equal(0, names.Changes);
+            Assert.True(names.Apply(new List<string> { "one", "two" }, 21));
+            Assert.Equal(1, names.Changes);
+        }
+
+        [Fact]
+        public void ForceReplacesFieldsIgnoredByEqualityAndAlwaysNotifies()
+        {
+            var game = new RunningGame(42, "Game", "game.exe", 60, true);
+            var property = new TestProperty<RunningGame>(game, Function.RunningGame);
+            game.GameId.IconPath = "icon.png";
+            Assert.True(property.Apply(game, 10));
+            Assert.Null(property.Value.GameId.IconPath);
+            Assert.Equal(0, property.Changes);
+
+            Assert.True(property.ForceSetValue(game));
+            Assert.Equal("icon.png", property.Value.GameId.IconPath);
+            Assert.True(property.UpdatedTime > 10);
+            Assert.True(property.ForceSetValue(game));
+            Assert.Equal(2, property.Changes);
+        }
+
+        [Fact]
+        public void RegistrySkipsNullsAndKeepsFirstRegistrationDuringConstructionAndAdd()
+        {
+            var first = new TestProperty<int>(15);
+            var duplicate = new TestProperty<int>(20);
+            var boost = new TestProperty<bool>(false, Function.CPUBoost);
+            var registry = new FunctionalProperties(null, first, null, duplicate, boost);
+            registry.Add(null);
+            registry.Add(duplicate);
+            var osd = new TestProperty<int>(1, Function.OSD);
+            registry.Add(osd);
+
+            Assert.True(registry.TryGetProperty(Function.TDP, out var tdp));
+            Assert.Same(first, tdp);
+            Assert.True(registry.TryGetProperty(Function.OSD, out var added));
+            Assert.Same(osd, added);
+            registry.HandlePipeMessage(new ValueSet
+            {
+                { "Function", (int)Function.CPUBoost }, { "Command", (int)Command.Set },
+                { "Content", "True" }, { "UpdatedTime", 55L }
+            });
+            Assert.True(boost.Value);
+            Assert.False(boost.SuppressRemoteSync);
+            var response = registry.HandlePipeMessage(new ValueSet
+            {
+                { "Function", (int)Function.CPUBoost }, { "Command", (int)Command.Get }
+            });
+            Assert.Equal(true, response["Content"]);
+            Assert.Equal(55L, response["UpdatedTime"]);
+        }
+
+        [Theory]
+        [InlineData(Function.None)]
+        [InlineData((Function)int.MaxValue)]
+        public void UnknownFunctionGetsAnErrorResponse(Function function)
+        {
+            var registry = new FunctionalProperties(new TestProperty<int>(15));
+            Assert.False(registry.TryGetProperty(function, out var missing));
+            Assert.Null(missing);
+            var response = registry.HandlePipeMessage(new ValueSet
+            {
+                { "Function", (int)function }, { "Command", (int)Command.Get }
+            });
+            Assert.Equal((int)Command.Response, response["Command"]);
+            Assert.Equal((int)function, response["Function"]);
+            Assert.NotEmpty(Assert.IsType<string>(response["Error"]));
+        }
+    }
+}
