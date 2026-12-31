@@ -61,31 +61,31 @@ namespace XboxGamingBar
             switch (state)
             {
                 case BannerState.Disconnected:
-                    ConnectionStatusBanner.Background = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 204, 51, 51)); // #CC3333
+                    SetBannerColors("Danger");
                     ConnectionStatusText.Text = "Not connected to helper";
                     break;
                 case BannerState.Syncing:
-                    ConnectionStatusBanner.Background = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 51, 102, 204)); // #3366CC
+                    SetBannerColors("Info");
                     ConnectionStatusText.Text = "Syncing...";
                     break;
                 case BannerState.Reconnecting:
-                    ConnectionStatusBanner.Background = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 204, 102, 51)); // #CC6633
+                    SetBannerColors("Warning");
                     ConnectionStatusText.Text = "Reconnecting...";
                     break;
                 case BannerState.Launching:
-                    ConnectionStatusBanner.Background = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 51, 102, 204)); // #3366CC
+                    SetBannerColors("Info");
                     ConnectionStatusText.Text = "Launching helper...";
                     break;
                 case BannerState.Loading:
-                    ConnectionStatusBanner.Background = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 51, 102, 204)); // #3366CC
+                    SetBannerColors("Info");
                     ConnectionStatusText.Text = "Loading...";
                     break;
                 case BannerState.InitialSetup:
-                    ConnectionStatusBanner.Background = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 102, 51, 153)); // #663399 Purple
+                    SetBannerColors("Info");
                     ConnectionStatusText.Text = "Waiting for helper to connect...";
                     break;
                 case BannerState.Upgrading:
-                    ConnectionStatusBanner.Background = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 51, 153, 102)); // #339966 Green
+                    SetBannerColors("Info");
                     ConnectionStatusText.Text = "Upgrading helper...";
                     break;
             }
@@ -106,6 +106,12 @@ namespace XboxGamingBar
                     UpdateHelperStatusIndicator(HelperStatus.Connecting);
                     break;
             }
+        }
+
+        private void SetBannerColors(string status)
+        {
+            ConnectionStatusBanner.Background = ThemeBrush(status + "SubtleBrush");
+            ConnectionStatusBanner.BorderBrush = ThemeBrush(status + "Brush");
         }
 
         private static string SetupErrorPath =>
@@ -171,15 +177,15 @@ namespace XboxGamingBar
                 switch (status)
                 {
                     case HelperStatus.Disconnected:
-                        HelperStatusDot.Fill = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 85, 85)); // #FF5555 Red
+                        HelperStatusDot.Fill = ThemeBrush("DangerBrush");
                         if (HelperStatusText != null) HelperStatusText.Text = "Disconnected";
                         break;
                     case HelperStatus.Connecting:
-                        HelperStatusDot.Fill = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 200, 50)); // #FFC832 Yellow/Orange
+                        HelperStatusDot.Fill = ThemeBrush("WarningBrush");
                         if (HelperStatusText != null) HelperStatusText.Text = "Connecting...";
                         break;
                     case HelperStatus.Connected:
-                        HelperStatusDot.Fill = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 85, 200, 85)); // #55C855 Green
+                        HelperStatusDot.Fill = ThemeBrush("SuccessBrush");
                         if (HelperStatusText != null) HelperStatusText.Text = "Connected";
                         break;
                 }

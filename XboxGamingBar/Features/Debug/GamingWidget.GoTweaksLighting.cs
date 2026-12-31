@@ -65,8 +65,7 @@ namespace XboxGamingBar
                     CornerRadius = new Windows.UI.Xaml.CornerRadius(4),
                     Margin = new Thickness(0, 0, 6, 0),
                     Background = new Windows.UI.Xaml.Media.SolidColorBrush(_palette[i]),
-                    BorderBrush = new Windows.UI.Xaml.Media.SolidColorBrush(
-                        i == _paletteSelectedIndex ? Colors.White : Color.FromArgb(255, 0x50, 0x55, 0x5C)),
+                    BorderBrush = ThemeBrush(i == _paletteSelectedIndex ? "FocusStrokeBrush" : "DividerBrush"),
                     BorderThickness = new Thickness(i == _paletteSelectedIndex ? 2 : 1),
                     Tag = i,
                 };

@@ -74,21 +74,21 @@ namespace XboxGamingBar
                         if (!isInstalled)
                         {
                             LosslessScalingStatusText.Text = "Not Installed";
-                            LosslessScalingStatusText.Foreground = new SolidColorBrush(Windows.UI.Colors.Red);
+                            LosslessScalingStatusText.Foreground = ThemeBrush("DangerBrush");
                             LaunchLosslessScalingButton.Visibility = Visibility.Collapsed;
                             ShowLosslessScalingWindowButton.Visibility = Visibility.Collapsed;
                         }
                         else if (!isRunning)
                         {
                             LosslessScalingStatusText.Text = "Installed (Not Running)";
-                            LosslessScalingStatusText.Foreground = new SolidColorBrush(Windows.UI.Colors.Orange);
+                            LosslessScalingStatusText.Foreground = ThemeBrush("WarningBrush");
                             LaunchLosslessScalingButton.Visibility = Visibility.Visible;
                             ShowLosslessScalingWindowButton.Visibility = Visibility.Collapsed;
                         }
                         else
                         {
                             LosslessScalingStatusText.Text = "Installed and Running";
-                            LosslessScalingStatusText.Foreground = new SolidColorBrush(Windows.UI.Colors.Green);
+                            LosslessScalingStatusText.Foreground = ThemeBrush("SuccessBrush");
                             LaunchLosslessScalingButton.Visibility = Visibility.Collapsed;
                             ShowLosslessScalingWindowButton.Visibility = Visibility.Visible;
                         }

@@ -15,9 +15,6 @@ namespace XboxGamingBar
         // system never sees it and it auto-hides right after the last install
         // completes. ViGEm is deliberately absent — VIIPER/usbip replaced it.
 
-        private static readonly SolidColorBrush SetupOkBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 96, 192, 96));
-        private static readonly SolidColorBrush SetupMissingBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 200, 160, 64));
-
         // "Show Setup tab" override (System → Customization): keeps the tab visible
         // even when every tool is installed — the auto-hide otherwise makes the tab
         // unreachable on a completed system. Persisted in LocalSettings.
@@ -238,7 +235,7 @@ namespace XboxGamingBar
             if (status != null)
             {
                 status.Text = installed ? "Installed" : "Not installed";
-                status.Foreground = installed ? SetupOkBrush : SetupMissingBrush;
+                status.Foreground = ThemeBrush(installed ? "SuccessBrush" : "WarningBrush");
             }
             if (action != null)
             {

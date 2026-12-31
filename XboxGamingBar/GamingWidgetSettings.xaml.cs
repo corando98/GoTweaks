@@ -39,7 +39,7 @@ namespace XboxGamingBar
         {
             base.OnNavigatedTo(e);
 
-            widgetDarkThemeBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 37, 40, 44));
+            widgetDarkThemeBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x1E, 0x20, 0x23));
             widgetLightThemeBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 255, 255));
 
             widget = e.Parameter as XboxGameBarWidget;

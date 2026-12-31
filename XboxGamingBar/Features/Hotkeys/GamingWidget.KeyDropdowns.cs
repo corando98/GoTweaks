@@ -76,6 +76,42 @@ namespace XboxGamingBar
             onKeysChanged?.Invoke();
         }
 
+        /// <summary>
+        /// Small label with a remove button, for keys and mappings the user has picked.
+        /// </summary>
+        private Border CreateTag(UIElement content, Action onRemove)
+        {
+            var removeButton = new Button
+            {
+                Content = new FontIcon { Glyph = "\uE711", FontSize = 10 },
+                Style = ThemeStyle("SubtleButtonStyle"),
+                Padding = new Thickness(0),
+                Foreground = ThemeBrush("TextSecondaryBrush")
+            };
+            removeButton.Click += (s, e) => onRemove();
+
+            var panel = new StackPanel { Orientation = Orientation.Horizontal };
+            panel.Children.Add(content);
+            panel.Children.Add(removeButton);
+
+            return new Border
+            {
+                Background = ThemeBrush("ButtonBackground"),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(10, 0, 0, 0),
+                Margin = new Thickness(0, 2, 4, 2),
+                Child = panel
+            };
+        }
+
+        private Border CreateTag(string text, Action onRemove) => CreateTag(new TextBlock
+        {
+            Text = text,
+            Style = ThemeStyle("CaptionTextStyle"),
+            Foreground = ThemeBrush("TextPrimaryBrush"),
+            VerticalAlignment = VerticalAlignment.Center
+        }, onRemove);
+
         private void UpdateKeyTagsDisplay(string keyName, ItemsControl keyTags, Action onKeysChanged = null)
         {
             if (keyTags == null) return;
@@ -83,39 +119,9 @@ namespace XboxGamingBar
             var keys = GetSelectedKeys(keyName);
             foreach (var key in keys)
             {
-                var tagBorder = new Border
-                {
-                    Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 60, 60, 60)),
-                    CornerRadius = new CornerRadius(4),
-                    Padding = new Thickness(6, 2, 6, 2),
-                    Margin = new Thickness(0, 0, 4, 0)
-                };
-                var tagPanel = new StackPanel { Orientation = Orientation.Horizontal };
-                var keyText = new TextBlock
-                {
-                    Text = GetKeyDisplayName(key),
-                    Foreground = new SolidColorBrush(Windows.UI.Colors.White),
-                    FontSize = 12,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-                var removeButton = new Button
-                {
-                    Content = "×",
-                    FontSize = 10,
-                    Padding = new Thickness(4, 0, 0, 0),
-                    Background = new SolidColorBrush(Windows.UI.Colors.Transparent),
-                    BorderThickness = new Thickness(0),
-                    Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 180, 180, 180)),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    MinWidth = 0,
-                    MinHeight = 0
-                };
                 int keyCode = key;
-                removeButton.Click += (s, e) => RemoveKeyFromSelection(keyName, keyCode, keyTags, onKeysChanged);
-                tagPanel.Children.Add(keyText);
-                tagPanel.Children.Add(removeButton);
-                tagBorder.Child = tagPanel;
-                keyTags.Items.Add(tagBorder);
+                keyTags.Items.Add(CreateTag(GetKeyDisplayName(key),
+                    () => RemoveKeyFromSelection(keyName, keyCode, keyTags, onKeysChanged)));
             }
         }
 
@@ -349,39 +355,9 @@ namespace XboxGamingBar
             CustomShortcutKeyTags.Items.Clear();
             foreach (var key in _customShortcutKeys)
             {
-                var tagBorder = new Border
-                {
-                    Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 60, 60, 60)),
-                    CornerRadius = new CornerRadius(4),
-                    Padding = new Thickness(6, 2, 6, 2),
-                    Margin = new Thickness(0, 0, 4, 0)
-                };
-                var tagPanel = new StackPanel { Orientation = Orientation.Horizontal };
-                var keyText = new TextBlock
-                {
-                    Text = GetKeyDisplayName(key),
-                    Foreground = new SolidColorBrush(Windows.UI.Colors.White),
-                    FontSize = 12,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-                var removeButton = new Button
-                {
-                    Content = "×",
-                    FontSize = 10,
-                    Padding = new Thickness(4, 0, 0, 0),
-                    Background = new SolidColorBrush(Windows.UI.Colors.Transparent),
-                    BorderThickness = new Thickness(0),
-                    Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 180, 180, 180)),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    MinWidth = 0,
-                    MinHeight = 0
-                };
                 int keyCode = key;
-                removeButton.Click += (s, args) => { _customShortcutKeys.Remove(keyCode); UpdateCustomShortcutKeyTags(); };
-                tagPanel.Children.Add(keyText);
-                tagPanel.Children.Add(removeButton);
-                tagBorder.Child = tagPanel;
-                CustomShortcutKeyTags.Items.Add(tagBorder);
+                CustomShortcutKeyTags.Items.Add(CreateTag(GetKeyDisplayName(key),
+                    () => { _customShortcutKeys.Remove(keyCode); UpdateCustomShortcutKeyTags(); }));
             }
         }
 

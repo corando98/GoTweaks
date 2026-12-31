@@ -155,42 +155,7 @@ namespace XboxGamingBar
 
             foreach (var key in keys)
             {
-                var tagBorder = new Border
-                {
-                    Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 60, 60, 60)),
-                    CornerRadius = new CornerRadius(4),
-                    Padding = new Thickness(6, 2, 6, 2),
-                    Margin = new Thickness(0, 0, 4, 0)
-                };
-
-                var tagPanel = new StackPanel { Orientation = Orientation.Horizontal };
-
-                var keyText = new TextBlock
-                {
-                    Text = GetKeyDisplayName(key),
-                    Foreground = new SolidColorBrush(Windows.UI.Colors.White),
-                    FontSize = 12,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-
-                var removeButton = new Button
-                {
-                    Content = "×",
-                    FontSize = 10,
-                    Padding = new Thickness(4, 0, 0, 0),
-                    Background = new SolidColorBrush(Windows.UI.Colors.Transparent),
-                    BorderThickness = new Thickness(0),
-                    Foreground = new SolidColorBrush(Windows.UI.Colors.Gray),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    MinWidth = 0,
-                    MinHeight = 0
-                };
-                removeButton.Click += (s, e) => RemoveGamepadKeyboardKey(key);
-
-                tagPanel.Children.Add(keyText);
-                tagPanel.Children.Add(removeButton);
-                tagBorder.Child = tagPanel;
-                LegionGamepadKeyTags.Children.Add(tagBorder);
+                LegionGamepadKeyTags.Children.Add(CreateTag(GetKeyDisplayName(key), () => RemoveGamepadKeyboardKey(key)));
             }
         }
 
@@ -438,42 +403,8 @@ namespace XboxGamingBar
             var displayName = GetGamepadButtonDisplayName(buttonName);
             var mappingDesc = GetMappingDescription(mapping);
 
-            var tagBorder = new Border
-            {
-                Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 50, 70, 90)),
-                CornerRadius = new CornerRadius(4),
-                Padding = new Thickness(6, 2, 6, 2),
-                Margin = new Thickness(0, 0, 4, 0)
-            };
-
-            var tagPanel = new StackPanel { Orientation = Orientation.Horizontal };
-
-            var buttonText = new TextBlock
-            {
-                Text = $"{displayName} → {mappingDesc}",
-                Foreground = new SolidColorBrush(Windows.UI.Colors.White),
-                FontSize = 11,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-
-            var clearButton = new Button
-            {
-                Content = "×",
-                FontSize = 10,
-                Padding = new Thickness(4, 0, 0, 0),
-                Background = new SolidColorBrush(Windows.UI.Colors.Transparent),
-                BorderThickness = new Thickness(0),
-                Foreground = new SolidColorBrush(Windows.UI.Colors.Gray),
-                VerticalAlignment = VerticalAlignment.Center,
-                MinWidth = 0,
-                MinHeight = 0,
-                Tag = buttonName
-            };
-            clearButton.Click += (s, e) => ClearSingleGamepadMapping((string)((Button)s).Tag);
-
-            tagPanel.Children.Add(buttonText);
-            tagPanel.Children.Add(clearButton);
-            tagBorder.Child = tagPanel;
+            var tagBorder = CreateTag($"{displayName} → {mappingDesc}",
+                () => ClearSingleGamepadMapping(buttonName));
 
             // Click on tag to select that button
             tagBorder.Tapped += (s, e) =>

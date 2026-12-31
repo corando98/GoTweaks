@@ -223,8 +223,8 @@ namespace XboxGamingBar
             if (!on)
             {
                 ViiperStickGyroStatusBadgeText.Text = "OFF";
-                ViiperStickGyroStatusBadgeText.Foreground = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xAA, 0xAA, 0xAA));
-                ViiperStickGyroStatusBadge.BorderBrush = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x55, 0x55, 0x55));
+                ViiperStickGyroStatusBadgeText.Foreground = ThemeBrush("TextSecondaryBrush");
+                ViiperStickGyroStatusBadge.BorderBrush = ThemeBrush("DividerBrush");
                 return;
             }
 
@@ -252,8 +252,8 @@ namespace XboxGamingBar
             ViiperStickGyroStatusBadgeText.Text = string.IsNullOrEmpty(buttonText)
                 ? $"ON: {modeText}"
                 : $"ON: {modeText} {buttonText}";
-            ViiperStickGyroStatusBadgeText.Foreground = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x66, 0xCC, 0x66));
-            ViiperStickGyroStatusBadge.BorderBrush = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x4A, 0x88, 0x4A));
+            ViiperStickGyroStatusBadgeText.Foreground = ThemeBrush("SuccessBrush");
+            ViiperStickGyroStatusBadge.BorderBrush = ThemeBrush("SuccessBrush");
         }
 
         private void HookLegacyToViiperCombo(ComboBox legacy, ComboBox viiper)

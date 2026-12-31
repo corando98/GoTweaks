@@ -60,9 +60,7 @@ namespace XboxGamingBar
             if (GPDConnectionStatusText != null)
             {
                 GPDConnectionStatusText.Text = visible ? "Connected" : "Detecting...";
-                GPDConnectionStatusText.Foreground = new SolidColorBrush(visible ?
-                    Windows.UI.Color.FromArgb(255, 76, 175, 80) :  // Green
-                    Windows.UI.Color.FromArgb(255, 136, 136, 136)); // Gray
+                GPDConnectionStatusText.Foreground = ThemeBrush(visible ? "SuccessBrush" : "TextSecondaryBrush");
             }
 
             UpdateSystemControllerEmulationNavigation();
@@ -248,17 +246,17 @@ namespace XboxGamingBar
                 if (!controllerEmulationSupported)
                 {
                     ControllerEmulationStatusText.Text = "Controller emulation is not available on this handheld.";
-                    ControllerEmulationStatusText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 136, 136, 136));
+                    ControllerEmulationStatusText.Foreground = ThemeBrush("TextSecondaryBrush");
                 }
                 else if (!enabled)
                 {
                     ControllerEmulationStatusText.Text = "Controller emulation is disabled.";
-                    ControllerEmulationStatusText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 210, 170, 90));
+                    ControllerEmulationStatusText.Foreground = ThemeBrush("WarningBrush");
                 }
                 else
                 {
                     ControllerEmulationStatusText.Text = "Controller emulation is enabled.";
-                    ControllerEmulationStatusText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 120, 200, 120));
+                    ControllerEmulationStatusText.Foreground = ThemeBrush("SuccessBrush");
                 }
             }
         }

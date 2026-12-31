@@ -166,8 +166,7 @@ namespace XboxGamingBar
                 var noProfilesText = new TextBlock
                 {
                     Text = "No saved game profiles yet. Play a game with Per-Game Profiles enabled to create profiles.",
-                    FontSize = 12,
-                    Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 160, 160, 160)),
+                    Style = ThemeStyle("CaptionTextStyle"),
                     TextWrapping = TextWrapping.Wrap,
                     Margin = new Thickness(0, 8, 0, 0)
                 };
@@ -526,22 +525,18 @@ namespace XboxGamingBar
             headerStack.Children.Add(new TextBlock
             {
                 Text = exeBasename,
-                FontSize = 14,
-                FontWeight = Windows.UI.Text.FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 200, 100)),
+                Style = ThemeStyle("BodyStrongTextStyle"),
                 VerticalAlignment = VerticalAlignment.Center
             });
             headerStack.Children.Add(new Border
             {
-                Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 60, 60, 80)),
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(8, 1, 8, 1),
+                Style = ThemeStyle("BadgeStyle"),
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock
                 {
                     Text = profileNames.Count == 1 ? "1 profile" : $"{profileNames.Count} profiles",
-                    FontSize = 11,
-                    Foreground = new SolidColorBrush(Windows.UI.Colors.White)
+                    Style = ThemeStyle("CaptionTextStyle"),
+                    Foreground = ThemeBrush("TextPrimaryBrush")
                 }
             });
 
@@ -582,11 +577,11 @@ namespace XboxGamingBar
 
                 Border profileCard = new Border
                 {
-                    Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 58, 42, 26)),
-                    CornerRadius = new CornerRadius(8),
-                    Padding = new Thickness(12),
-                    BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 58, 58, 58)),
-                    BorderThickness = new Thickness(1)
+                    Background = ThemeBrush("CardBackgroundBrush"),
+                    BorderBrush = ThemeBrush("CardBorderBrush"),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(12),
+                    Padding = new Thickness(16, 12, 16, 12)
                 };
 
                 var stackPanel = new StackPanel();
@@ -625,9 +620,7 @@ namespace XboxGamingBar
                 titleStack.Children.Add(new TextBlock
                 {
                     Text = gameName,
-                    FontSize = 13,
-                    FontWeight = Windows.UI.Text.FontWeights.SemiBold,
-                    Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 165, 0)),
+                    Style = ThemeStyle("BodyStrongTextStyle"),
                     TextTrimming = TextTrimming.CharacterEllipsis
                 });
                 string modifiedText = GetMostRecentLastModifiedText(gameName);
@@ -636,8 +629,7 @@ namespace XboxGamingBar
                     titleStack.Children.Add(new TextBlock
                     {
                         Text = modifiedText,
-                        FontSize = 10,
-                        Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 150, 150, 150))
+                        Style = ThemeStyle("CaptionTextStyle")
                     });
                 }
                 Grid.SetColumn(titleStack, 1);
@@ -646,30 +638,14 @@ namespace XboxGamingBar
                 // Delete button
                 var deleteButton = new Button
                 {
-                    Content = "🗑️",
-                    FontSize = 12,
-                    Width = 28,
-                    Height = 28,
-                    Padding = new Thickness(0),
-                    Background = new SolidColorBrush(Windows.UI.Color.FromArgb(100, 255, 0, 0)),
-                    Foreground = new SolidColorBrush(Windows.UI.Colors.White),
+                    Content = new FontIcon { Glyph = "\uE74D", FontSize = 16 },
+                    Style = ThemeStyle("SubtleButtonStyle"),
+                    Foreground = ThemeBrush("DangerBrush"),
                     HorizontalAlignment = HorizontalAlignment.Right,
                     VerticalAlignment = VerticalAlignment.Center,
-                    Tag = gameName,  // Store game name for delete handler
-                    BorderBrush = new SolidColorBrush(Windows.UI.Colors.Transparent),
-                    BorderThickness = new Thickness(2)
+                    Tag = gameName  // Store game name for delete handler
                 };
                 deleteButton.Click += DeleteProfileButton_Click;
-                deleteButton.GotFocus += (s, args) =>
-                {
-                    deleteButton.BorderBrush = new SolidColorBrush(Windows.UI.Colors.White);
-                    deleteButton.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 200, 50, 50));
-                };
-                deleteButton.LostFocus += (s, args) =>
-                {
-                    deleteButton.BorderBrush = new SolidColorBrush(Windows.UI.Colors.Transparent);
-                    deleteButton.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(100, 255, 0, 0));
-                };
                 Grid.SetColumn(deleteButton, 2);
                 titleGrid.Children.Add(deleteButton);
 
@@ -677,8 +653,7 @@ namespace XboxGamingBar
                 stackPanel.Children.Add(new TextBlock
                 {
                     Text = $"AC/DC split: {(gamePowerSourceSplit ? "On" : "Off")}",
-                    FontSize = 11,
-                    Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 180, 180, 180)),
+                    Style = ThemeStyle("CaptionTextStyle"),
                     Margin = new Thickness(0, 0, 0, 6)
                 });
 
@@ -717,76 +692,76 @@ namespace XboxGamingBar
                     int rowIndex = 0;
 
                     // Headers
-                    AddTextBlock(acDcGrid, rowIndex, 1, "AC", 10, "#FFD700", horizontalAlignment: HorizontalAlignment.Center);
-                    AddTextBlock(acDcGrid, rowIndex, 2, "DC", 10, "#FF6B6B", horizontalAlignment: HorizontalAlignment.Center);
+                    AddTextBlock(acDcGrid, rowIndex, 1, "AC", "CaptionStrongTextStyle", horizontalAlignment: HorizontalAlignment.Center);
+                    AddTextBlock(acDcGrid, rowIndex, 2, "DC", "CaptionStrongTextStyle", horizontalAlignment: HorizontalAlignment.Center);
                     rowIndex++;
 
                     // TDP Mode (Legion only)
                     if (legionGoDetected?.Value == true && SaveTDP)
                     {
-                        AddTextBlock(acDcGrid, rowIndex, 0, "Mode", 10, "#AAAAAA", margin: new Thickness(0, 3, 8, 0));
-                        AddTextBlock(acDcGrid, rowIndex, 1, GetProfileTDPModeName(gameAC), 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
-                        AddTextBlock(acDcGrid, rowIndex, 2, GetProfileTDPModeName(gameDC), 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
+                        AddTextBlock(acDcGrid, rowIndex, 0, "Mode", "CaptionTextStyle", margin: new Thickness(0, 3, 8, 0));
+                        AddTextBlock(acDcGrid, rowIndex, 1, GetProfileTDPModeName(gameAC), "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
+                        AddTextBlock(acDcGrid, rowIndex, 2, GetProfileTDPModeName(gameDC), "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
                         rowIndex++;
                     }
 
                     // TDP
                     if (SaveTDP)
                     {
-                        AddTextBlock(acDcGrid, rowIndex, 0, "TDP", 10, "#AAAAAA", margin: new Thickness(0, 3, 8, 0));
-                        AddTextBlock(acDcGrid, rowIndex, 1, $"{gameAC.TDP}W", 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
-                        AddTextBlock(acDcGrid, rowIndex, 2, $"{gameDC.TDP}W", 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
+                        AddTextBlock(acDcGrid, rowIndex, 0, "TDP", "CaptionTextStyle", margin: new Thickness(0, 3, 8, 0));
+                        AddTextBlock(acDcGrid, rowIndex, 1, $"{gameAC.TDP}W", "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
+                        AddTextBlock(acDcGrid, rowIndex, 2, $"{gameDC.TDP}W", "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
                         rowIndex++;
 
                         // TDP Boost (saved with TDP)
-                        AddTextBlock(acDcGrid, rowIndex, 0, "TDP Boost", 10, "#AAAAAA", margin: new Thickness(0, 3, 8, 0));
-                        AddTextBlock(acDcGrid, rowIndex, 1, gameAC.TDPBoostEnabled ? "On" : "Off", 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
-                        AddTextBlock(acDcGrid, rowIndex, 2, gameDC.TDPBoostEnabled ? "On" : "Off", 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
+                        AddTextBlock(acDcGrid, rowIndex, 0, "TDP Boost", "CaptionTextStyle", margin: new Thickness(0, 3, 8, 0));
+                        AddTextBlock(acDcGrid, rowIndex, 1, gameAC.TDPBoostEnabled ? "On" : "Off", "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
+                        AddTextBlock(acDcGrid, rowIndex, 2, gameDC.TDPBoostEnabled ? "On" : "Off", "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
                         rowIndex++;
                     }
 
                     // Boost
                     if (SaveCPUBoost)
                     {
-                        AddTextBlock(acDcGrid, rowIndex, 0, "Boost", 10, "#AAAAAA", margin: new Thickness(0, 3, 8, 0));
-                        AddTextBlock(acDcGrid, rowIndex, 1, gameAC.CPUBoost ? "On" : "Off", 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
-                        AddTextBlock(acDcGrid, rowIndex, 2, gameDC.CPUBoost ? "On" : "Off", 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
+                        AddTextBlock(acDcGrid, rowIndex, 0, "Boost", "CaptionTextStyle", margin: new Thickness(0, 3, 8, 0));
+                        AddTextBlock(acDcGrid, rowIndex, 1, gameAC.CPUBoost ? "On" : "Off", "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
+                        AddTextBlock(acDcGrid, rowIndex, 2, gameDC.CPUBoost ? "On" : "Off", "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
                         rowIndex++;
                     }
 
                     // EPP
                     if (SaveCPUEPP)
                     {
-                        AddTextBlock(acDcGrid, rowIndex, 0, "EPP", 10, "#AAAAAA", margin: new Thickness(0, 3, 8, 0));
-                        AddTextBlock(acDcGrid, rowIndex, 1, $"{gameAC.CPUEPP}", 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
-                        AddTextBlock(acDcGrid, rowIndex, 2, $"{gameDC.CPUEPP}", 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
+                        AddTextBlock(acDcGrid, rowIndex, 0, "EPP", "CaptionTextStyle", margin: new Thickness(0, 3, 8, 0));
+                        AddTextBlock(acDcGrid, rowIndex, 1, $"{gameAC.CPUEPP}", "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
+                        AddTextBlock(acDcGrid, rowIndex, 2, $"{gameDC.CPUEPP}", "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
                         rowIndex++;
                     }
 
                     // FPS Limit (if enabled)
                     if (SaveFPSLimit)
                     {
-                        AddTextBlock(acDcGrid, rowIndex, 0, "FPS Lim", 10, "#AAAAAA", margin: new Thickness(0, 3, 8, 0));
-                        AddTextBlock(acDcGrid, rowIndex, 1, gameAC.FPSLimitEnabled ? $"{gameAC.FPSLimitValue}" : "Off", 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
-                        AddTextBlock(acDcGrid, rowIndex, 2, gameDC.FPSLimitEnabled ? $"{gameDC.FPSLimitValue}" : "Off", 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
+                        AddTextBlock(acDcGrid, rowIndex, 0, "FPS Lim", "CaptionTextStyle", margin: new Thickness(0, 3, 8, 0));
+                        AddTextBlock(acDcGrid, rowIndex, 1, gameAC.FPSLimitEnabled ? $"{gameAC.FPSLimitValue}" : "Off", "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
+                        AddTextBlock(acDcGrid, rowIndex, 2, gameDC.FPSLimitEnabled ? $"{gameDC.FPSLimitValue}" : "Off", "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
                         rowIndex++;
                     }
 
                     // AutoTDP (if enabled)
                     if (SaveAutoTDP)
                     {
-                        AddTextBlock(acDcGrid, rowIndex, 0, "AutoTDP", 10, "#AAAAAA", margin: new Thickness(0, 3, 8, 0));
-                        AddTextBlock(acDcGrid, rowIndex, 1, gameAC.AutoTDPEnabled ? $"{gameAC.AutoTDPTargetFPS}fps" : "Off", 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
-                        AddTextBlock(acDcGrid, rowIndex, 2, gameDC.AutoTDPEnabled ? $"{gameDC.AutoTDPTargetFPS}fps" : "Off", 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
+                        AddTextBlock(acDcGrid, rowIndex, 0, "AutoTDP", "CaptionTextStyle", margin: new Thickness(0, 3, 8, 0));
+                        AddTextBlock(acDcGrid, rowIndex, 1, gameAC.AutoTDPEnabled ? $"{gameAC.AutoTDPTargetFPS}fps" : "Off", "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
+                        AddTextBlock(acDcGrid, rowIndex, 2, gameDC.AutoTDPEnabled ? $"{gameDC.AutoTDPTargetFPS}fps" : "Off", "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
                         rowIndex++;
                     }
 
                     // Power Mode (if enabled)
                     if (SaveOSPowerMode)
                     {
-                        AddTextBlock(acDcGrid, rowIndex, 0, "Power", 10, "#AAAAAA", margin: new Thickness(0, 3, 8, 0));
-                        AddTextBlock(acDcGrid, rowIndex, 1, GetPowerModeShortName(gameAC.OSPowerMode), 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
-                        AddTextBlock(acDcGrid, rowIndex, 2, GetPowerModeShortName(gameDC.OSPowerMode), 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
+                        AddTextBlock(acDcGrid, rowIndex, 0, "Power", "CaptionTextStyle", margin: new Thickness(0, 3, 8, 0));
+                        AddTextBlock(acDcGrid, rowIndex, 1, GetPowerModeShortName(gameAC.OSPowerMode), "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
+                        AddTextBlock(acDcGrid, rowIndex, 2, GetPowerModeShortName(gameDC.OSPowerMode), "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
                         rowIndex++;
                     }
 
@@ -799,9 +774,9 @@ namespace XboxGamingBar
 
                         if (!string.IsNullOrEmpty(acAmdFeatures) || !string.IsNullOrEmpty(dcAmdFeatures))
                         {
-                            AddTextBlock(acDcGrid, rowIndex, 0, "AMD", 10, "#AAAAAA", margin: new Thickness(0, 3, 8, 0));
-                            AddTextBlock(acDcGrid, rowIndex, 1, string.IsNullOrEmpty(acAmdFeatures) ? "Off" : acAmdFeatures, 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
-                            AddTextBlock(acDcGrid, rowIndex, 2, string.IsNullOrEmpty(dcAmdFeatures) ? "Off" : dcAmdFeatures, 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
+                            AddTextBlock(acDcGrid, rowIndex, 0, "AMD", "CaptionTextStyle", margin: new Thickness(0, 3, 8, 0));
+                            AddTextBlock(acDcGrid, rowIndex, 1, string.IsNullOrEmpty(acAmdFeatures) ? "Off" : acAmdFeatures, "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
+                            AddTextBlock(acDcGrid, rowIndex, 2, string.IsNullOrEmpty(dcAmdFeatures) ? "Off" : dcAmdFeatures, "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
                             rowIndex++;
                         }
                     }
@@ -809,27 +784,27 @@ namespace XboxGamingBar
                     // HDR (if enabled)
                     if (SaveHDR)
                     {
-                        AddTextBlock(acDcGrid, rowIndex, 0, "HDR", 10, "#AAAAAA", margin: new Thickness(0, 3, 8, 0));
-                        AddTextBlock(acDcGrid, rowIndex, 1, gameAC.HDREnabled ? "On" : "Off", 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
-                        AddTextBlock(acDcGrid, rowIndex, 2, gameDC.HDREnabled ? "On" : "Off", 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
+                        AddTextBlock(acDcGrid, rowIndex, 0, "HDR", "CaptionTextStyle", margin: new Thickness(0, 3, 8, 0));
+                        AddTextBlock(acDcGrid, rowIndex, 1, gameAC.HDREnabled ? "On" : "Off", "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
+                        AddTextBlock(acDcGrid, rowIndex, 2, gameDC.HDREnabled ? "On" : "Off", "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
                         rowIndex++;
                     }
 
                     // Resolution (if enabled)
                     if (SaveResolution && (!string.IsNullOrEmpty(gameAC.Resolution) || !string.IsNullOrEmpty(gameDC.Resolution)))
                     {
-                        AddTextBlock(acDcGrid, rowIndex, 0, "Res", 10, "#AAAAAA", margin: new Thickness(0, 3, 8, 0));
-                        AddTextBlock(acDcGrid, rowIndex, 1, string.IsNullOrEmpty(gameAC.Resolution) ? "-" : gameAC.Resolution, 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
-                        AddTextBlock(acDcGrid, rowIndex, 2, string.IsNullOrEmpty(gameDC.Resolution) ? "-" : gameDC.Resolution, 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
+                        AddTextBlock(acDcGrid, rowIndex, 0, "Res", "CaptionTextStyle", margin: new Thickness(0, 3, 8, 0));
+                        AddTextBlock(acDcGrid, rowIndex, 1, string.IsNullOrEmpty(gameAC.Resolution) ? "-" : gameAC.Resolution, "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
+                        AddTextBlock(acDcGrid, rowIndex, 2, string.IsNullOrEmpty(gameDC.Resolution) ? "-" : gameDC.Resolution, "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
                         rowIndex++;
                     }
 
                     // Sticky TDP (if enabled)
                     if (SaveStickyTDP)
                     {
-                        AddTextBlock(acDcGrid, rowIndex, 0, "Sticky", 10, "#AAAAAA", margin: new Thickness(0, 3, 8, 0));
-                        AddTextBlock(acDcGrid, rowIndex, 1, gameAC.StickyTDPEnabled ? $"{gameAC.StickyTDPInterval}s" : "Off", 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
-                        AddTextBlock(acDcGrid, rowIndex, 2, gameDC.StickyTDPEnabled ? $"{gameDC.StickyTDPInterval}s" : "Off", 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
+                        AddTextBlock(acDcGrid, rowIndex, 0, "Sticky", "CaptionTextStyle", margin: new Thickness(0, 3, 8, 0));
+                        AddTextBlock(acDcGrid, rowIndex, 1, gameAC.StickyTDPEnabled ? $"{gameAC.StickyTDPInterval}s" : "Off", "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
+                        AddTextBlock(acDcGrid, rowIndex, 2, gameDC.StickyTDPEnabled ? $"{gameDC.StickyTDPInterval}s" : "Off", "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0), horizontalAlignment: HorizontalAlignment.Center);
                         rowIndex++;
                     }
 
@@ -870,61 +845,61 @@ namespace XboxGamingBar
                     // TDP Mode (Legion only)
                     if (legionGoDetected?.Value == true && SaveTDP)
                     {
-                        AddTextBlock(singleGrid, rowIndex, 0, "TDP Mode", 10, "#AAAAAA");
-                        AddTextBlock(singleGrid, rowIndex, 1, GetProfileTDPModeName(game), 10, "#FFFFFF");
+                        AddTextBlock(singleGrid, rowIndex, 0, "TDP Mode", "CaptionTextStyle");
+                        AddTextBlock(singleGrid, rowIndex, 1, GetProfileTDPModeName(game), "CaptionStrongTextStyle");
                         rowIndex++;
                     }
 
                     // TDP
                     if (SaveTDP)
                     {
-                        AddTextBlock(singleGrid, rowIndex, 0, "TDP", 10, "#AAAAAA", margin: new Thickness(0, 3, 0, 0));
-                        AddTextBlock(singleGrid, rowIndex, 1, $"{game.TDP}W", 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0));
+                        AddTextBlock(singleGrid, rowIndex, 0, "TDP", "CaptionTextStyle", margin: new Thickness(0, 3, 0, 0));
+                        AddTextBlock(singleGrid, rowIndex, 1, $"{game.TDP}W", "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0));
                         rowIndex++;
 
                         // TDP Boost (saved with TDP)
-                        AddTextBlock(singleGrid, rowIndex, 0, "TDP Boost", 10, "#AAAAAA", margin: new Thickness(0, 3, 0, 0));
-                        AddTextBlock(singleGrid, rowIndex, 1, game.TDPBoostEnabled ? "On" : "Off", 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0));
+                        AddTextBlock(singleGrid, rowIndex, 0, "TDP Boost", "CaptionTextStyle", margin: new Thickness(0, 3, 0, 0));
+                        AddTextBlock(singleGrid, rowIndex, 1, game.TDPBoostEnabled ? "On" : "Off", "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0));
                         rowIndex++;
                     }
 
                     // CPU Boost
                     if (SaveCPUBoost)
                     {
-                        AddTextBlock(singleGrid, rowIndex, 0, "CPU Boost", 10, "#AAAAAA", margin: new Thickness(0, 3, 0, 0));
-                        AddTextBlock(singleGrid, rowIndex, 1, game.CPUBoost ? "On" : "Off", 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0));
+                        AddTextBlock(singleGrid, rowIndex, 0, "CPU Boost", "CaptionTextStyle", margin: new Thickness(0, 3, 0, 0));
+                        AddTextBlock(singleGrid, rowIndex, 1, game.CPUBoost ? "On" : "Off", "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0));
                         rowIndex++;
                     }
 
                     // CPU EPP
                     if (SaveCPUEPP)
                     {
-                        AddTextBlock(singleGrid, rowIndex, 0, "CPU EPP", 10, "#AAAAAA", margin: new Thickness(0, 3, 0, 0));
-                        AddTextBlock(singleGrid, rowIndex, 1, $"{game.CPUEPP}", 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0));
+                        AddTextBlock(singleGrid, rowIndex, 0, "CPU EPP", "CaptionTextStyle", margin: new Thickness(0, 3, 0, 0));
+                        AddTextBlock(singleGrid, rowIndex, 1, $"{game.CPUEPP}", "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0));
                         rowIndex++;
                     }
 
                     // FPS Limit (if enabled)
                     if (SaveFPSLimit)
                     {
-                        AddTextBlock(singleGrid, rowIndex, 0, "FPS Limit", 10, "#AAAAAA", margin: new Thickness(0, 3, 0, 0));
-                        AddTextBlock(singleGrid, rowIndex, 1, game.FPSLimitEnabled ? $"{game.FPSLimitValue}" : "Off", 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0));
+                        AddTextBlock(singleGrid, rowIndex, 0, "FPS Limit", "CaptionTextStyle", margin: new Thickness(0, 3, 0, 0));
+                        AddTextBlock(singleGrid, rowIndex, 1, game.FPSLimitEnabled ? $"{game.FPSLimitValue}" : "Off", "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0));
                         rowIndex++;
                     }
 
                     // AutoTDP (if enabled)
                     if (SaveAutoTDP)
                     {
-                        AddTextBlock(singleGrid, rowIndex, 0, "AutoTDP", 10, "#AAAAAA", margin: new Thickness(0, 3, 0, 0));
-                        AddTextBlock(singleGrid, rowIndex, 1, game.AutoTDPEnabled ? $"{game.AutoTDPTargetFPS}fps" : "Off", 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0));
+                        AddTextBlock(singleGrid, rowIndex, 0, "AutoTDP", "CaptionTextStyle", margin: new Thickness(0, 3, 0, 0));
+                        AddTextBlock(singleGrid, rowIndex, 1, game.AutoTDPEnabled ? $"{game.AutoTDPTargetFPS}fps" : "Off", "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0));
                         rowIndex++;
                     }
 
                     // Power Mode (if enabled)
                     if (SaveOSPowerMode)
                     {
-                        AddTextBlock(singleGrid, rowIndex, 0, "Power Mode", 10, "#AAAAAA", margin: new Thickness(0, 3, 0, 0));
-                        AddTextBlock(singleGrid, rowIndex, 1, GetPowerModeShortName(game.OSPowerMode), 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0));
+                        AddTextBlock(singleGrid, rowIndex, 0, "Power Mode", "CaptionTextStyle", margin: new Thickness(0, 3, 0, 0));
+                        AddTextBlock(singleGrid, rowIndex, 1, GetPowerModeShortName(game.OSPowerMode), "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0));
                         rowIndex++;
                     }
 
@@ -932,32 +907,32 @@ namespace XboxGamingBar
                     if (SaveAMDFeatures)
                     {
                         var amdFeatures = GetAMDFeaturesShortString(game);
-                        AddTextBlock(singleGrid, rowIndex, 0, "AMD", 10, "#AAAAAA", margin: new Thickness(0, 3, 0, 0));
-                        AddTextBlock(singleGrid, rowIndex, 1, string.IsNullOrEmpty(amdFeatures) ? "Off" : amdFeatures, 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0));
+                        AddTextBlock(singleGrid, rowIndex, 0, "AMD", "CaptionTextStyle", margin: new Thickness(0, 3, 0, 0));
+                        AddTextBlock(singleGrid, rowIndex, 1, string.IsNullOrEmpty(amdFeatures) ? "Off" : amdFeatures, "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0));
                         rowIndex++;
                     }
 
                     // HDR (if enabled)
                     if (SaveHDR)
                     {
-                        AddTextBlock(singleGrid, rowIndex, 0, "HDR", 10, "#AAAAAA", margin: new Thickness(0, 3, 0, 0));
-                        AddTextBlock(singleGrid, rowIndex, 1, game.HDREnabled ? "On" : "Off", 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0));
+                        AddTextBlock(singleGrid, rowIndex, 0, "HDR", "CaptionTextStyle", margin: new Thickness(0, 3, 0, 0));
+                        AddTextBlock(singleGrid, rowIndex, 1, game.HDREnabled ? "On" : "Off", "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0));
                         rowIndex++;
                     }
 
                     // Resolution (if enabled)
                     if (SaveResolution && !string.IsNullOrEmpty(game.Resolution))
                     {
-                        AddTextBlock(singleGrid, rowIndex, 0, "Resolution", 10, "#AAAAAA", margin: new Thickness(0, 3, 0, 0));
-                        AddTextBlock(singleGrid, rowIndex, 1, game.Resolution, 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0));
+                        AddTextBlock(singleGrid, rowIndex, 0, "Resolution", "CaptionTextStyle", margin: new Thickness(0, 3, 0, 0));
+                        AddTextBlock(singleGrid, rowIndex, 1, game.Resolution, "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0));
                         rowIndex++;
                     }
 
                     // Sticky TDP (if enabled)
                     if (SaveStickyTDP)
                     {
-                        AddTextBlock(singleGrid, rowIndex, 0, "Sticky TDP", 10, "#AAAAAA", margin: new Thickness(0, 3, 0, 0));
-                        AddTextBlock(singleGrid, rowIndex, 1, game.StickyTDPEnabled ? $"{game.StickyTDPInterval}s" : "Off", 10, "#FFFFFF", margin: new Thickness(0, 3, 0, 0));
+                        AddTextBlock(singleGrid, rowIndex, 0, "Sticky TDP", "CaptionTextStyle", margin: new Thickness(0, 3, 0, 0));
+                        AddTextBlock(singleGrid, rowIndex, 1, game.StickyTDPEnabled ? $"{game.StickyTDPInterval}s" : "Off", "CaptionStrongTextStyle", margin: new Thickness(0, 3, 0, 0));
                         rowIndex++;
                     }
 

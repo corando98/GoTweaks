@@ -1086,16 +1086,14 @@ namespace XboxGamingBar
 
         private static Windows.UI.Xaml.Media.Brush StatusColorFor(int code)
         {
-            // Green for up-to-date, orange for "update available", dark gray
-            // for not-installed / unknown. Matches the rest of the widget's
-            // status chip palette.
+            // Light colours in every state: the chip's text is dark.
             byte r, g, b;
             switch (code)
             {
-                case 1: r = 0x55; g = 0xC8; b = 0x55; break; // #55C855 success green
-                case 2: r = 0xFF; g = 0xB0; b = 0x60; break; // #FFB060 warning orange
-                case 3: r = 0x66; g = 0x66; b = 0x66; break; // #666666 neutral gray
-                default: r = 0x55; g = 0x55; b = 0x55; break; // #555555 unknown
+                case 1: r = 0x6C; g = 0xCB; b = 0x5F; break; // #6CCB5F success green
+                case 2: r = 0xFF; g = 0xC4; b = 0x57; break; // #FFC457 warning
+                case 3: r = 0xC4; g = 0xC9; b = 0xD1; break; // #C4C9D1 neutral
+                default: r = 0x9A; g = 0xA0; b = 0xA8; break; // #9AA0A8 unknown
             }
             return new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, r, g, b));
         }
@@ -1733,8 +1731,8 @@ namespace XboxGamingBar
             {
                 ViGEmBusStatusText.Text = installed ? "Status: Installed" : "Status: Not Installed";
                 ViGEmBusStatusText.Foreground = installed
-                    ? new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x6C, 0xCB, 0x5F)) // #6CCB5F - matches Quick Settings tile green
-                    : new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 136, 136, 136));
+                    ? ThemeBrush("SuccessBrush") // #6CCB5F - matches Quick Settings tile green
+                    : ThemeBrush("TextSecondaryBrush");
             }
 
             if (ViGEmBusInstallButton != null)

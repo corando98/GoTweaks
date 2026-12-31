@@ -549,7 +549,7 @@ namespace XboxGamingBar
                             }
                         }
 
-                        UpdateStatusText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x6C, 0xCB, 0x5F));
+                        UpdateStatusText.Foreground = ThemeBrush("SuccessBrush");
                         UpdateStatusText.Text = $"New version available: {latestVersion}\nCurrent: {currentVersion}";
 
                         if (!string.IsNullOrEmpty(zipUrl))
@@ -567,7 +567,7 @@ namespace XboxGamingBar
                     }
                     else
                     {
-                        UpdateStatusText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 160, 160, 160));
+                        UpdateStatusText.Foreground = ThemeBrush("TextSecondaryBrush");
                         UpdateStatusText.Text = $"You're up to date! ({currentVersion})";
                     }
                 }
@@ -578,7 +578,7 @@ namespace XboxGamingBar
             catch (Exception ex)
             {
                 Logger.Error($"Failed to check for update: {ex.Message}");
-                UpdateStatusText.Foreground = new SolidColorBrush(Windows.UI.Colors.Orange);
+                UpdateStatusText.Foreground = ThemeBrush("WarningBrush");
                 UpdateStatusText.Text = $"Failed to check for updates: {ex.Message}";
                 CheckForUpdateButton.Content = "Check for Update";
                 CheckForUpdateButton.IsEnabled = true;
@@ -614,13 +614,13 @@ namespace XboxGamingBar
                             var statusStr = status?.ToString() ?? "";
                             if (statusStr == "Installing")
                             {
-                                UpdateStatusText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x6C, 0xCB, 0x5F));
+                                UpdateStatusText.Foreground = ThemeBrush("SuccessBrush");
                                 UpdateStatusText.Text = "Installing update... Please follow the installer prompts.";
                                 UpdateButton.Content = "Installing...";
                             }
                             else if (statusStr.StartsWith("Error"))
                             {
-                                UpdateStatusText.Foreground = new SolidColorBrush(Windows.UI.Colors.Orange);
+                                UpdateStatusText.Foreground = ThemeBrush("WarningBrush");
                                 UpdateStatusText.Text = statusStr;
                                 UpdateButton.Content = "Update";
                                 UpdateButton.IsEnabled = true;
@@ -629,7 +629,7 @@ namespace XboxGamingBar
                     }
                     else
                     {
-                        UpdateStatusText.Foreground = new SolidColorBrush(Windows.UI.Colors.Orange);
+                        UpdateStatusText.Foreground = ThemeBrush("WarningBrush");
                         UpdateStatusText.Text = "Failed to communicate with helper";
                         UpdateButton.Content = "Update";
                         UpdateButton.IsEnabled = true;
@@ -637,7 +637,7 @@ namespace XboxGamingBar
                 }
                 else
                 {
-                    UpdateStatusText.Foreground = new SolidColorBrush(Windows.UI.Colors.Orange);
+                    UpdateStatusText.Foreground = ThemeBrush("WarningBrush");
                     UpdateStatusText.Text = "Helper not connected";
                     UpdateButton.Content = "Update";
                     UpdateButton.IsEnabled = true;
@@ -646,7 +646,7 @@ namespace XboxGamingBar
             catch (Exception ex)
             {
                 Logger.Error($"Failed to start update: {ex.Message}");
-                UpdateStatusText.Foreground = new SolidColorBrush(Windows.UI.Colors.Orange);
+                UpdateStatusText.Foreground = ThemeBrush("WarningBrush");
                 UpdateStatusText.Text = $"Update failed: {ex.Message}";
                 UpdateButton.Content = "Update";
                 UpdateButton.IsEnabled = true;
@@ -957,7 +957,7 @@ namespace XboxGamingBar
 
                 if (!App.IsConnected)
                 {
-                    UpdateStatusText.Foreground = new SolidColorBrush(Windows.UI.Colors.Orange);
+                    UpdateStatusText.Foreground = ThemeBrush("WarningBrush");
                     UpdateStatusText.Text = "Helper not connected";
                     CheckForUpdateDebugButton.Content = "Check for Update (Debug)";
                     CheckForUpdateDebugButton.IsEnabled = true;
@@ -974,7 +974,7 @@ namespace XboxGamingBar
                 {
                     if (result.TryGetValue("Error", out object errorObj))
                     {
-                        UpdateStatusText.Foreground = new SolidColorBrush(Windows.UI.Colors.Orange);
+                        UpdateStatusText.Foreground = ThemeBrush("WarningBrush");
                         UpdateStatusText.Text = errorObj?.ToString() ?? "Unknown error";
                     }
                     else if (result.TryGetValue("LatestVersion", out object versionObj) &&
@@ -995,7 +995,7 @@ namespace XboxGamingBar
                         var currentVer = new Version(packageVersion.Major, packageVersion.Minor, packageVersion.Build, packageVersion.Revision);
                         if (Version.TryParse(foundVersionStr, out var latestVersion) && latestVersion > currentVer)
                         {
-                            UpdateStatusText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x6C, 0xCB, 0x5F));
+                            UpdateStatusText.Foreground = ThemeBrush("SuccessBrush");
                             UpdateStatusText.Text = $"[DEBUG] New version found: {foundVersion}\nCurrent: {currentVersion}\n{folderName}";
                             _pendingUpdateZipUrl = msixbundlePath; // Local path to msixbundle
                             _pendingUpdateVersion = foundVersion;
@@ -1003,19 +1003,19 @@ namespace XboxGamingBar
                         }
                         else
                         {
-                            UpdateStatusText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 160, 160, 160));
+                            UpdateStatusText.Foreground = ThemeBrush("TextSecondaryBrush");
                             UpdateStatusText.Text = $"[DEBUG] You're up to date! ({currentVersion})\nLatest in AppPackages: {foundVersion}";
                         }
                     }
                     else
                     {
-                        UpdateStatusText.Foreground = new SolidColorBrush(Windows.UI.Colors.Orange);
+                        UpdateStatusText.Foreground = ThemeBrush("WarningBrush");
                         UpdateStatusText.Text = "Invalid response from helper";
                     }
                 }
                 else
                 {
-                    UpdateStatusText.Foreground = new SolidColorBrush(Windows.UI.Colors.Orange);
+                    UpdateStatusText.Foreground = ThemeBrush("WarningBrush");
                     UpdateStatusText.Text = "Failed to communicate with helper";
                 }
 
@@ -1025,7 +1025,7 @@ namespace XboxGamingBar
             catch (Exception ex)
             {
                 Logger.Error($"Failed to check for debug update: {ex.Message}");
-                UpdateStatusText.Foreground = new SolidColorBrush(Windows.UI.Colors.Orange);
+                UpdateStatusText.Foreground = ThemeBrush("WarningBrush");
                 UpdateStatusText.Text = $"Failed: {ex.Message}";
                 CheckForUpdateDebugButton.Content = "Check for Update (Debug)";
                 CheckForUpdateDebugButton.IsEnabled = true;

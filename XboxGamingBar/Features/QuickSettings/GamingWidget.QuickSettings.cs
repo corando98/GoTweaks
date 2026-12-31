@@ -928,8 +928,8 @@ namespace XboxGamingBar
                 panel.Children.Add(status);
 
                 var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
-                var saveBtn = new Button { Content = "Save", Margin = new Thickness(0, 0, 6, 0) };
-                var clearBtn = new Button { Content = "Clear" };
+                var saveBtn = new Button { Content = "Save", Style = ThemeStyle("PrimaryButtonStyle"), Margin = new Thickness(0, 0, 6, 0) };
+                var clearBtn = new Button { Content = "Clear", Style = ThemeStyle("ModernButtonStyle") };
                 row.Children.Add(saveBtn);
                 row.Children.Add(clearBtn);
                 panel.Children.Add(row);

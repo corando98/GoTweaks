@@ -40,8 +40,8 @@ namespace XboxGamingBar
                         ? "usbip-win2 driver: detected ✓"
                         : "usbip-win2 driver: not detected (install + reboot required)";
                     UsbipPrereqStatusLine.Foreground = installed
-                        ? new SolidColorBrush(Color.FromArgb(0xFF, 0x66, 0xCC, 0x66))
-                        : new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xC1, 0x07));
+                        ? ThemeBrush("SuccessBrush")
+                        : ThemeBrush("WarningBrush");
                 }
             });
         }

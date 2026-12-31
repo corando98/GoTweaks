@@ -269,7 +269,7 @@ namespace XboxGamingBar
                         if (ScrollRemapStatusText != null)
                         {
                             ScrollRemapStatusText.Text = $"{actionName}: Please select keys";
-                            ScrollRemapStatusText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 200, 100));
+                            ScrollRemapStatusText.Foreground = ThemeBrush("WarningBrush");
                         }
                         return;
                     }
@@ -282,7 +282,7 @@ namespace XboxGamingBar
                         if (ScrollRemapStatusText != null)
                         {
                             ScrollRemapStatusText.Text = $"{actionName}: Please enter a command";
-                            ScrollRemapStatusText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 200, 100));
+                            ScrollRemapStatusText.Foreground = ThemeBrush("WarningBrush");
                         }
                         return;
                     }
@@ -316,7 +316,7 @@ namespace XboxGamingBar
                             {
                                 string errorMsg = actionType == 0 ? "ViGEmBus not installed or controller not found" : "Controller not found";
                                 ScrollRemapStatusText.Text = $"{actionName}: Failed - {errorMsg}";
-                                ScrollRemapStatusText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 100, 100));
+                                ScrollRemapStatusText.Foreground = ThemeBrush("DangerBrush");
                                 actionComboBox.SelectedIndex = 0; // Reset to Disabled
                             }
                         }

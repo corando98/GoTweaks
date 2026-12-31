@@ -701,8 +701,7 @@ namespace XboxGamingBar
                 AutoTDPLearnedHeatmapPanel.Children.Add(new TextBlock
                 {
                     Text = "No heatmap data yet",
-                    FontSize = 11,
-                    Foreground = new SolidColorBrush(Color.FromArgb(255, 136, 136, 136))
+                    Style = ThemeStyle("CaptionTextStyle")
                 });
                 return;
             }
@@ -733,8 +732,7 @@ namespace XboxGamingBar
                 AutoTDPLearnedHeatmapPanel.Children.Add(new TextBlock
                 {
                     Text = "No heatmap data yet",
-                    FontSize = 11,
-                    Foreground = new SolidColorBrush(Color.FromArgb(255, 136, 136, 136))
+                    Style = ThemeStyle("CaptionTextStyle")
                 });
                 return;
             }
@@ -752,8 +750,7 @@ namespace XboxGamingBar
                 var label = new TextBlock
                 {
                     Text = $"{kvp.Key}W",
-                    FontSize = 11,
-                    Foreground = new SolidColorBrush(Color.FromArgb(255, 170, 170, 170)),
+                    Style = ThemeStyle("CaptionTextStyle"),
                     VerticalAlignment = VerticalAlignment.Center
                 };
                 Grid.SetColumn(label, 0);
@@ -764,8 +761,8 @@ namespace XboxGamingBar
                     Maximum = maxCount,
                     Value = kvp.Value,
                     Height = 6,
-                    Foreground = new SolidColorBrush(Color.FromArgb(255, 139, 195, 74)),
-                    Background = new SolidColorBrush(Color.FromArgb(255, 60, 60, 60)),
+                    Foreground = ThemeBrush("SystemAccentBrush"),
+                    Background = ThemeBrush("DividerBrush"),
                     VerticalAlignment = VerticalAlignment.Center
                 };
                 Grid.SetColumn(bar, 1);
@@ -773,8 +770,7 @@ namespace XboxGamingBar
                 var countText = new TextBlock
                 {
                     Text = kvp.Value.ToString(),
-                    FontSize = 11,
-                    Foreground = new SolidColorBrush(Color.FromArgb(255, 170, 170, 170)),
+                    Style = ThemeStyle("CaptionTextStyle"),
                     HorizontalAlignment = HorizontalAlignment.Right,
                     VerticalAlignment = VerticalAlignment.Center
                 };

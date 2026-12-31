@@ -621,7 +621,7 @@ namespace XboxGamingBar
                 Content = "Turbo",
                 VerticalAlignment = VerticalAlignment.Center,
                 HorizontalAlignment = HorizontalAlignment.Left,
-                Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 170, 170, 170))
+                Foreground = ThemeBrush("TextSecondaryBrush")
             };
             Grid.SetColumn(turboCheck, 2);
 
@@ -822,43 +822,9 @@ namespace XboxGamingBar
 
             foreach (int action in NormalizeGamepadActions(actions))
             {
-                var tagBorder = new Border
-                {
-                    Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 60, 60, 60)),
-                    CornerRadius = new CornerRadius(4),
-                    Padding = new Thickness(6, 2, 6, 2),
-                    Margin = new Thickness(0, 0, 4, 0)
-                };
-
-                var tagContent = new StackPanel { Orientation = Orientation.Horizontal };
-                var text = new TextBlock
-                {
-                    Text = GetGamepadActionName(action),
-                    Foreground = new SolidColorBrush(Windows.UI.Colors.White),
-                    FontSize = 12,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-
-                var removeButton = new Button
-                {
-                    Content = "×",
-                    FontSize = 10,
-                    Padding = new Thickness(4, 0, 0, 0),
-                    Background = new SolidColorBrush(Windows.UI.Colors.Transparent),
-                    BorderThickness = new Thickness(0),
-                    Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 180, 180, 180)),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    MinWidth = 0,
-                    MinHeight = 0
-                };
-
                 int actionToRemove = action;
-                removeButton.Click += (s, e) => RemoveGamepadComboActionFromButton(buttonName, actionToRemove);
-
-                tagContent.Children.Add(text);
-                tagContent.Children.Add(removeButton);
-                tagBorder.Child = tagContent;
-                tagPanel.Children.Add(tagBorder);
+                tagPanel.Children.Add(CreateTag(GetGamepadActionName(action),
+                    () => RemoveGamepadComboActionFromButton(buttonName, actionToRemove)));
             }
         }
 
@@ -1150,47 +1116,9 @@ namespace XboxGamingBar
             var tagElements = new List<FrameworkElement>();
             foreach (var key in keys)
             {
-                // Create a tag with the key name and X button to remove
-                var tagBorder = new Border
-                {
-                    Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 60, 60, 60)),
-                    CornerRadius = new CornerRadius(4),
-                    Padding = new Thickness(6, 2, 6, 2),
-                    Margin = new Thickness(0, 0, 4, 0)
-                };
-
-                var tagPanel = new StackPanel { Orientation = Orientation.Horizontal };
-
-                var keyText = new TextBlock
-                {
-                    Text = GetKeyDisplayName(key),
-                    Foreground = new SolidColorBrush(Windows.UI.Colors.White),
-                    FontSize = 12,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-
-                var removeButton = new Button
-                {
-                    Content = "×",
-                    FontSize = 10,
-                    Padding = new Thickness(4, 0, 0, 0),
-                    Background = new SolidColorBrush(Windows.UI.Colors.Transparent),
-                    BorderThickness = new Thickness(0),
-                    Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 180, 180, 180)),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    MinWidth = 0,
-                    MinHeight = 0
-                };
-
-                // Capture the key code for the click handler
                 int keyCode = key;
                 string btnName = buttonName;
-                removeButton.Click += (s, e) => RemoveKeyFromButton(btnName, keyCode);
-
-                tagPanel.Children.Add(keyText);
-                tagPanel.Children.Add(removeButton);
-                tagBorder.Child = tagPanel;
-                tagElements.Add(tagBorder);
+                tagElements.Add(CreateTag(GetKeyDisplayName(key), () => RemoveKeyFromButton(btnName, keyCode)));
             }
 
             FillWrapRows(keyTags, tagElements, GetKeyTagsWrapWidth(keyTags));

@@ -146,34 +146,34 @@ namespace XboxGamingBar
                     case 0: // Disabled (no auto-start; still launchable on demand)
                         daServiceIsRunning = false;
                         DAServiceStatusText.Text = "Auto-start off - Legion Space won't run at boot (still launchable)";
-                        DAServiceStatusText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0, 200, 83)); // Green
+                        DAServiceStatusText.Foreground = ThemeBrush("SuccessBrush");
                         ToggleDAServiceButton.Content = "Enable";
                         ToggleDAServiceButton.IsEnabled = true;
                         break;
                     case 1: // Enabled (auto-starts at boot)
                         daServiceIsRunning = true;
                         DAServiceStatusText.Text = "Auto-start on - Legion Space runs at boot";
-                        DAServiceStatusText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 170, 0)); // Orange
+                        DAServiceStatusText.Foreground = ThemeBrush("WarningBrush");
                         ToggleDAServiceButton.Content = "Disable";
                         ToggleDAServiceButton.IsEnabled = true;
                         break;
                     case 2: // Not Found
                         daServiceIsRunning = false;
                         DAServiceStatusText.Text = "DAService not found on this system";
-                        DAServiceStatusText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 128, 128, 128)); // Gray
+                        DAServiceStatusText.Foreground = ThemeBrush("TextSecondaryBrush");
                         ToggleDAServiceButton.IsEnabled = false;
                         break;
                     case 3: // Stopping
                         daServiceIsRunning = true; // Still technically running
                         DAServiceStatusText.Text = "Service stopping... please wait";
-                        DAServiceStatusText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 200, 0)); // Yellow
+                        DAServiceStatusText.Foreground = ThemeBrush("WarningBrush");
                         ToggleDAServiceButton.Content = "...";
                         ToggleDAServiceButton.IsEnabled = false;
                         break;
                     case 4: // Starting
                         daServiceIsRunning = false; // Still technically stopped
                         DAServiceStatusText.Text = "Service starting... please wait";
-                        DAServiceStatusText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 200, 0)); // Yellow
+                        DAServiceStatusText.Foreground = ThemeBrush("WarningBrush");
                         ToggleDAServiceButton.Content = "...";
                         ToggleDAServiceButton.IsEnabled = false;
                         break;
@@ -713,7 +713,7 @@ namespace XboxGamingBar
                         if (LegionRemapStatusText != null)
                         {
                             LegionRemapStatusText.Text = $"{buttonName}: Please select keys";
-                            LegionRemapStatusText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 200, 100));
+                            LegionRemapStatusText.Foreground = ThemeBrush("WarningBrush");
                         }
                         return;
                     }
@@ -726,7 +726,7 @@ namespace XboxGamingBar
                         if (LegionRemapStatusText != null)
                         {
                             LegionRemapStatusText.Text = $"{buttonName}: Please enter a command";
-                            LegionRemapStatusText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 200, 100));
+                            LegionRemapStatusText.Foreground = ThemeBrush("WarningBrush");
                         }
                         return;
                     }
@@ -760,7 +760,7 @@ namespace XboxGamingBar
                             {
                                 string errorMsg = actionType == 0 ? "ViGEmBus not installed or controller not found" : "Controller not found";
                                 LegionRemapStatusText.Text = $"{buttonName}: Failed - {errorMsg}";
-                                LegionRemapStatusText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 100, 100));
+                                LegionRemapStatusText.Foreground = ThemeBrush("DangerBrush");
                                 actionComboBox.SelectedIndex = 0; // Reset to Disabled
                             }
                         }

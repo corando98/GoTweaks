@@ -2500,16 +2500,17 @@ namespace XboxGamingBar
                     LegionInputModePill.Visibility = Visibility.Collapsed;
                     return;
                 }
-                string text; Windows.UI.Color dot, bg;
+                string text;
+                string status;
                 switch (mode)
                 {
-                    case 2:  text = "D-Input"; dot = Windows.UI.Color.FromArgb(255, 0x58, 0xA6, 0xFF); bg = Windows.UI.Color.FromArgb(255, 0x1E, 0x2A, 0x3A); break;
-                    case 3:  text = "FPS Mode"; dot = Windows.UI.Color.FromArgb(255, 0xF0, 0x88, 0x3E); bg = Windows.UI.Color.FromArgb(255, 0x3A, 0x2A, 0x1E); break;
-                    default: text = "X-Input"; dot = Windows.UI.Color.FromArgb(255, 0x3F, 0xB9, 0x50); bg = Windows.UI.Color.FromArgb(255, 0x1E, 0x3A, 0x2A); break;
+                    case 2:  text = "D-Input"; status = "Info"; break;
+                    case 3:  text = "FPS Mode"; status = "Warning"; break;
+                    default: text = "X-Input"; status = "Success"; break;
                 }
                 LegionInputModePillText.Text = text;
-                LegionInputModePillDot.Fill = new Windows.UI.Xaml.Media.SolidColorBrush(dot);
-                LegionInputModePill.Background = new Windows.UI.Xaml.Media.SolidColorBrush(bg);
+                LegionInputModePillDot.Fill = ThemeBrush(status + "Brush");
+                LegionInputModePill.Background = ThemeBrush(status + "SubtleBrush");
                 LegionInputModePill.Visibility = Visibility.Visible;
             });
         }
@@ -2615,7 +2616,7 @@ namespace XboxGamingBar
                 else
                 {
                     LeftControllerBatteryText.Text = "N/A";
-                    LeftControllerBatteryText.Foreground = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x88, 0x88, 0x88));
+                    LeftControllerBatteryText.Foreground = ThemeBrush("TextSecondaryBrush");
                 }
                 LeftControllerChargingIcon.Visibility = leftCharging ? Visibility.Visible : Visibility.Collapsed;
                 LeftControllerConnectionText.Text = leftDocked ? "Attached" : (leftConnected ? "Detached" : "Disconnected");
@@ -2634,7 +2635,7 @@ namespace XboxGamingBar
                 else
                 {
                     RightControllerBatteryText.Text = "N/A";
-                    RightControllerBatteryText.Foreground = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x88, 0x88, 0x88));
+                    RightControllerBatteryText.Foreground = ThemeBrush("TextSecondaryBrush");
                 }
                 RightControllerChargingIcon.Visibility = rightCharging ? Visibility.Visible : Visibility.Collapsed;
                 RightControllerConnectionText.Text = rightDocked ? "Attached" : (rightConnected ? "Detached" : "Disconnected");
@@ -2656,12 +2657,6 @@ namespace XboxGamingBar
             }
         }
 
-        // #4CAF50 matches the "good" green used by GetBatteryBrush and the battery text.
-        private static readonly Windows.UI.Xaml.Media.SolidColorBrush _legionControllerStatusGreen =
-            new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x4C, 0xAF, 0x50));
-        private static readonly Windows.UI.Xaml.Media.SolidColorBrush _legionControllerStatusGray =
-            new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x88, 0x88, 0x88));
-
         /// <summary>
         /// Drives the top-of-card status line: "Attached" when at least one controller is
         /// physically docked, "Connected" when detached-but-paired (wireless) controllers are
@@ -2678,28 +2673,28 @@ namespace XboxGamingBar
             if (anyAttached)
             {
                 LegionControllerStatusText.Text = "Attached";
-                LegionControllerStatusText.Foreground = _legionControllerStatusGreen;
+                LegionControllerStatusText.Foreground = ThemeBrush("SuccessBrush");
             }
             else if (anyPresent)
             {
                 LegionControllerStatusText.Text = "Connected";
-                LegionControllerStatusText.Foreground = _legionControllerStatusGreen;
+                LegionControllerStatusText.Foreground = ThemeBrush("SuccessBrush");
             }
             else
             {
                 LegionControllerStatusText.Text = "Not detected";
-                LegionControllerStatusText.Foreground = _legionControllerStatusGray;
+                LegionControllerStatusText.Foreground = ThemeBrush("TextSecondaryBrush");
             }
         }
 
         private Windows.UI.Xaml.Media.SolidColorBrush GetBatteryBrush(int percentage)
         {
             if (percentage <= 20)
-                return new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xF4, 0x43, 0x36)); // Red
+                return ThemeBrush("DangerBrush");
             else if (percentage <= 40)
-                return new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xFF, 0x98, 0x00)); // Orange
+                return ThemeBrush("WarningBrush");
             else
-                return new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x4C, 0xAF, 0x50)); // Green
+                return ThemeBrush("SuccessBrush");
         }
 
         private void LegionControllerVidPid_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -3135,46 +3130,27 @@ namespace XboxGamingBar
                 }
                 return new TextBlock
                 {
-                    Text = label, FontSize = 11,
+                    Text = label,
+                    Style = ThemeStyle("CaptionTextStyle"),
+                    Foreground = ThemeBrush("TextPrimaryBrush"),
                     VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xCC, 0xCC, 0xCC)),
                 };
             }
             content.Children.Add(Part(buttonLabel));
             content.Children.Add(new TextBlock
             {
-                Text = "\u2192", FontSize = 10,
+                Text = "\u2192",
+                Style = ThemeStyle("CaptionTextStyle"),
                 Margin = new Thickness(4, 0, 4, 0),
                 VerticalAlignment = VerticalAlignment.Center,
-                Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x88, 0x88, 0x88)),
             });
             content.Children.Add(Part(desc));
-            var tag = new Border
-            {
-                Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x2A, 0x2D, 0x32)),
-                CornerRadius = new CornerRadius(4),
-                Padding = new Thickness(7, 4, 7, 4),
-                Margin = new Thickness(0, 2, 4, 2),
-                MinHeight = 28,
-                Child = content,
-            };
-            var del = new Button
-            {
-                Content = new FontIcon { Glyph = "\uE711", FontSize = 8 },
-                Padding = new Thickness(3),
-                Margin = new Thickness(6, 0, 0, 0),
-                MinWidth = 0, MinHeight = 0,
-                Background = new SolidColorBrush(Windows.UI.Colors.Transparent),
-                BorderThickness = new Thickness(0),
-                Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x99, 0x99, 0x99)),
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            del.Click += (s, e) =>
+
+            var tag = CreateTag(content, () =>
             {
                 try { onDelete?.Invoke(); }
                 catch (Exception ex) { Logger.Warn($"Remap chip delete failed: {ex.Message}"); }
-            };
-            content.Children.Add(del);
+            });
 
             tag.Tapped += (s, e) =>
             {
@@ -3334,8 +3310,8 @@ namespace XboxGamingBar
                 {
                     pendingRemapChips.Add(new TextBlock
                     {
-                        Text = "None", FontSize = 11,
-                        Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x55, 0x55, 0x55)),
+                        Text = "None",
+                        Style = ThemeStyle("CaptionTextStyle"),
                         VerticalAlignment = VerticalAlignment.Center,
                     });
                 }
@@ -3430,10 +3406,10 @@ namespace XboxGamingBar
                 }
                 row.Children.Add(new FontIcon
                 {
-                    Glyph = "\uE70D", FontSize = 9,
+                    Glyph = "\uE70D", FontSize = 12,
                     Margin = new Thickness(8, 2, 0, 0),
                     VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x88, 0x88, 0x88)),
+                    Foreground = ThemeBrush("TextSecondaryBrush"),
                 });
                 face.Content = row;
             }
@@ -3465,6 +3441,13 @@ namespace XboxGamingBar
             new[] { "Tab", "LShift", "RShift" },
         };
 
+        /// <summary>Marks a button in a set of choices as chosen or not.</summary>
+        private void SetPicked(Button button, bool picked)
+        {
+            button.Background = ThemeBrush(picked ? "TileOnBackground" : "ButtonBackground");
+            button.BorderBrush = ThemeBrush(picked ? "SystemAccentBrush" : "ButtonBorderBrush");
+        }
+
         private void ShowKeyboardPickerFlyout(ComboBox combo, System.Collections.Generic.List<string> labels, FrameworkElement anchor)
         {
             var flyout = new Flyout();
@@ -3479,20 +3462,19 @@ namespace XboxGamingBar
             // resets to the "+ Key" placeholder, so assigning sequentially builds the
             // whole macro. For single-value combos the last toggled key wins.
             var selectedOrder = new System.Collections.Generic.List<int>();
-            var normalBg = Windows.UI.Color.FromArgb(255, 0x2A, 0x2D, 0x32);
-            var selectedBg = Windows.UI.Color.FromArgb(255, 0x2A, 0x4A, 0x66);
 
             Button MakeKey(string label, int idx)
             {
                 var b = new Button
                 {
-                    Content = new TextBlock { Text = label, FontSize = 10, TextAlignment = TextAlignment.Center },
+                    Content = new TextBlock { Text = label, FontSize = 12, TextAlignment = TextAlignment.Center },
+                    Style = ThemeStyle("ModernButtonStyle"),
                     MinWidth = label.Length > 3 ? 44 : 30,
                     Padding = new Thickness(2, 5, 2, 5),
                     Margin = new Thickness(1),
                     HorizontalContentAlignment = HorizontalAlignment.Center,
-                    Background = new SolidColorBrush(idx == combo.SelectedIndex ? selectedBg : normalBg),
                 };
+                SetPicked(b, idx == combo.SelectedIndex);
                 b.Click += (s, e) =>
                 {
                     // The "+ Key" placeholder is a no-op slot, not a key.
@@ -3500,12 +3482,12 @@ namespace XboxGamingBar
                     if (selectedOrder.Contains(idx))
                     {
                         selectedOrder.Remove(idx);
-                        b.Background = new SolidColorBrush(normalBg);
+                        SetPicked(b, false);
                     }
                     else
                     {
                         selectedOrder.Add(idx);
-                        b.Background = new SolidColorBrush(selectedBg);
+                        SetPicked(b, true);
                     }
                 };
                 return b;
@@ -3536,9 +3518,9 @@ namespace XboxGamingBar
             var okButton = new Button
             {
                 Content = "OK",
+                Style = ThemeStyle("PrimaryButtonStyle"),
                 MinWidth = 84,
                 Margin = new Thickness(1, 6, 4, 1),
-                Background = new SolidColorBrush(selectedBg),
             };
             okButton.Click += (s, e) =>
             {
@@ -3556,6 +3538,7 @@ namespace XboxGamingBar
             var cancelButton = new Button
             {
                 Content = "Cancel",
+                Style = ThemeStyle("ModernButtonStyle"),
                 MinWidth = 84,
                 Margin = new Thickness(1, 6, 1, 1),
             };
@@ -3605,7 +3588,7 @@ namespace XboxGamingBar
                 }
                 var txt = new TextBlock
                 {
-                    Text = label, FontSize = 10,
+                    Text = label, FontSize = 12,
                     TextAlignment = TextAlignment.Center,
                     TextWrapping = TextWrapping.Wrap,
                     HorizontalAlignment = HorizontalAlignment.Center,
@@ -3616,14 +3599,13 @@ namespace XboxGamingBar
                 var tile = new Button
                 {
                     Content = tileContent,
+                    Style = ThemeStyle("ModernButtonStyle"),
                     Padding = new Thickness(2, 6, 2, 6),
                     Margin = new Thickness(2),
                     HorizontalAlignment = HorizontalAlignment.Stretch,
                     HorizontalContentAlignment = HorizontalAlignment.Center,
-                    Background = new SolidColorBrush(idx == combo.SelectedIndex
-                        ? Windows.UI.Color.FromArgb(255, 0x2A, 0x4A, 0x66)
-                        : Windows.UI.Color.FromArgb(255, 0x2A, 0x2D, 0x32)),
                 };
+                SetPicked(tile, idx == combo.SelectedIndex);
                 tile.Click += (ts, te) =>
                 {
                     PreserveLegionScroll();
@@ -4419,35 +4401,19 @@ namespace XboxGamingBar
             UpdateMarqueeScrollAnimation(DetectedGameText, DetectedGameTextCanvas, DetectedGameTextTransform);
         }
 
-        private void AddTextBlock(Grid grid, int row, int column, string text, int fontSize, string colorHex,
+        private void AddTextBlock(Grid grid, int row, int column, string text, string style,
             Thickness? margin = null, HorizontalAlignment horizontalAlignment = HorizontalAlignment.Left)
         {
             var textBlock = new TextBlock
             {
                 Text = text,
-                FontSize = fontSize,
-                Foreground = new SolidColorBrush(ParseColor(colorHex)),
+                Style = ThemeStyle(style),
                 Margin = margin ?? new Thickness(0),
                 HorizontalAlignment = horizontalAlignment
             };
             Grid.SetRow(textBlock, row);
             Grid.SetColumn(textBlock, column);
             grid.Children.Add(textBlock);
-        }
-
-        private Windows.UI.Color ParseColor(string hex)
-        {
-            hex = hex.TrimStart('#');
-            if (hex.Length == 6)
-            {
-                return Windows.UI.Color.FromArgb(
-                    255,
-                    Convert.ToByte(hex.Substring(0, 2), 16),
-                    Convert.ToByte(hex.Substring(2, 2), 16),
-                    Convert.ToByte(hex.Substring(4, 2), 16)
-                );
-            }
-            return Windows.UI.Colors.White;
         }
 
         protected async override void OnNavigatedTo(NavigationEventArgs e)
