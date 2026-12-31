@@ -37,7 +37,10 @@ namespace Shared.Data
         /// <summary>
         /// The last time this property was updated.
         /// </summary>
-        public override long UpdatedTime => lastUpdatedTime;
+        // Both processes read the same clock, so a stamp ahead of it means the clock was set back
+        // (daylight saving, time zone, sync). Count it as the oldest, or every change would be
+        // ignored until the clock catches up.
+        public override long UpdatedTime => lastUpdatedTime > DateTime.Now.Ticks ? 1 : lastUpdatedTime;
 
         public static implicit operator ValueType(GenericProperty<ValueType> property)
         {
@@ -190,7 +193,7 @@ namespace Shared.Data
                 updatedTime = DateTime.Now.Ticks;
             }
 
-            if (updatedTime < lastUpdatedTime)
+            if (updatedTime < UpdatedTime)
             {
                 Logger.Debug($"Skip value {newValue} of {Function} because it is older than current value {updatedTime} vs {lastUpdatedTime}.");
                 return false;
@@ -277,7 +280,7 @@ namespace Shared.Data
         /// </summary>
         protected bool SetValueSilent(ValueType newValue, long updatedTime)
         {
-            if (updatedTime < lastUpdatedTime)
+            if (updatedTime < UpdatedTime)
             {
                 return false;
             }
@@ -455,7 +458,7 @@ namespace Shared.Data
                 updatedTime = DateTime.Now.Ticks;
             }
 
-            if (updatedTime < lastUpdatedTime)
+            if (updatedTime < UpdatedTime)
             {
                 Logger.Debug($"Skip silent set value {newValue} of {Function} because it is older than current value {updatedTime} vs {lastUpdatedTime}.");
                 return false;

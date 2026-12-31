@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Shared.Data;
@@ -50,6 +51,16 @@ namespace GoTweaks.Tests
             Assert.Equal(time, property.UpdatedTime);
             Assert.Equal(15, property.Value);
             Assert.Equal(1, property.Changes);
+        }
+
+        [Fact]
+        public void ChangesStillApplyAfterTheClockIsSetBack()
+        {
+            var property = new TestProperty<int>(10);
+            property.Apply(20, DateTime.Now.AddHours(1).Ticks);
+            Assert.True(property.Apply(25, DateTime.Now.Ticks));
+            Assert.Equal(25, property.Value);
+            Assert.False(property.Apply(30, DateTime.Now.AddMinutes(-1).Ticks));
         }
 
         [Fact]
