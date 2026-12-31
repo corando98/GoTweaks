@@ -287,10 +287,8 @@ namespace XboxGamingBar
             if (MetricsSelectionCount != null)
             {
                 MetricsSelectionCount.Text = $"{selectedMetrics.Count}/{MaxSelectedMetrics} selected";
-                MetricsSelectionCount.Foreground = new SolidColorBrush(
-                    selectedMetrics.Count >= MaxSelectedMetrics
-                        ? Windows.UI.Color.FromArgb(255, 255, 150, 100)  // Orange when at max
-                        : Windows.UI.Color.FromArgb(255, 102, 102, 102)); // Gray otherwise
+                MetricsSelectionCount.Foreground = ThemeBrush(
+                    selectedMetrics.Count >= MaxSelectedMetrics ? "WarningBrush" : "TextSecondaryBrush");
             }
         }
 
@@ -382,154 +380,46 @@ namespace XboxGamingBar
                 return;
             }
 
-            // Win11 theme (fork commits 77a24806 + e1cb6ef9): icon centered on top,
-            // value below the icon, gray label below the value, with a thin
-            // translucent divider between metrics. Classic: inline icon+value row
-            // with the label underneath, no dividers.
-            bool win11 = IsWin11Theme;
-
-            // Restyle the containing rows for the active theme (these are static
-            // XAML elements with hardcoded classic colors, untouched by the card
-            // walker because their CornerRadius is 12).
-            var rowBg = new SolidColorBrush(win11
-                ? Windows.UI.Color.FromArgb(255, 0x35, 0x39, 0x3F)   // #35393F flat neutral
-                : Windows.UI.Color.FromArgb(255, 0x1A, 0x1C, 0x1E)); // #1A1C1E classic
-            var rowBorder = new SolidColorBrush(win11
-                ? Windows.UI.Color.FromArgb(0x22, 255, 255, 255)     // #22FFFFFF hairline
-                : Windows.UI.Color.FromArgb(255, 0x50, 0x55, 0x5C)); // #50555C classic
-            QuickMetricsRow.Background = rowBg;
-            QuickMetricsRow.BorderBrush = rowBorder;
-            if (PanelBrightnessRow != null)
-            {
-                PanelBrightnessRow.Background = rowBg;
-                PanelBrightnessRow.BorderBrush = rowBorder;
-            }
-
-            // Create columns: one star column per metric; in Win11 also a thin Auto
-            // divider column between each pair of metrics.
-            for (int c = 0; c < selectedMetrics.Count; c++)
-            {
-                if (win11 && c > 0) QuickMetricsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                QuickMetricsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            }
-
-            // Create UI for each selected metric
-            int gridCol = 0;
             for (int i = 0; i < selectedMetrics.Count; i++)
             {
-                var metricType = selectedMetrics[i];
-                if (!metricDefinitions.TryGetValue(metricType, out var info))
+                QuickMetricsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+                if (!metricDefinitions.TryGetValue(selectedMetrics[i], out var info))
                     continue;
 
-                if (win11 && i > 0)
+                // Icon, value, label from top to bottom
+                info.ValueTextBlock = new TextBlock
                 {
-                    // Thin translucent divider between metrics.
-                    var divider = new Border
-                    {
-                        Width = 1,
-                        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF)),
-                        Margin = new Thickness(0, 2, 0, 2)
-                    };
-                    Grid.SetColumn(divider, gridCol);
-                    QuickMetricsGrid.Children.Add(divider);
-                    gridCol++;
-                }
+                    Text = "--",
+                    Style = ThemeStyle("BodyStrongTextStyle"),
+                    FontSize = 16,
+                    HorizontalAlignment = HorizontalAlignment.Center
+                };
+                info.LabelTextBlock = new TextBlock
+                {
+                    Text = info.Label,
+                    Style = ThemeStyle("CaptionTextStyle"),
+                    HorizontalAlignment = HorizontalAlignment.Center
+                };
 
-                // Create metric panel
                 var panel = new StackPanel
                 {
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center
                 };
-
-                if (win11)
+                panel.Children.Add(new FontIcon
                 {
-                    // Icon-over-value-over-label layout. Font sizes match the Win11
-                    // Quick Settings tiles (icon 21 / value 12 / label 13-14).
-                    var icon = new FontIcon
-                    {
-                        Glyph = info.Glyph,
-                        FontSize = 21,
-                        Foreground = new SolidColorBrush((Windows.UI.Color)Application.Current.Resources["SystemAccentColorLight2"]),
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        Margin = new Thickness(0, 0, 0, 3)
-                    };
+                    Glyph = info.Glyph,
+                    FontSize = 16,
+                    Foreground = ThemeBrush("TextSecondaryBrush"),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Margin = new Thickness(0, 0, 0, 4)
+                });
+                panel.Children.Add(info.ValueTextBlock);
+                panel.Children.Add(info.LabelTextBlock);
 
-                    var valueText = new TextBlock
-                    {
-                        Text = "--",
-                        FontSize = 12,
-                        FontWeight = Windows.UI.Text.FontWeights.SemiBold,
-                        Foreground = new SolidColorBrush(Windows.UI.Colors.White),
-                        HorizontalAlignment = HorizontalAlignment.Center
-                    };
-                    info.ValueTextBlock = valueText;
-
-                    var labelText = new TextBlock
-                    {
-                        Text = info.Label,
-                        FontSize = qsColumnCount == 4 ? 13 : 14,
-                        Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 136, 136, 136)), // #888888
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        Margin = new Thickness(0, 2, 0, 0)
-                    };
-                    info.LabelTextBlock = labelText;
-
-                    panel.Children.Add(icon);
-                    panel.Children.Add(valueText);
-                    panel.Children.Add(labelText);
-                }
-                else
-                {
-                    // Value row (icon + value)
-                    var valueRow = new StackPanel
-                    {
-                        Orientation = Orientation.Horizontal,
-                        HorizontalAlignment = HorizontalAlignment.Center
-                    };
-
-                    var icon = new FontIcon
-                    {
-                        Glyph = info.Glyph,
-                        // Bumped one step for readability (paired inline with the value text below).
-                        FontSize = 16,
-                        Foreground = new SolidColorBrush((Windows.UI.Color)Application.Current.Resources["SystemAccentColorLight2"]),
-                        Margin = new Thickness(0, 0, 4, 0),
-                        VerticalAlignment = VerticalAlignment.Center
-                    };
-
-                    var valueText = new TextBlock
-                    {
-                        Text = "--",
-                        FontSize = 16,
-                        FontWeight = Windows.UI.Text.FontWeights.SemiBold,
-                        Foreground = new SolidColorBrush(Windows.UI.Colors.White),
-                        VerticalAlignment = VerticalAlignment.Center
-                    };
-                    info.ValueTextBlock = valueText;
-
-                    valueRow.Children.Add(icon);
-                    valueRow.Children.Add(valueText);
-
-                    // Label
-                    var labelText = new TextBlock
-                    {
-                        Text = info.Label,
-                        // Bumped one step for readability.
-                        FontSize = 12,
-                        Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 136, 136, 136)), // #888888
-                        HorizontalAlignment = HorizontalAlignment.Center
-                    };
-                    info.LabelTextBlock = labelText;
-
-                    panel.Children.Add(valueRow);
-                    panel.Children.Add(labelText);
-                }
-
-                Grid.SetColumn(panel, gridCol);
+                Grid.SetColumn(panel, i);
                 QuickMetricsGrid.Children.Add(panel);
-
-                gridCol++;
             }
 
             // Show the row if we have metrics
@@ -569,24 +459,23 @@ namespace XboxGamingBar
 
                 var row = new Grid
                 {
-                    Background = new SolidColorBrush(Windows.UI.Color.FromArgb(40, 255, 255, 255)),
-                    CornerRadius = new CornerRadius(4),
-                    Padding = new Thickness(8, 4, 4, 4),
+                    Background = ThemeBrush("InsetBackgroundBrush"),
+                    CornerRadius = new CornerRadius(8),
+                    Padding = new Thickness(12, 2, 2, 2),
                     Margin = new Thickness(0, 0, 0, 0)
                 };
 
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) }); // Index
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) }); // Index
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // Name
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) }); // Up button
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) }); // Down button
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(44) }); // Up button
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(44) }); // Down button
 
                 // Index number
                 var indexText = new TextBlock
                 {
                     Text = $"{i + 1}",
-                    Foreground = new SolidColorBrush((Windows.UI.Color)Application.Current.Resources["SystemAccentColorLight2"]),
-                    FontSize = 11,
-                    FontWeight = Windows.UI.Text.FontWeights.SemiBold,
+                    Style = ThemeStyle("CaptionStrongTextStyle"),
+                    Foreground = ThemeBrush("SystemAccentBrush"),
                     VerticalAlignment = VerticalAlignment.Center
                 };
                 Grid.SetColumn(indexText, 0);
@@ -596,8 +485,7 @@ namespace XboxGamingBar
                 var nameText = new TextBlock
                 {
                     Text = info.Label,
-                    Foreground = new SolidColorBrush(Windows.UI.Colors.White),
-                    FontSize = 12,
+                    Style = ThemeStyle("BodyTextStyle"),
                     VerticalAlignment = VerticalAlignment.Center
                 };
                 Grid.SetColumn(nameText, 1);
@@ -606,13 +494,11 @@ namespace XboxGamingBar
                 // Up button
                 var upButton = new Button
                 {
-                    Content = new FontIcon { Glyph = "\uE70E", FontSize = 10 }, // ChevronUp
-                    Background = new SolidColorBrush(Windows.UI.Colors.Transparent),
-                    Padding = new Thickness(4),
-                    MinWidth = 24,
-                    MinHeight = 24,
+                    Content = new FontIcon { Glyph = "\uE70E", FontSize = 12 }, // ChevronUp
+                    Style = ThemeStyle("SubtleButtonStyle"),
+                    Padding = new Thickness(0),
+                    MinWidth = 40,
                     IsEnabled = i > 0,
-                    Opacity = i > 0 ? 1.0 : 0.3,
                     Tag = metricType
                 };
                 upButton.Click += MetricMoveUp_Click;
@@ -622,13 +508,11 @@ namespace XboxGamingBar
                 // Down button
                 var downButton = new Button
                 {
-                    Content = new FontIcon { Glyph = "\uE70D", FontSize = 10 }, // ChevronDown
-                    Background = new SolidColorBrush(Windows.UI.Colors.Transparent),
-                    Padding = new Thickness(4),
-                    MinWidth = 24,
-                    MinHeight = 24,
+                    Content = new FontIcon { Glyph = "\uE70D", FontSize = 12 }, // ChevronDown
+                    Style = ThemeStyle("SubtleButtonStyle"),
+                    Padding = new Thickness(0),
+                    MinWidth = 40,
                     IsEnabled = i < selectedMetrics.Count - 1,
-                    Opacity = i < selectedMetrics.Count - 1 ? 1.0 : 0.3,
                     Tag = metricType
                 };
                 downButton.Click += MetricMoveDown_Click;

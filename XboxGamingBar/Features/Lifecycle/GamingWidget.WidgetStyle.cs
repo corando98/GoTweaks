@@ -46,8 +46,10 @@ namespace XboxGamingBar
 
         private void SetBackgroundColor()
         {
-            this.RequestedTheme = widget.RequestedTheme;
-            this.Background = (widget.RequestedTheme == ElementTheme.Dark) ? widgetDarkThemeBrush : widgetLightThemeBrush;
+            // Every palette is dark, so the controls must use their dark colours even when
+            // Game Bar itself is set to light. Otherwise they are dark on dark.
+            this.RequestedTheme = ElementTheme.Dark;
+            this.Background = ThemeBrush("PageBackgroundBrush");
         }
 
         private void UpdateCompactMode(double width)

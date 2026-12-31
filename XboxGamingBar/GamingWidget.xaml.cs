@@ -138,21 +138,33 @@ namespace XboxGamingBar
     }
 
     /// <summary>
-    /// Theme color palette definition
+    /// Colours of one widget theme. ApplyTheme works out borders, hover, press and tile
+    /// tints from these, so every theme gets the same contrast steps.
     /// </summary>
     public class ThemeColors
     {
-        public string Name { get; set; }
-        public Windows.UI.Color PageBackground { get; set; }
-        public Windows.UI.Color CardBackground { get; set; }
-        public Windows.UI.Color CardBorder { get; set; }
-        public Windows.UI.Color AccentColor { get; set; }
-        public Windows.UI.Color TextPrimary { get; set; }
-        public Windows.UI.Color TextSecondary { get; set; }
-        public Windows.UI.Color ButtonBackground { get; set; }
-        public Windows.UI.Color ButtonBorder { get; set; }
-        public Windows.UI.Color TileOff { get; set; }
-        public Windows.UI.Color TileOn { get; set; }
+        public Windows.UI.Color PageBackground { get; }
+        public Windows.UI.Color CardBackground { get; }
+        public Windows.UI.Color InsetBackground { get; }
+        public Windows.UI.Color TextPrimary { get; }
+        public Windows.UI.Color TextSecondary { get; }
+        public Windows.UI.Color ButtonBackground { get; }
+        /// <summary>Null = follow the user's Windows accent colour.</summary>
+        public Windows.UI.Color? AccentColor { get; }
+
+        public ThemeColors(uint page, uint card, uint inset, uint textPrimary, uint textSecondary, uint button, uint? accent = null)
+        {
+            PageBackground = Rgb(page);
+            CardBackground = Rgb(card);
+            InsetBackground = Rgb(inset);
+            TextPrimary = Rgb(textPrimary);
+            TextSecondary = Rgb(textSecondary);
+            ButtonBackground = Rgb(button);
+            AccentColor = accent.HasValue ? Rgb(accent.Value) : (Windows.UI.Color?)null;
+        }
+
+        private static Windows.UI.Color Rgb(uint value) =>
+            Windows.UI.Color.FromArgb(255, (byte)(value >> 16), (byte)(value >> 8), (byte)value);
     }
 
     /// <summary>
@@ -547,119 +559,21 @@ namespace XboxGamingBar
             "explorer.exe",
         };
 
-        // Theme definitions
+        // Theme definitions, by the name saved in settings. Keep both text colours at 4.5:1 or
+        // better on every surface. The Win11 values match Styles/DesignSystem.xaml.
         private static readonly Dictionary<string, ThemeColors> WidgetThemes = new Dictionary<string, ThemeColors>
         {
-            { "Default", new ThemeColors {
-                Name = "Default",
-                PageBackground = Windows.UI.Color.FromArgb(255, 37, 40, 44),      // #25282C
-                CardBackground = Windows.UI.Color.FromArgb(255, 48, 52, 58),      // #30343A
-                CardBorder = Windows.UI.Color.FromArgb(255, 80, 85, 92),          // #50555C
-                AccentColor = Windows.UI.Color.FromArgb(255, 0, 200, 255),        // #00C8FF
-                TextPrimary = Windows.UI.Color.FromArgb(255, 255, 255, 255),      // #FFFFFF
-                TextSecondary = Windows.UI.Color.FromArgb(255, 160, 160, 160),    // #A0A0A0
-                ButtonBackground = Windows.UI.Color.FromArgb(255, 62, 67, 75),    // #3E434B
-                ButtonBorder = Windows.UI.Color.FromArgb(255, 107, 117, 132),     // #6B7584
-                TileOff = Windows.UI.Color.FromArgb(255, 26, 28, 30),             // #1A1C1E
-                TileOn = Windows.UI.Color.FromArgb(255, 26, 46, 31)               // #1A2E1F
-            }},
-            { "Dark", new ThemeColors {
-                Name = "Dark",
-                PageBackground = Windows.UI.Color.FromArgb(255, 26, 26, 26),      // #1A1A1A
-                CardBackground = Windows.UI.Color.FromArgb(255, 37, 37, 37),      // #252525
-                CardBorder = Windows.UI.Color.FromArgb(255, 58, 58, 58),          // #3A3A3A
-                AccentColor = Windows.UI.Color.FromArgb(255, 0, 200, 255),        // #00C8FF
-                TextPrimary = Windows.UI.Color.FromArgb(255, 255, 255, 255),      // #FFFFFF
-                TextSecondary = Windows.UI.Color.FromArgb(255, 144, 144, 144),    // #909090
-                ButtonBackground = Windows.UI.Color.FromArgb(255, 50, 50, 50),    // #323232
-                ButtonBorder = Windows.UI.Color.FromArgb(255, 80, 80, 80),        // #505050
-                TileOff = Windows.UI.Color.FromArgb(255, 20, 20, 20),             // #141414
-                TileOn = Windows.UI.Color.FromArgb(255, 20, 40, 25)               // #142819
-            }},
-            { "OLED", new ThemeColors {
-                Name = "OLED",
-                PageBackground = Windows.UI.Color.FromArgb(255, 0, 0, 0),         // #000000
-                CardBackground = Windows.UI.Color.FromArgb(255, 10, 10, 10),      // #0A0A0A
-                CardBorder = Windows.UI.Color.FromArgb(255, 26, 26, 26),          // #1A1A1A
-                AccentColor = Windows.UI.Color.FromArgb(255, 0, 200, 255),        // #00C8FF
-                TextPrimary = Windows.UI.Color.FromArgb(255, 255, 255, 255),      // #FFFFFF
-                TextSecondary = Windows.UI.Color.FromArgb(255, 128, 128, 128),    // #808080
-                ButtonBackground = Windows.UI.Color.FromArgb(255, 20, 20, 20),    // #141414
-                ButtonBorder = Windows.UI.Color.FromArgb(255, 40, 40, 40),        // #282828
-                TileOff = Windows.UI.Color.FromArgb(255, 5, 5, 5),                // #050505
-                TileOn = Windows.UI.Color.FromArgb(255, 10, 30, 15)               // #0A1E0F
-            }},
-            { "Dracula", new ThemeColors {
-                Name = "Dracula",
-                PageBackground = Windows.UI.Color.FromArgb(255, 40, 42, 54),      // #282A36
-                CardBackground = Windows.UI.Color.FromArgb(255, 68, 71, 90),      // #44475A
-                CardBorder = Windows.UI.Color.FromArgb(255, 98, 114, 164),        // #6272A4
-                AccentColor = Windows.UI.Color.FromArgb(255, 189, 147, 249),      // #BD93F9
-                TextPrimary = Windows.UI.Color.FromArgb(255, 248, 248, 242),      // #F8F8F2
-                TextSecondary = Windows.UI.Color.FromArgb(255, 98, 114, 164),     // #6272A4
-                ButtonBackground = Windows.UI.Color.FromArgb(255, 68, 71, 90),    // #44475A
-                ButtonBorder = Windows.UI.Color.FromArgb(255, 98, 114, 164),      // #6272A4
-                TileOff = Windows.UI.Color.FromArgb(255, 33, 34, 44),             // #21222C
-                TileOn = Windows.UI.Color.FromArgb(255, 80, 250, 123)             // #50FA7B (green)
-            }},
-            { "Nord", new ThemeColors {
-                Name = "Nord",
-                PageBackground = Windows.UI.Color.FromArgb(255, 46, 52, 64),      // #2E3440
-                CardBackground = Windows.UI.Color.FromArgb(255, 59, 66, 82),      // #3B4252
-                CardBorder = Windows.UI.Color.FromArgb(255, 76, 86, 106),         // #4C566A
-                AccentColor = Windows.UI.Color.FromArgb(255, 136, 192, 208),      // #88C0D0
-                TextPrimary = Windows.UI.Color.FromArgb(255, 236, 239, 244),      // #ECEFF4
-                TextSecondary = Windows.UI.Color.FromArgb(255, 216, 222, 233),    // #D8DEE9
-                ButtonBackground = Windows.UI.Color.FromArgb(255, 67, 76, 94),    // #434C5E
-                ButtonBorder = Windows.UI.Color.FromArgb(255, 76, 86, 106),       // #4C566A
-                TileOff = Windows.UI.Color.FromArgb(255, 36, 40, 50),             // #242832
-                TileOn = Windows.UI.Color.FromArgb(255, 163, 190, 140)            // #A3BE8C (green)
-            }},
-            { "Catppuccin", new ThemeColors {
-                Name = "Catppuccin",
-                PageBackground = Windows.UI.Color.FromArgb(255, 30, 30, 46),      // #1E1E2E
-                CardBackground = Windows.UI.Color.FromArgb(255, 49, 50, 68),      // #313244
-                CardBorder = Windows.UI.Color.FromArgb(255, 69, 71, 90),          // #45475A
-                AccentColor = Windows.UI.Color.FromArgb(255, 203, 166, 247),      // #CBA6F7
-                TextPrimary = Windows.UI.Color.FromArgb(255, 205, 214, 244),      // #CDD6F4
-                TextSecondary = Windows.UI.Color.FromArgb(255, 166, 173, 200),    // #A6ADC8
-                ButtonBackground = Windows.UI.Color.FromArgb(255, 49, 50, 68),    // #313244
-                ButtonBorder = Windows.UI.Color.FromArgb(255, 88, 91, 112),       // #585B70
-                TileOff = Windows.UI.Color.FromArgb(255, 24, 24, 37),             // #181825
-                TileOn = Windows.UI.Color.FromArgb(255, 166, 227, 161)            // #A6E3A1 (green)
-            }},
-            // Win11 - ported from the Rayekkk/GoTweaks-Lite fork (commits f04f1e78 +
-            // 77a24806 + e1cb6ef9): flat neutral cards/tiles (#35393F) with a
-            // translucent white hairline border, accent signalled by a bottom bar on
-            // tiles instead of a background tint. AccentColor below is a static
-            // fallback (Windows blue swatch) - at apply time GetThemeAccentBrush
-            // substitutes the live SystemAccentColorLight2.
-            { "Win11", new ThemeColors {
-                Name = "Win11",
-                PageBackground = Windows.UI.Color.FromArgb(255, 37, 40, 44),      // #25282C (fork kept default)
-                CardBackground = Windows.UI.Color.FromArgb(255, 0x35, 0x39, 0x3F),// #35393F flat neutral
-                CardBorder = Windows.UI.Color.FromArgb(0x22, 255, 255, 255),      // #22FFFFFF translucent hairline
-                AccentColor = Windows.UI.Color.FromArgb(255, 0x4C, 0xC2, 0xFF),   // #4CC2FF (fallback; live accent used at runtime)
-                TextPrimary = Windows.UI.Color.FromArgb(255, 255, 255, 255),      // #FFFFFF
-                TextSecondary = Windows.UI.Color.FromArgb(255, 160, 160, 160),    // #A0A0A0
-                ButtonBackground = Windows.UI.Color.FromArgb(255, 62, 67, 75),    // #3E434B (fork kept default)
-                ButtonBorder = Windows.UI.Color.FromArgb(0x22, 255, 255, 255),    // #22FFFFFF
-                TileOff = Windows.UI.Color.FromArgb(255, 0x35, 0x39, 0x3F),       // #35393F flat neutral
-                TileOn = Windows.UI.Color.FromArgb(255, 0x35, 0x39, 0x3F)         // same - "on" is signalled by the accent bar
-            }}
+            //                                 page      card      inset     text      secondary button    accent
+            { "Default",    new ThemeColors(0x25282C, 0x30343A, 0x282B30, 0xFFFFFF, 0xC4C9D1, 0x3E434B) },
+            { "Dark",       new ThemeColors(0x1A1A1A, 0x252525, 0x1E1E1E, 0xFFFFFF, 0xC6C6C6, 0x323232) },
+            { "OLED",       new ThemeColors(0x000000, 0x101010, 0x080808, 0xFFFFFF, 0xBDBDBD, 0x1E1E1E) },
+            { "Dracula",    new ThemeColors(0x21222C, 0x343746, 0x2A2C39, 0xF8F8F2, 0xCDD0E0, 0x44475A, 0xBD93F9) },
+            { "Nord",       new ThemeColors(0x2E3440, 0x3B4252, 0x343B49, 0xECEFF4, 0xD8DEE9, 0x434C5E, 0x88C0D0) },
+            { "Catppuccin", new ThemeColors(0x1E1E2E, 0x313244, 0x28293A, 0xCDD6F4, 0xBAC2DE, 0x3F4157, 0xCBA6F7) },
+            { "Win11",      new ThemeColors(0x1E2023, 0x2A2D31, 0x222428, 0xFFFFFF, 0xC4C9D1, 0x383C42) },
         };
 
         private string currentThemeName = "Default";
-
-        /// <summary>
-        /// True when the Win11 theme is active. The Win11 theme is a structural
-        /// variant, not just a palette: Quick Settings tiles signal on/off via a
-        /// bottom accent bar instead of a background tint, the metrics grid uses
-        /// an icon-over-value-over-label layout with dividers, and cards get
-        /// CornerRadius 10 / BorderThickness 1. Consulted by CreateTileButton,
-        /// UpdateQuickSettingsTileStates, RebuildMetricsGrid and the theme walker.
-        /// </summary>
-        private bool IsWin11Theme => currentThemeName == "Win11";
 
         // Xbox Game Bar logic
         private XboxGameBarWidget widget = null;
@@ -668,9 +582,6 @@ namespace XboxGamingBar
         public XboxGameBarWidgetActivity WidgetActivity { get { return widgetActivity; } }
         private XboxGameBarAppTargetTracker appTargetTracker = null;
         private bool appIsInBackground = false;
-
-        private SolidColorBrush widgetDarkThemeBrush = null;
-        private SolidColorBrush widgetLightThemeBrush = null;
 
         // Compact mode detection (based on window width)
         private bool isCompactMode = false;
@@ -4578,10 +4489,6 @@ namespace XboxGamingBar
             //{
             //    await Task.Delay(500);
             //}
-
-            Logger.Info("Creating theme brushes...");
-            widgetDarkThemeBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 37, 40, 44));
-            widgetLightThemeBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 255, 255));
 
             // Load saved theme preference
             LoadThemeSetting();

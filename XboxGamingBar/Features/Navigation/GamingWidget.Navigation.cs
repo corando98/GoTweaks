@@ -277,41 +277,7 @@ namespace XboxGamingBar
                         SystemScrollViewer.ChangeView(null, 0, null, true);
                         break;
                 }
-
-                // Re-apply theme to newly visible tab (StaticResources don't update dynamically)
-                // Defer with delay to ensure visual tree is fully loaded
-                if (currentThemeName != "Default")
-                {
-                    _ = ApplyThemeToCurrentTabAsync();
-                }
             }
-        }
-
-        private async Task ApplyThemeToCurrentTabAsync()
-        {
-            // Wait for visual tree to fully load
-            await Task.Delay(50);
-            ApplyThemeToCurrentTab();
-        }
-
-        private void ApplyThemeToCurrentTab()
-        {
-            if (!WidgetThemes.TryGetValue(currentThemeName, out var theme)) return;
-
-            var cardBgBrush = new SolidColorBrush(theme.CardBackground);
-            var cardBorderBrush = new SolidColorBrush(theme.CardBorder);
-            var accentBrush = GetThemeAccentBrush(theme); // Win11 follows the live Windows accent
-            var textSecondaryBrush = new SolidColorBrush(theme.TextSecondary);
-
-            // Apply to all scroll viewers (only visible ones will have loaded content)
-            ApplyThemeToVisualTree(SetupScrollViewer, theme, cardBgBrush, cardBorderBrush, accentBrush, textSecondaryBrush);
-            ApplyThemeToVisualTree(QuickSettingsScrollViewer, theme, cardBgBrush, cardBorderBrush, accentBrush, textSecondaryBrush);
-            ApplyThemeToVisualTree(PerformanceScrollViewer, theme, cardBgBrush, cardBorderBrush, accentBrush, textSecondaryBrush);
-            ApplyThemeToVisualTree(GameScrollViewer, theme, cardBgBrush, cardBorderBrush, accentBrush, textSecondaryBrush);
-            ApplyThemeToVisualTree(AMDScrollViewer, theme, cardBgBrush, cardBorderBrush, accentBrush, textSecondaryBrush);
-            ApplyThemeToVisualTree(ScalingScrollViewer, theme, cardBgBrush, cardBorderBrush, accentBrush, textSecondaryBrush);
-            ApplyThemeToVisualTree(LegionScrollViewer, theme, cardBgBrush, cardBorderBrush, accentBrush, textSecondaryBrush);
-            ApplyThemeToVisualTree(SystemScrollViewer, theme, cardBgBrush, cardBorderBrush, accentBrush, textSecondaryBrush);
         }
 
         // LT/RT switch tabs: one tab per pull, however far or long it is.

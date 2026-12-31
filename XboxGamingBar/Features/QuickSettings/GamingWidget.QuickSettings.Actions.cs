@@ -1392,12 +1392,17 @@ namespace XboxGamingBar
         {
             if (Column3Button == null || Column4Button == null || Column5Button == null) return;
 
-            var selectedBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0, 120, 180));
-            var normalBrush = tileOffBrush ?? new SolidColorBrush(Windows.UI.Color.FromArgb(255, 26, 28, 30));
+            var selectedBrush = ThemeBrush("TileOnBackground");
+            var normalBrush = ThemeBrush("ButtonBackground");
+            var selectedBorder = ThemeBrush("SystemAccentBrush");
+            var normalBorder = ThemeBrush("ButtonBorderBrush");
 
             Column3Button.Background = qsColumnCount == 3 ? selectedBrush : normalBrush;
             Column4Button.Background = qsColumnCount == 4 ? selectedBrush : normalBrush;
             Column5Button.Background = qsColumnCount == 5 ? selectedBrush : normalBrush;
+            Column3Button.BorderBrush = qsColumnCount == 3 ? selectedBorder : normalBorder;
+            Column4Button.BorderBrush = qsColumnCount == 4 ? selectedBorder : normalBorder;
+            Column5Button.BorderBrush = qsColumnCount == 5 ? selectedBorder : normalBorder;
         }
 
         /// <summary>

@@ -106,26 +106,17 @@ namespace XboxGamingBar
             var button = new Button
             {
                 Tag = tile.Id,
-                MinHeight = 60,
+                Style = ThemeStyle("QuickSettingsTileStyle"),
+                MinHeight = 64,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
                 Padding = new Thickness(4),
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                Background = isSelected
-                    ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0, 120, 180))  // Highlight selected
-                    : (tile.IsVisible
-                        ? tileOffBrush
-                        : new SolidColorBrush(Windows.UI.Color.FromArgb(128, 26, 28, 30))),  // Dimmed if hidden
-                BorderBrush = isSelected
-                    ? new SolidColorBrush(Windows.UI.Colors.White)
-                    : new SolidColorBrush(Windows.UI.Color.FromArgb(80, 80, 85, 92)),
-                BorderThickness = new Thickness(isSelected ? 2 : 1),
-                CornerRadius = new CornerRadius(8),
-                UseSystemFocusVisuals = true,
-                FocusVisualPrimaryBrush = new SolidColorBrush(Windows.UI.Colors.White),
-                FocusVisualSecondaryBrush = new SolidColorBrush(Windows.UI.Colors.Transparent),
                 TabIndex = index
             };
 
+            StyleSortableTile(button, tile, isSelected);
+
             var content = new Grid();
+            var textBrush = ThemeBrush(tile.IsVisible ? "TextPrimaryBrush" : "TextSecondaryBrush");
 
             // Icon and name stack
             var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -133,13 +124,13 @@ namespace XboxGamingBar
             {
                 Glyph = tile.Glyph,
                 FontSize = 18,
-                Foreground = new SolidColorBrush(tile.IsVisible ? Windows.UI.Colors.White : Windows.UI.Colors.Gray)
+                Foreground = textBrush
             });
             stack.Children.Add(new TextBlock
             {
                 Text = tile.Name,
-                FontSize = 10,
-                Foreground = new SolidColorBrush(tile.IsVisible ? Windows.UI.Colors.White : Windows.UI.Colors.Gray),
+                Style = ThemeStyle("CaptionTextStyle"),
+                Foreground = textBrush,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
@@ -150,9 +141,7 @@ namespace XboxGamingBar
             {
                 Glyph = tile.IsVisible ? "\uE7B3" : "\uED1A",  // Eye / Eye crossed
                 FontSize = 12,
-                Foreground = new SolidColorBrush(tile.IsVisible
-                    ? Windows.UI.Color.FromArgb(255, 100, 200, 100)   // Green for visible
-                    : Windows.UI.Color.FromArgb(255, 200, 100, 100)), // Red for hidden
+                Foreground = ThemeBrush(tile.IsVisible ? "SuccessBrush" : "DangerBrush"),
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Top,
                 Margin = new Thickness(0, 2, 2, 0)
@@ -163,8 +152,7 @@ namespace XboxGamingBar
             var orderText = new TextBlock
             {
                 Text = (index + 1).ToString(),
-                FontSize = 10,
-                Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(128, 255, 255, 255)),
+                Style = ThemeStyle("CaptionTextStyle"),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Bottom,
                 Margin = new Thickness(4, 0, 0, 2)
@@ -177,8 +165,8 @@ namespace XboxGamingBar
                 var customIcon = new FontIcon
                 {
                     Glyph = "\uE932",  // Pin icon to indicate custom
-                    FontSize = 10,
-                    Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(180, 255, 200, 100)),
+                    FontSize = 12,
+                    Foreground = ThemeBrush("WarningBrush"),
                     HorizontalAlignment = HorizontalAlignment.Right,
                     VerticalAlignment = VerticalAlignment.Bottom,
                     Margin = new Thickness(0, 0, 4, 2)
@@ -190,6 +178,14 @@ namespace XboxGamingBar
             button.Click += SortableTile_Click;
 
             return button;
+        }
+
+        private void StyleSortableTile(Button button, TileDefinition tile, bool isSelected)
+        {
+            button.Background = ThemeBrush(isSelected ? "TileOnBackground"
+                : (tile.IsVisible ? "TileOffBackground" : "InsetBackgroundBrush"));
+            button.BorderBrush = ThemeBrush(isSelected ? "SystemAccentBrush" : "CardBorderBrush");
+            button.BorderThickness = new Thickness(isSelected ? 2 : 1);
         }
 
         /// <summary>
@@ -303,16 +299,7 @@ namespace XboxGamingBar
                         {
                             bool isSelected = qsSelectedTileForMove?.Id == id;
 
-                            // Update button background and border
-                            btn.Background = isSelected
-                                ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0, 120, 180))
-                                : (tile.IsVisible
-                                    ? tileOffBrush
-                                    : new SolidColorBrush(Windows.UI.Color.FromArgb(128, 26, 28, 30)));
-                            btn.BorderBrush = isSelected
-                                ? new SolidColorBrush(Windows.UI.Colors.White)
-                                : new SolidColorBrush(Windows.UI.Color.FromArgb(80, 80, 85, 92));
-                            btn.BorderThickness = new Thickness(isSelected ? 2 : 1);
+                            StyleSortableTile(btn, tile, isSelected);
 
                             // Focus the specified tile (Keyboard so the focus rect is
                             // visible — this runs during gamepad-driven tile selection)

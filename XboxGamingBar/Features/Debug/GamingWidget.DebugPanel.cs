@@ -84,169 +84,55 @@ namespace XboxGamingBar
             currentThemeName = themeName;
             Logger.Info($"Applying theme: {themeName}");
 
-            // Update page background
-            this.Background = new SolidColorBrush(theme.PageBackground);
-            widgetDarkThemeBrush = new SolidColorBrush(theme.PageBackground);
-
-            // Update resource brushes (for new elements)
+            // Every element that uses a role shares that role's brush object, so recolouring
+            // the object updates the whole widget, including pages not opened yet.
             try
             {
-                Resources["PageBackgroundBrush"] = new SolidColorBrush(theme.PageBackground);
-                Resources["CardBackgroundBrush"] = new SolidColorBrush(theme.CardBackground);
-                Resources["CardBorderBrush"] = new SolidColorBrush(theme.CardBorder);
-                Resources["ButtonBackground"] = new SolidColorBrush(theme.ButtonBackground);
-                Resources["ButtonBorderBrush"] = new SolidColorBrush(theme.ButtonBorder);
-                Resources["TileOffBackground"] = new SolidColorBrush(theme.TileOff);
-                Resources["TileOnBackground"] = new SolidColorBrush(theme.TileOn);
+                var white = Windows.UI.Colors.White;
+                var black = Windows.UI.Colors.Black;
+                var accent = theme.AccentColor
+                    ?? (Windows.UI.Color)Application.Current.Resources["SystemAccentColorLight2"];
+
+                SetBrushColor("PageBackgroundBrush", theme.PageBackground);
+                SetBrushColor("CardBackgroundBrush", theme.CardBackground);
+                SetBrushColor("InsetBackgroundBrush", theme.InsetBackground);
+                SetBrushColor("TextPrimaryBrush", theme.TextPrimary);
+                SetBrushColor("TextSecondaryBrush", theme.TextSecondary);
+                SetBrushColor("SystemAccentBrush", accent);
+                SetBrushColor("AccentSubtleBrush", accent);
+                SetBrushColor("ButtonBackground", theme.ButtonBackground);
+                SetBrushColor("ButtonBackgroundPointerOver", Mix(theme.ButtonBackground, white, 0.05));
+                SetBrushColor("ButtonBackgroundPressed", Mix(theme.ButtonBackground, black, 0.15));
+                SetBrushColor("ButtonBackgroundDisabled", Mix(theme.ButtonBackground, theme.PageBackground, 0.7));
+                SetBrushColor("TileOffBackground", theme.CardBackground);
+                SetBrushColor("TileOnBackground", Mix(theme.CardBackground, accent, 0.16));
             }
             catch (Exception ex)
             {
-                Logger.Error($"Error updating theme resources: {ex.Message}");
-            }
-
-            // Manually update existing elements (StaticResource doesn't update at runtime)
-            try
-            {
-                var cardBgBrush = new SolidColorBrush(theme.CardBackground);
-                var cardBorderBrush = new SolidColorBrush(theme.CardBorder);
-                var accentBrush = GetThemeAccentBrush(theme);
-                var textSecondaryBrush = new SolidColorBrush(theme.TextSecondary);
-
-                // Update all Border elements (cards)
-                ApplyThemeToVisualTree(this, theme, cardBgBrush, cardBorderBrush, accentBrush, textSecondaryBrush);
-
-                Logger.Info($"Theme '{themeName}' applied to visual tree");
-            }
-            catch (Exception ex)
-            {
-                Logger.Error($"Error applying theme to visual tree: {ex.Message}");
-            }
-
-            // The Win11 theme is a structural variant of the Quick Settings tiles
-            // (bottom accent bar + Fluent icons vs background tint) and of the
-            // metrics grid (icon-over-value columns with dividers). Those are
-            // code-built, so when the Win11-ness of the active theme no longer
-            // matches what they were built for, rebuild them now (also covers the
-            // startup path when the saved theme is applied after the tiles exist).
-            try
-            {
-                if (quickSettingsInitialized && quickSettingsBuiltForWin11 != IsWin11Theme)
-                {
-                    UpdateQuickSettingsThemeBrushes();
-                    RebuildQuickSettingsTiles();
-                    UpdateQuickSettingsTileStates();
-                    RebuildMetricsGrid();
-                    Logger.Info($"Quick Settings tiles/metrics rebuilt for theme '{themeName}' (Win11={IsWin11Theme})");
-                }
-            }
-            catch (Exception ex)
-            {
-                Logger.Error($"Error rebuilding Quick Settings for theme change: {ex.Message}");
+                Logger.Error($"Error applying theme '{themeName}': {ex.Message}");
             }
         }
 
         /// <summary>
-        /// Accent brush for a theme. The Win11 theme follows the user's live
-        /// Windows accent color (SystemAccentColorLight2) instead of the static
-        /// palette entry; every other theme uses its fixed AccentColor.
+        /// Shared brush for a colour role in Styles/DesignSystem.xaml. Use this instead of
+        /// creating a brush, so the element follows the theme.
         /// </summary>
-        private SolidColorBrush GetThemeAccentBrush(ThemeColors theme)
+        private SolidColorBrush ThemeBrush(string key) => (SolidColorBrush)Resources[key];
+
+        /// <summary>Shared style from Styles/DesignSystem.xaml.</summary>
+        private Style ThemeStyle(string key) => (Style)Resources[key];
+
+        private void SetBrushColor(string key, Windows.UI.Color color)
         {
-            if (theme.Name == "Win11")
-            {
-                try
-                {
-                    return new SolidColorBrush((Windows.UI.Color)Application.Current.Resources["SystemAccentColorLight2"]);
-                }
-                catch
-                {
-                    // Fall through to the static fallback color
-                }
-            }
-            return new SolidColorBrush(theme.AccentColor);
+            var brush = ThemeBrush(key);
+            // Only when different: setting it drops the link to the live Windows accent.
+            if (brush.Color != color) brush.Color = color;
         }
 
-        private void ApplyThemeToVisualTree(DependencyObject parent, ThemeColors theme,
-            SolidColorBrush cardBgBrush, SolidColorBrush cardBorderBrush,
-            SolidColorBrush accentBrush, SolidColorBrush textSecondaryBrush)
+        private static Windows.UI.Color Mix(Windows.UI.Color from, Windows.UI.Color to, double amount)
         {
-            bool win11 = theme.Name == "Win11";
-
-            int childCount = VisualTreeHelper.GetChildrenCount(parent);
-            for (int i = 0; i < childCount; i++)
-            {
-                var child = VisualTreeHelper.GetChild(parent, i);
-
-                // Update Border elements (cards use CardStyle with specific properties)
-                if (child is Border border)
-                {
-                    // Check if this looks like a card (has corner radius and padding typical
-                    // of CardStyle). Matches TopLeft 8 (classic CardStyle) OR 10 (after the
-                    // Win11 pass below reshaped it) so cards stay recognizable in both modes.
-                    // Skip borders with LinearGradientBrush backgrounds (custom gradients for "smart" features like DGP card)
-                    if ((border.CornerRadius.TopLeft == 8 || border.CornerRadius.TopLeft == 10) &&
-                        border.Padding.Left == 12 &&
-                        !(border.Background is LinearGradientBrush))
-                    {
-                        border.Background = cardBgBrush;
-                        border.BorderBrush = cardBorderBrush;
-
-                        // Win11 card geometry (fork f04f1e78): CornerRadius 8->10 and
-                        // BorderThickness 2->1; restore the CardStyle defaults when any
-                        // other theme is applied. Only flip between the two known card
-                        // signatures so borders that merely share the radius/padding but
-                        // have a different thickness are left alone.
-                        if (win11 && border.CornerRadius.TopLeft == 8 && border.BorderThickness.Left == 2)
-                        {
-                            border.CornerRadius = new CornerRadius(10);
-                            border.BorderThickness = new Thickness(1);
-                        }
-                        else if (!win11 && border.CornerRadius.TopLeft == 10 && border.BorderThickness.Left == 1)
-                        {
-                            border.CornerRadius = new CornerRadius(8);
-                            border.BorderThickness = new Thickness(2);
-                        }
-                    }
-                }
-
-                // Update accent-colored TextBlocks (section headers, card values)
-                if (child is TextBlock textBlock)
-                {
-                    if (textBlock.Foreground is SolidColorBrush brush)
-                    {
-                        // Check for cyan accent color (#00C8FF) - update to new accent
-                        if (brush.Color.R == 0 && brush.Color.G == 200 && brush.Color.B == 255)
-                        {
-                            textBlock.Foreground = accentBrush;
-                        }
-                        // Check for secondary text color (#A0A0A0)
-                        else if (brush.Color.R == 160 && brush.Color.G == 160 && brush.Color.B == 160)
-                        {
-                            textBlock.Foreground = textSecondaryBrush;
-                        }
-                    }
-
-                    // Win11 typography (fork f04f1e78): card titles / section headers
-                    // (CardTitleStyle 18pt, CardTitleStyleCompact 20pt - the only Bold
-                    // TextBlocks at those sizes) go Bold -> SemiBold; restored when a
-                    // non-Win11 theme is applied. No XAML TextBlock ships SemiBold at
-                    // 18/20pt, so the reverse conversion can't catch innocents.
-                    if (textBlock.FontSize == 18 || textBlock.FontSize == 20)
-                    {
-                        if (win11 && textBlock.FontWeight.Weight == Windows.UI.Text.FontWeights.Bold.Weight)
-                        {
-                            textBlock.FontWeight = Windows.UI.Text.FontWeights.SemiBold;
-                        }
-                        else if (!win11 && textBlock.FontWeight.Weight == Windows.UI.Text.FontWeights.SemiBold.Weight)
-                        {
-                            textBlock.FontWeight = Windows.UI.Text.FontWeights.Bold;
-                        }
-                    }
-                }
-
-                // Recurse into children
-                ApplyThemeToVisualTree(child, theme, cardBgBrush, cardBorderBrush, accentBrush, textSecondaryBrush);
-            }
+            byte Channel(byte a, byte b) => (byte)Math.Round(a + (b - a) * amount);
+            return Windows.UI.Color.FromArgb(255, Channel(from.R, to.R), Channel(from.G, to.G), Channel(from.B, to.B));
         }
 
         private async Task ApplyThemeOnLoadAsync(string themeName)
@@ -270,9 +156,6 @@ namespace XboxGamingBar
                 }
 
                 ApplyTheme(themeName);
-
-                // Apply to all tabs to prevent flash when switching
-                ApplyThemeToCurrentTab();
             }
             finally
             {
