@@ -19,19 +19,20 @@
                  keys here makes the suppression survive theme re-evaluation. -->
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Default">
-                    <!-- Hover/press feedback only. The FOCUSED border keys are deliberately
-                         NOT overridden: the template's bright focused border is the single
-                         focus indicator for dropdowns (see ModernComboBoxStyle). -->
-                    <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#50555C"/>
-                    <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#50555C"/>
-                    <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#30343A"/>
-                    <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#30343A"/>
+                    <!-- Hover/press feedback only, translucent so it suits every widget theme.
+                         The FOCUSED border keys are deliberately NOT overridden: the
+                         template's bright focused border is the single focus indicator
+                         for dropdowns (see ModernComboBoxStyle). -->
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#24FFFFFF"/>
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#24FFFFFF"/>
+                    <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#1AFFFFFF"/>
+                    <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#0FFFFFFF"/>
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
-                    <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#50555C"/>
-                    <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#50555C"/>
-                    <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#30343A"/>
-                    <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#30343A"/>
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#24FFFFFF"/>
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#24FFFFFF"/>
+                    <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#1AFFFFFF"/>
+                    <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#0FFFFFFF"/>
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>

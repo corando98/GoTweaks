@@ -1,0 +1,589 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- GoTweaks design system. Every page takes its colours, type and shapes from here.
+
+         Colours: use the role brushes with StaticResource, never a hex value. All users of
+         a role share one brush object, and ApplyTheme (GamingWidget.DebugPanel.cs) recolours
+         that object, so a theme change reaches every element at once. Code asks for the same
+         objects with ThemeBrush("...") instead of creating new brushes.
+         The values below are the default ("Win11") theme.
+
+         Type: 20 section, 18 card title, 14 body, 12 caption. Nothing smaller than 12.
+         Radius: 12 cards, tiles and banners; 8 controls and inset panels; 4 badges and swatches.
+         Spacing: multiples of 4. Touch targets are at least 40 high. -->
+
+    <!-- Surfaces -->
+    <SolidColorBrush x:Key="PageBackgroundBrush" Color="#1E2023"/>
+    <SolidColorBrush x:Key="CardBackgroundBrush" Color="#2A2D31"/>
+    <SolidColorBrush x:Key="CardBorderBrush" Color="#18FFFFFF"/>
+    <SolidColorBrush x:Key="InsetBackgroundBrush" Color="#222428"/>
+    <SolidColorBrush x:Key="DividerBrush" Color="#1FFFFFFF"/>
+
+    <!-- Text -->
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#C4C9D1"/>
+    <SolidColorBrush x:Key="TextDisabledBrush" Color="#7D838C"/>
+    <SolidColorBrush x:Key="TextOnLightBrush" Color="#1A1A1A"/>
+
+    <!-- Accent: the live Windows accent, or the theme's own accent for the named palettes -->
+    <SolidColorBrush x:Key="SystemAccentBrush" Color="{ThemeResource SystemAccentColorLight2}"/>
+    <SolidColorBrush x:Key="AccentSubtleBrush" Color="{ThemeResource SystemAccentColorLight2}" Opacity="0.16"/>
+
+    <!-- Status: the plain brush is for text, icons and outlines, the subtle one for fills -->
+    <SolidColorBrush x:Key="SuccessBrush" Color="#6CCB5F"/>
+    <SolidColorBrush x:Key="SuccessSubtleBrush" Color="#1E3324"/>
+    <SolidColorBrush x:Key="WarningBrush" Color="#FFC457"/>
+    <SolidColorBrush x:Key="WarningSubtleBrush" Color="#3A2F1A"/>
+    <SolidColorBrush x:Key="DangerBrush" Color="#FF99A4"/>
+    <SolidColorBrush x:Key="DangerSubtleBrush" Color="#45272B"/>
+    <SolidColorBrush x:Key="InfoBrush" Color="#7CC4FF"/>
+    <SolidColorBrush x:Key="InfoSubtleBrush" Color="#1D3042"/>
+
+    <!-- Focus -->
+    <SolidColorBrush x:Key="FocusStrokeBrush" Color="White"/>
+    <SolidColorBrush x:Key="CardFocusBorderBrush" Color="White"/>
+
+    <!-- WinUI button keys: the button templates look these names up -->
+    <SolidColorBrush x:Key="ButtonBackground" Color="#383C42"/>
+    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#42474E"/>
+    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#303439"/>
+    <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#26292D"/>
+    <SolidColorBrush x:Key="ButtonBorderBrush" Color="#18FFFFFF"/>
+    <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#24FFFFFF"/>
+    <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#18FFFFFF"/>
+    <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#10FFFFFF"/>
+
+    <!-- WinUI combo box keys: hover and press only. The focused border keys are deliberately
+         NOT overridden, because that border is the focus indicator (see ModernComboBoxStyle). -->
+    <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#24FFFFFF"/>
+    <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#24FFFFFF"/>
+    <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#1AFFFFFF"/>
+    <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#0FFFFFFF"/>
+
+    <!-- Quick Settings tiles -->
+    <SolidColorBrush x:Key="TileOffBackground" Color="#2A2D31"/>
+    <SolidColorBrush x:Key="TileOnBackground" Color="#2F4552"/>
+
+    <!-- Shapes -->
+    <CornerRadius x:Key="CardCornerRadius">12</CornerRadius>
+    <CornerRadius x:Key="ControlCornerRadius">8</CornerRadius>
+    <CornerRadius x:Key="SmallCornerRadius">4</CornerRadius>
+    <CornerRadius x:Key="PillCornerRadius">10</CornerRadius>
+    <Thickness x:Key="ButtonPadding">16,8,16,8</Thickness>
+
+    <!-- ===== Type ===== -->
+
+    <Style x:Key="SectionHeaderStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="20"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+        <Setter Property="Margin" Value="0,24,0,0"/>
+    </Style>
+
+    <Style x:Key="CardTitleStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="18"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+        <Setter Property="Margin" Value="0,0,0,2"/>
+    </Style>
+
+    <Style x:Key="CardTitleStyleCompact" TargetType="TextBlock" BasedOn="{StaticResource CardTitleStyle}">
+        <Setter Property="FontSize" Value="20"/>
+    </Style>
+
+    <Style x:Key="CardCaptionStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+        <Setter Property="Margin" Value="0,2,0,0"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+
+    <Style x:Key="CardCaptionStyleCompact" TargetType="TextBlock" BasedOn="{StaticResource CardCaptionStyle}">
+        <Setter Property="FontSize" Value="16"/>
+    </Style>
+
+    <Style x:Key="CardValueStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="18"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{StaticResource SystemAccentBrush}"/>
+        <Setter Property="HorizontalAlignment" Value="Right"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+
+    <Style x:Key="CardValueStyleCompact" TargetType="TextBlock" BasedOn="{StaticResource CardValueStyle}">
+        <Setter Property="FontSize" Value="20"/>
+    </Style>
+
+    <!-- Row label, or any normal text inside a card -->
+    <Style x:Key="BodyTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+    </Style>
+
+    <!-- Heading for a group of rows inside a card -->
+    <Style x:Key="BodyStrongTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextStyle}">
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+
+    <!-- Label or value that supports something more important next to it -->
+    <Style x:Key="BodySecondaryTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextStyle}">
+        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+    </Style>
+
+    <!-- Current value of a setting -->
+    <Style x:Key="ValueTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextStyle}">
+        <Setter Property="Foreground" Value="{StaticResource SystemAccentBrush}"/>
+    </Style>
+
+    <!-- Explanation under a row label, table cells, footnotes -->
+    <Style x:Key="CaptionTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+    </Style>
+
+    <Style x:Key="CaptionStrongTextStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextStyle}">
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+    </Style>
+
+    <!-- ===== Containers ===== -->
+
+    <!-- FindParentCard (GamingWidget.Focus.cs) recognises cards by this style -->
+    <Style x:Key="CardStyle" TargetType="Border">
+        <Setter Property="CornerRadius" Value="{StaticResource CardCornerRadius}"/>
+        <Setter Property="Padding" Value="14,12,14,12"/>
+        <Setter Property="Margin" Value="0,8,0,0"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Background" Value="{StaticResource CardBackgroundBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+    </Style>
+
+    <!-- Panel nested in a card -->
+    <Style x:Key="InsetPanelStyle" TargetType="Border">
+        <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}"/>
+        <Setter Property="Padding" Value="12"/>
+        <Setter Property="Background" Value="{StaticResource InsetBackgroundBrush}"/>
+    </Style>
+
+    <Style x:Key="InfoCalloutStyle" TargetType="Border" BasedOn="{StaticResource InsetPanelStyle}">
+        <Setter Property="Background" Value="{StaticResource InfoSubtleBrush}"/>
+    </Style>
+
+    <Style x:Key="WarningCalloutStyle" TargetType="Border" BasedOn="{StaticResource InsetPanelStyle}">
+        <Setter Property="Background" Value="{StaticResource WarningSubtleBrush}"/>
+    </Style>
+
+    <Style x:Key="DangerCalloutStyle" TargetType="Border" BasedOn="{StaticResource InsetPanelStyle}">
+        <Setter Property="Background" Value="{StaticResource DangerSubtleBrush}"/>
+    </Style>
+
+    <Style x:Key="DividerStyle" TargetType="Border">
+        <Setter Property="Height" Value="1"/>
+        <Setter Property="Background" Value="{StaticResource DividerBrush}"/>
+    </Style>
+
+    <Style x:Key="BadgeStyle" TargetType="Border">
+        <Setter Property="CornerRadius" Value="{StaticResource SmallCornerRadius}"/>
+        <Setter Property="Padding" Value="6,1,6,2"/>
+        <Setter Property="Background" Value="{StaticResource AccentSubtleBrush}"/>
+    </Style>
+
+    <Style x:Key="SwatchStyle" TargetType="Border">
+        <Setter Property="CornerRadius" Value="{StaticResource SmallCornerRadius}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}"/>
+    </Style>
+
+    <!-- Message strip over the top of the pages. Background and BorderBrush carry the
+         status: a subtle fill with the matching plain brush as outline. -->
+    <Style x:Key="BannerStyle" TargetType="Border">
+        <Setter Property="CornerRadius" Value="{StaticResource CardCornerRadius}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="12,8"/>
+        <Setter Property="Margin" Value="12,4,12,0"/>
+        <Setter Property="VerticalAlignment" Value="Top"/>
+        <Setter Property="Background" Value="{StaticResource InfoSubtleBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource InfoBrush}"/>
+    </Style>
+
+    <!-- ===== Buttons ===== -->
+
+    <Style x:Key="ModernButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+        <Setter Property="MinHeight" Value="40"/>
+        <Setter Property="Padding" Value="16,8,16,8"/>
+        <!-- High-visibility white focus ring for gamepad navigation -->
+        <Setter Property="UseSystemFocusVisuals" Value="True"/>
+        <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource FocusStrokeBrush}"/>
+        <Setter Property="FocusVisualSecondaryBrush" Value="Transparent"/>
+        <Setter Property="FocusVisualPrimaryThickness" Value="2"/>
+        <Setter Property="FocusVisualMargin" Value="-3,-3,-3,-3"/>
+    </Style>
+
+    <!-- Full-width button -->
+    <Style x:Key="StandaloneButtonStyle" TargetType="Button" BasedOn="{StaticResource ModernButtonStyle}">
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    </Style>
+
+    <!-- The one main action of a card or dialog -->
+    <Style x:Key="PrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+        <Setter Property="MinHeight" Value="40"/>
+        <Setter Property="Padding" Value="16,8,16,8"/>
+        <Setter Property="UseSystemFocusVisuals" Value="True"/>
+        <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource FocusStrokeBrush}"/>
+        <Setter Property="FocusVisualSecondaryBrush" Value="Transparent"/>
+        <Setter Property="FocusVisualPrimaryThickness" Value="2"/>
+        <Setter Property="FocusVisualMargin" Value="-3,-3,-3,-3"/>
+    </Style>
+
+    <Style x:Key="DangerButtonStyle" TargetType="Button" BasedOn="{StaticResource ModernButtonStyle}">
+        <Setter Property="Background" Value="{StaticResource DangerSubtleBrush}"/>
+        <Setter Property="Foreground" Value="{StaticResource DangerBrush}"/>
+    </Style>
+
+    <!-- No fill until hovered or pressed: icon buttons and minor actions -->
+    <Style x:Key="SubtleButtonStyle" TargetType="Button" BasedOn="{StaticResource ModernButtonStyle}">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Padding" Value="8,4,8,4"/>
+        <Setter Property="MinWidth" Value="40"/>
+    </Style>
+
+    <Style x:Key="StandaloneToggleButtonStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="MinHeight" Value="40"/>
+        <Setter Property="UseSystemFocusVisuals" Value="True"/>
+        <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource FocusStrokeBrush}"/>
+        <Setter Property="FocusVisualSecondaryBrush" Value="Transparent"/>
+        <Setter Property="FocusVisualPrimaryThickness" Value="2"/>
+        <Setter Property="FocusVisualMargin" Value="-3,-3,-3,-3"/>
+    </Style>
+
+    <!-- Chevron that opens a collapsible card. Own template: the stock ToggleButton fills
+         with the accent colour while checked, which made every open section look selected.
+         The chevron glyph already shows open or closed. -->
+    <Style x:Key="ExpanderToggleStyle" TargetType="ToggleButton">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+        <Setter Property="MinWidth" Value="40"/>
+        <Setter Property="MinHeight" Value="40"/>
+        <Setter Property="Padding" Value="8,4,8,4"/>
+        <Setter Property="HorizontalAlignment" Value="Right"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}"/>
+        <Setter Property="UseSystemFocusVisuals" Value="True"/>
+        <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource FocusStrokeBrush}"/>
+        <Setter Property="FocusVisualSecondaryBrush" Value="Transparent"/>
+        <Setter Property="FocusVisualPrimaryThickness" Value="2"/>
+        <Setter Property="FocusVisualMargin" Value="0"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Grid x:Name="RootGrid"
+                          Background="{TemplateBinding Background}"
+                          CornerRadius="{TemplateBinding CornerRadius}">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal"/>
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="RootGrid.Background" Value="{StaticResource DividerBrush}"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="RootGrid.Background" Value="{StaticResource CardBorderBrush}"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="ContentPresenter.Opacity" Value="0.4"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Checked"/>
+                                <VisualState x:Name="CheckedPointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="RootGrid.Background" Value="{StaticResource DividerBrush}"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="CheckedPressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="RootGrid.Background" Value="{StaticResource CardBorderBrush}"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="CheckedDisabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="ContentPresenter.Opacity" Value="0.4"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <ContentPresenter x:Name="ContentPresenter"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          Foreground="{TemplateBinding Foreground}"
+                                          Padding="{TemplateBinding Padding}"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ===== Inputs ===== -->
+
+    <Style x:Key="ModernToggleStyle" TargetType="ToggleSwitch" BasedOn="{StaticResource DefaultToggleSwitchStyle}">
+        <Setter Property="MinWidth" Value="40"/>
+        <Setter Property="MaxWidth" Value="40"/>
+        <Setter Property="MinHeight" Value="20"/>
+        <Setter Property="HorizontalAlignment" Value="Right"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Margin" Value="0"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="OffContent" Value=""/>
+        <Setter Property="OnContent" Value=""/>
+        <Setter Property="UseSystemFocusVisuals" Value="True"/>
+        <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource FocusStrokeBrush}"/>
+        <Setter Property="FocusVisualSecondaryBrush" Value="Transparent"/>
+        <Setter Property="FocusVisualPrimaryThickness" Value="2"/>
+        <!-- -4 gives the ring air around the bare 40x20 switch graphic. CornerRadius 4 keeps
+             the ring a rounded rectangle; 12 turned it into a capsule at this size
+             (field feedback 2026-07-29). -->
+        <Setter Property="FocusVisualMargin" Value="-4,-4,-4,-4"/>
+        <Setter Property="CornerRadius" Value="4"/>
+    </Style>
+
+    <Style x:Key="ModernSliderStyle" TargetType="Slider" BasedOn="{StaticResource DefaultSliderStyle}">
+        <Setter Property="MinHeight" Value="40"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="ManipulationMode" Value="None"/>
+        <Setter Property="IsFocusEngagementEnabled" Value="True"/>
+        <Setter Property="UseSystemFocusVisuals" Value="True"/>
+        <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource FocusStrokeBrush}"/>
+        <Setter Property="FocusVisualSecondaryBrush" Value="Transparent"/>
+        <Setter Property="FocusVisualPrimaryThickness" Value="2"/>
+        <Setter Property="FocusVisualMargin" Value="-3,-3,-3,-3"/>
+    </Style>
+
+    <Style x:Key="ModernComboBoxStyle" TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}">
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="MinHeight" Value="40"/>
+        <!-- System focus visuals OFF for combos: the WinUI template draws its own bright
+             rounded FOCUSED BORDER at the control edge, so an added white rect produced a
+             DOUBLE ring (field screenshots 2026-07-29). The template's native ring is the
+             single focus indicator. -->
+        <Setter Property="UseSystemFocusVisuals" Value="False"/>
+    </Style>
+
+    <Style x:Key="FocusableCheckBoxStyle" TargetType="CheckBox" BasedOn="{StaticResource DefaultCheckBoxStyle}">
+        <Setter Property="MinHeight" Value="40"/>
+        <Setter Property="Padding" Value="8,6"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+        <Setter Property="UseSystemFocusVisuals" Value="True"/>
+        <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource FocusStrokeBrush}"/>
+        <Setter Property="FocusVisualSecondaryBrush" Value="Transparent"/>
+        <Setter Property="FocusVisualPrimaryThickness" Value="2"/>
+        <Setter Property="FocusVisualMargin" Value="-3,-3,-3,-3"/>
+    </Style>
+
+    <!-- ===== Navigation ===== -->
+
+    <!-- Uses a RadioButton group, which treats the tabs as a single navigable unit -->
+    <Style x:Key="NavRadioButtonStyle" TargetType="RadioButton">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="MinWidth" Value="0"/>
+        <Setter Property="MinHeight" Value="40"/>
+        <Setter Property="Padding" Value="7,5,7,5"/>
+        <Setter Property="Margin" Value="0"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <!-- System focus visuals OFF: the template draws its own rounded FocusBorder via the
+             Focused state below, and system visuals on top stacked a second square rect over
+             it (field feedback 2026-07-28). -->
+        <Setter Property="UseSystemFocusVisuals" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Grid x:Name="RootGrid" Background="{TemplateBinding Background}">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal"/>
+                                <VisualState x:Name="PointerOver">
+                                    <Storyboard>
+                                        <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Foreground">
+                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{StaticResource TextPrimaryBrush}"/>
+                                        </ObjectAnimationUsingKeyFrames>
+                                    </Storyboard>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <Storyboard>
+                                        <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Foreground">
+                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{StaticResource TextSecondaryBrush}"/>
+                                        </ObjectAnimationUsingKeyFrames>
+                                    </Storyboard>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <Storyboard>
+                                        <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Foreground">
+                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{StaticResource TextDisabledBrush}"/>
+                                        </ObjectAnimationUsingKeyFrames>
+                                    </Storyboard>
+                                </VisualState>
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="CheckStates">
+                                <VisualState x:Name="Checked">
+                                    <Storyboard>
+                                        <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Foreground">
+                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{StaticResource TextPrimaryBrush}"/>
+                                        </ObjectAnimationUsingKeyFrames>
+                                        <ObjectAnimationUsingKeyFrames Storyboard.TargetName="SelectionIndicator" Storyboard.TargetProperty="Visibility">
+                                            <DiscreteObjectKeyFrame KeyTime="0" Value="Visible"/>
+                                        </ObjectAnimationUsingKeyFrames>
+                                    </Storyboard>
+                                </VisualState>
+                                <VisualState x:Name="Unchecked"/>
+                                <VisualState x:Name="Indeterminate"/>
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="FocusStates">
+                                <VisualState x:Name="Focused">
+                                    <Storyboard>
+                                        <ObjectAnimationUsingKeyFrames Storyboard.TargetName="FocusBorder" Storyboard.TargetProperty="Visibility">
+                                            <DiscreteObjectKeyFrame KeyTime="0" Value="Visible"/>
+                                        </ObjectAnimationUsingKeyFrames>
+                                        <!-- Dark text on the light pill so the label stays readable -->
+                                        <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Foreground">
+                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{StaticResource TextOnLightBrush}"/>
+                                        </ObjectAnimationUsingKeyFrames>
+                                        <!-- The indicator goes dark too: accent on light is hard to read -->
+                                        <ObjectAnimationUsingKeyFrames Storyboard.TargetName="SelectionIndicator" Storyboard.TargetProperty="Background">
+                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{StaticResource TextOnLightBrush}"/>
+                                        </ObjectAnimationUsingKeyFrames>
+                                    </Storyboard>
+                                </VisualState>
+                                <VisualState x:Name="Unfocused"/>
+                                <VisualState x:Name="PointerFocused"/>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <!-- Focused pill: filled light background -->
+                        <Border x:Name="FocusBorder"
+                                Background="#E8E8E8"
+                                CornerRadius="{StaticResource ControlCornerRadius}"
+                                Margin="0,2,0,2"
+                                Visibility="Collapsed"/>
+                        <ContentPresenter x:Name="ContentPresenter"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          Foreground="{TemplateBinding Foreground}"
+                                          Padding="{TemplateBinding Padding}"
+                                          HorizontalContentAlignment="Center"
+                                          VerticalContentAlignment="Center"
+                                          AutomationProperties.AccessibilityView="Raw"/>
+                        <Border x:Name="SelectionIndicator"
+                                Width="16"
+                                Height="3"
+                                Background="{StaticResource SystemAccentBrush}"
+                                CornerRadius="1.5"
+                                VerticalAlignment="Bottom"
+                                HorizontalAlignment="Center"
+                                Margin="0,0,0,5"
+                                Visibility="Collapsed"/>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ===== Quick Settings tile ===== -->
+
+    <!-- States follow the Game Bar widget guidelines: hover is lighter, press is darker,
+         focus adds a white stroke, inactive is dimmed. -->
+    <Style x:Key="QuickSettingsTileStyle" TargetType="Button">
+        <Setter Property="Background" Value="{StaticResource TileOffBackground}"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="Padding" Value="8,12,8,10"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="VerticalAlignment" Value="Stretch"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="MinWidth" Value="60"/>
+        <Setter Property="MinHeight" Value="80"/>
+        <Setter Property="UseSystemFocusVisuals" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal"/>
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="StateOverlay.Background" Value="#12FFFFFF"/>
+                                        <Setter Target="StateOverlay.Visibility" Value="Visible"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="StateOverlay.Background" Value="#26000000"/>
+                                        <Setter Target="StateOverlay.Visibility" Value="Visible"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="ContentPresenter.Opacity" Value="0.5"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="FocusStates">
+                                <VisualState x:Name="Focused">
+                                    <Storyboard>
+                                        <ObjectAnimationUsingKeyFrames Storyboard.TargetName="FocusBorder" Storyboard.TargetProperty="Visibility">
+                                            <DiscreteObjectKeyFrame KeyTime="0" Value="Visible"/>
+                                        </ObjectAnimationUsingKeyFrames>
+                                    </Storyboard>
+                                </VisualState>
+                                <VisualState x:Name="Unfocused"/>
+                                <VisualState x:Name="PointerFocused"/>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+
+                        <Border x:Name="BackgroundBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{StaticResource CardCornerRadius}"/>
+
+                        <!-- Hover and press shading -->
+                        <Border x:Name="StateOverlay"
+                                CornerRadius="{StaticResource CardCornerRadius}"
+                                Visibility="Collapsed"/>
+
+                        <Border x:Name="FocusBorder"
+                                BorderBrush="{StaticResource FocusStrokeBrush}"
+                                BorderThickness="2"
+                                CornerRadius="{StaticResource CardCornerRadius}"
+                                Visibility="Collapsed"/>
+
+                        <ContentPresenter x:Name="ContentPresenter"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          Foreground="{TemplateBinding Foreground}"
+                                          Padding="{TemplateBinding Padding}"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>
