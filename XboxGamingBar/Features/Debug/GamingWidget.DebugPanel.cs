@@ -365,7 +365,9 @@ namespace XboxGamingBar
                 try
                 {
                     var version = Windows.ApplicationModel.Package.Current.Id.Version;
-                    AboutVersionText.Text = $"{version.Major}.{version.Minor}.{version.Build}.{version.Revision}";
+                    // Releases are X.Y.Z.0; only test builds have a last number worth showing.
+                    AboutVersionText.Text = $"{version.Major}.{version.Minor}.{version.Build}"
+                        + (version.Revision > 0 ? $".{version.Revision} (test build)" : "");
                 }
                 catch
                 {

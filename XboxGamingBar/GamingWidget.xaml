@@ -6582,7 +6582,7 @@
                                                    Foreground="#FFFFFF"
                                                    VerticalAlignment="Center"/>
                                         <TextBlock x:Name="AboutVersionText"
-                                                   Text="0.3.98.0"
+                                                   Text=""
                                                    FontSize="14"
                                                    Foreground="#4CAF50"
                                                    FontWeight="SemiBold"

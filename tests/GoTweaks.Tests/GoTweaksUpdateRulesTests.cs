@@ -38,5 +38,18 @@ namespace GoTweaks.Tests
             var candidate = GoTweaksUpdateRules.NormaliseVersion(tag);
             Assert.Equal(newer, GoTweaksUpdateRules.IsNewer(candidate, current));
         }
+
+        // Releases are X.Y.Z.0 with tag vX.Y.Z; test builds count up in the last number.
+        [Theory]
+        [InlineData("v16.0.0", "0.3.2556.0", true)]
+        [InlineData("v16.0.0", "0.3.2839.0", true)]
+        [InlineData("v16.0.0", "16.0.0.0", false)]
+        [InlineData("v16.0.0", "16.0.0.3", false)]
+        [InlineData("v16.0.1", "16.0.0.3", true)]
+        [InlineData("v0.3.2556", "16.0.0.0", false)]
+        public void ReleaseTagsOrderAcrossTheRenumbering(string tag, string installed, bool newer)
+        {
+            Assert.Equal(newer, GoTweaksUpdateRules.IsNewer(GoTweaksUpdateRules.NormaliseVersion(tag), installed));
+        }
     }
 }

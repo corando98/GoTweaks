@@ -79,6 +79,9 @@ if ($cert.Thumbprint -ne $signer.Thumbprint) { throw "The .cer does not match th
 
 if ($bundle.Name -notmatch '_([\d.]+)_') { throw "Could not parse version from $($bundle.Name)" }
 $version = $Matches[1]
+if ($version -notmatch '^(\d+\.\d+\.\d+)\.0$') { throw "$version is a test build. For a release, set X.Y.Z.0 in Package.appxmanifest and build again." }
+$version = $Matches[1]
+Write-Host "Tag this release v$version" -ForegroundColor Cyan
 
 if (-not $OutputDir) { $OutputDir = Join-Path $repoRoot 'dist' }
 New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null

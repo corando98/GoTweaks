@@ -431,7 +431,7 @@ namespace XboxGamingBarHelper
             manifest.AppendLine("{");
             manifest.AppendLine($"  \"exportDate\": \"{DateTime.Now:O}\",");
             manifest.AppendLine($"  \"version\": \"1.0\",");
-            manifest.AppendLine($"  \"appVersion\": \"{typeof(Program).Assembly.GetName().Version}\",");
+            manifest.AppendLine($"  \"appVersion\": \"{helperVersion}\",");
 
             // 1. Export per-game profiles
             var srcProfilesFolder = XboxGamingBarHelper.Profile.ProfileManager.GetGameProfilesFolder();

@@ -293,8 +293,7 @@ namespace XboxGamingBarHelper
                             gameProfilesList.Add(kvp.Value);
                         }
 
-                        // Get app version from assembly
-                        var appVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "Unknown";
+                        var appVersion = helperVersion;
 
                         // Parse global widget settings from message (sent by widget as serialized GlobalWidgetSettings)
                         Shared.Data.GlobalWidgetSettings globalSettings = null;

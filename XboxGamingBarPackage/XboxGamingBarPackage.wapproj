@@ -37,7 +37,7 @@
     <!-- Without a timestamp, installs of already-shipped packages fail the day the cert expires (2026-11-16 outage). -->
     <AppxPackageSigningTimestampServerUrl>http://timestamp.digicert.com</AppxPackageSigningTimestampServerUrl>
     <AppxPackageSigningTimestampDigestAlgorithm>SHA256</AppxPackageSigningTimestampDigestAlgorithm>
-    <AppxAutoIncrementPackageRevision>True</AppxAutoIncrementPackageRevision>
+    <AppxAutoIncrementPackageRevision>False</AppxAutoIncrementPackageRevision>
     <GenerateTestArtifacts>True</GenerateTestArtifacts>
     <AppxBundlePlatforms>x64</AppxBundlePlatforms>
     <HoursBetweenUpdateChecks>0</HoursBetweenUpdateChecks>
@@ -137,9 +137,13 @@
     <ProjectReference Include="..\XboxGamingBar\XboxGamingBar.csproj" />
     <ProjectReference Include="..\XboxGamingBarHelper\XboxGamingBarHelper.csproj" />
   </ItemGroup>
-  <!-- Auto-increment build number before build -->
-  <Target Name="IncrementBuildNumber" BeforeTargets="Build">
-    <Exec Command="powershell.exe -ExecutionPolicy Bypass -Command &quot;$manifestPath = '$(MSBuildProjectDirectory)\Package.appxmanifest'; [xml]$manifest = Get-Content $manifestPath; $version = $manifest.Package.Identity.Version; $parts = $version.Split('.'); $parts[2] = [int]$parts[2] + 1; $newVersion = $parts -join '.'; $manifest.Package.Identity.Version = $newVersion; $manifest.Save($manifestPath); Write-Host 'Build number incremented to: ' $newVersion&quot;" />
+  <!--
+    Versions: a release is X.Y.Z.0 and its tag is vX.Y.Z. For a release, set that version in
+    Package.appxmanifest and build. Every successful build then moves the last number on, so the
+    test builds after 16.0.0 are 16.0.0.1, 16.0.0.2 and so on, always older than the next release.
+  -->
+  <Target Name="IncrementBuildNumber" AfterTargets="Build">
+    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -Command &quot;$ErrorActionPreference = 'Stop'; $path = '$(MSBuildProjectDirectory)\Package.appxmanifest'; $manifest = New-Object Xml.XmlDocument; $manifest.PreserveWhitespace = $true; $manifest.Load($path); $v = [version]$manifest.Package.Identity.Version; $next = '{0}.{1}.{2}.{3}' -f $v.Major, $v.Minor, $v.Build, ($v.Revision + 1); $manifest.Package.Identity.Version = $next; $manifest.Save($path); Write-Host 'Built' $v '- next build number:' $next&quot;" />
   </Target>
   <!-- Convert Install.ps1 to Install.exe after package generation -->
   <Target Name="ConvertInstallScriptToExe" AfterTargets="GenerateAppxPackage" Condition="'$(GenerateAppxPackageOnBuild)' == 'true'">

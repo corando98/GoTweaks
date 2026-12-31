@@ -786,4 +786,15 @@
     <EmbeddedResource Include="Resources\DefaultGameProfiles\bundled_profiles.json" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <!-- Give the exe the package's version, so its file properties identify the release. -->
+  <Target Name="StampFileVersion" BeforeTargets="CoreCompile">
+    <XmlPeek XmlInputPath="..\XboxGamingBarPackage\Package.appxmanifest" Query="/p:Package/p:Identity/@Version" Namespaces="&lt;Namespace Prefix='p' Uri='http://schemas.microsoft.com/appx/manifest/foundation/windows10' /&gt;">
+      <Output TaskParameter="Result" PropertyName="PackageVersion" />
+    </XmlPeek>
+    <WriteLinesToFile File="$(IntermediateOutputPath)FileVersion.cs" Lines="[assembly: System.Reflection.AssemblyFileVersion(&quot;$(PackageVersion)&quot;)]" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)FileVersion.cs" />
+      <FileWrites Include="$(IntermediateOutputPath)FileVersion.cs" />
+    </ItemGroup>
+  </Target>
 </Project>
