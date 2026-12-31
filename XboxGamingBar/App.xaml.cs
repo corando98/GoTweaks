@@ -162,6 +162,8 @@ namespace XboxGamingBar
         {
             try
             {
+                Shared.Data.FunctionalProperty.ConnectionStart = DateTime.Now.Ticks;
+
                 // Dispose existing client if any
                 if (PipeClient != null)
                 {

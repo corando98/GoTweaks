@@ -65,13 +65,10 @@ namespace XboxGamingBar
                     return;
                 }
 
-                // Parse the JSON message to ValueSet
-                var message = ParsePipeMessageToValueSet(e.Message);
-                if (message == null)
-                {
-                    Logger.Warn("Failed to parse pipe message");
-                    return;
-                }
+                var message = e.Message.ToValueSet();
+                // Older helpers send the install completion event without a timestamp.
+                if (e.Message.Function == Shared.Enums.Function.HidHideInstalled && !message.ContainsKey("UpdatedTime"))
+                    message["UpdatedTime"] = DateTime.Now.Ticks;
 
                 // TryGetValue, not indexer: string interpolation arguments are evaluated
                 // even when Debug logging is off, so a message without a "Function" key
@@ -227,70 +224,6 @@ namespace XboxGamingBar
             }
         }
 
-        /// <summary>
-        /// Parses a pipe JSON message into a ValueSet.
-        /// </summary>
-        private Windows.Foundation.Collections.ValueSet ParsePipeMessageToValueSet(string json)
-        {
-            try
-            {
-                var result = new Windows.Foundation.Collections.ValueSet();
-                json = json.Trim();
-                if (!json.StartsWith("{") || !json.EndsWith("}"))
-                    return null;
-
-                // Simple JSON parsing
-                var matches = System.Text.RegularExpressions.Regex.Matches(json,
-                    @"""(\w+)""\s*:\s*(""[^""\\]*(\\.[^""\\]*)*""|-?\d+\.?\d*|true|false|null|\{[^{}]*\}|\[[^\[\]]*\])");
-
-                foreach (System.Text.RegularExpressions.Match match in matches)
-                {
-                    var key = match.Groups[1].Value;
-                    var value = match.Groups[2].Value;
-
-                    if (value.StartsWith("\"") && value.EndsWith("\""))
-                    {
-                        result[key] = UnescapeJsonString(value.Substring(1, value.Length - 2));
-                    }
-                    else if (value == "true")
-                    {
-                        result[key] = true;
-                    }
-                    else if (value == "false")
-                    {
-                        result[key] = false;
-                    }
-                    else if (value == "null")
-                    {
-                        result[key] = null;
-                    }
-                    else if (value.StartsWith("{") || value.StartsWith("["))
-                    {
-                        result[key] = value;
-                    }
-                    else if (value.Contains("."))
-                    {
-                        if (double.TryParse(value, out var d))
-                            result[key] = d;
-                    }
-                    else
-                    {
-                        if (int.TryParse(value, out var i))
-                            result[key] = i;
-                        else if (long.TryParse(value, out var l))
-                            result[key] = l;
-                    }
-                }
-
-                return result;
-            }
-            catch (Exception ex)
-            {
-                Logger.Error($"Error parsing pipe message JSON: {ex.Message}");
-                return null;
-            }
-        }
-
         private async Task RecoverAfterUpdateAsync(DateTime exitUtc)
         {
             // A successful install replaces this widget. Give App Installer time
@@ -370,35 +303,5 @@ namespace XboxGamingBar
                 Logger.Error(ex, "PipeClient_Disconnected failed");
             }
         }
-
-        // Single-pass JSON string unescape. Sequential Replace() calls corrupt data:
-        // collapsing "\\" -> "\" before decoding "\t"/"\n"/"\r" lets a freshly-collapsed
-        // backslash pair with an adjacent letter and be misread as an escape (e.g. a wire
-        // "C:\\temp" -> "C:\temp" -> "C:<TAB>emp"). Decode each escape exactly once.
-        private static string UnescapeJsonString(string s)
-        {
-            if (string.IsNullOrEmpty(s)) return s ?? "";
-            var sb = new System.Text.StringBuilder(s.Length);
-            for (int i = 0; i < s.Length; i++)
-            {
-                char c = s[i];
-                if (c == '\\' && i + 1 < s.Length)
-                {
-                    char next = s[i + 1];
-                    switch (next)
-                    {
-                        case '"': sb.Append('"'); i++; break;
-                        case '\\': sb.Append('\\'); i++; break;
-                        case 'n': sb.Append('\n'); i++; break;
-                        case 'r': sb.Append('\r'); i++; break;
-                        case 't': sb.Append('\t'); i++; break;
-                        default: sb.Append(c); break;
-                    }
-                }
-                else { sb.Append(c); }
-            }
-            return sb.ToString();
-        }
-
     }
 }

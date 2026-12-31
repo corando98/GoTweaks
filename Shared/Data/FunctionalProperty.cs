@@ -24,6 +24,25 @@ namespace Shared.Data
         public abstract long UpdatedTime { get; }
 
         /// <summary>
+        /// Ticks when the current connection attempt started. The widget sets this; values it
+        /// received before then belong to an earlier helper.
+        /// </summary>
+        public static long ConnectionStart;
+
+        /// <summary>
+        /// Applies a value read from the other side. Zero means "never set since that side
+        /// started": it must not undo an update pushed over this connection, but after a helper
+        /// restart it is the truth and replaces whatever we still hold from the old one.
+        /// </summary>
+        public bool ApplySnapshot(object content, long updatedTime)
+        {
+            bool stale = updatedTime == 0
+                ? UpdatedTime > 0 && UpdatedTime >= ConnectionStart
+                : updatedTime < UpdatedTime;
+            return !stale && SetValue(content, updatedTime);
+        }
+
+        /// <summary>
         /// When true, NotifyPropertyChanged will update UI but won't send value to remote.
         /// Used during batch sync to prevent echoing values back to sender.
         /// </summary>
@@ -109,7 +128,7 @@ namespace Shared.Data
                     if (responseValueSet.TryGetValue(nameof(UpdatedTime), out object updatedTimeValue))
                     {
                         var updatedTime = (long)updatedTimeValue;
-                        if (SetValue(responseValue, updatedTime))
+                        if (ApplySnapshot(responseValue, updatedTime))
                         {
                             Logger.Info($"Sync {function} value {responseValue} successfully.");
                         }

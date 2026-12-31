@@ -52,7 +52,7 @@ namespace GoTweaks.Tests
             Assert.Equal(1, property.Changes);
         }
 
-        [Fact(Skip = "BUG: The object SetValue overload replaces zero with now before checking for stale snapshots.")]
+        [Fact]
         public void PipeSetWithoutTimestampCannotOverwriteAuthoritativeValue()
         {
             var property = new TestProperty<int>(0);
@@ -63,6 +63,37 @@ namespace GoTweaks.Tests
             });
             Assert.Equal(15, property.Value);
             Assert.Equal(10, property.UpdatedTime);
+        }
+
+        [Fact]
+        public void RemoteZeroOnlyInitializesWhileLocalZeroRemainsAWrite()
+        {
+            var property = new TestProperty<int>(0);
+            Assert.True(property.ApplySnapshot("12", 0));
+            long time = property.UpdatedTime;
+            Assert.False(property.ApplySnapshot("13", 0));
+            Assert.False(property.ApplySnapshot("14", time - 1));
+            Assert.True(property.ApplySnapshot("15", time));
+            Assert.True(property.SetValue((object)16, 0));
+            Assert.Equal(16, property.Value);
+            Assert.Equal(3, property.Changes);
+        }
+
+        [Fact]
+        public void AfterReconnectUnstampedSnapshotReplacesValuesFromTheOldHelper()
+        {
+            var property = new TestProperty<int>(0);
+            property.Apply(15, 100);
+            try
+            {
+                FunctionalProperty.ConnectionStart = 200; // helper restarted
+                Assert.True(property.ApplySnapshot("30", 0));
+                Assert.Equal(30, property.Value);
+                // Now stamped within this connection, so a late unstamped reply loses.
+                Assert.False(property.ApplySnapshot("15", 0));
+                Assert.Equal(30, property.Value);
+            }
+            finally { FunctionalProperty.ConnectionStart = 0; }
         }
 
         [Fact]

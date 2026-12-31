@@ -163,13 +163,7 @@ namespace XboxGamingBarHelper
                 // Exit the helper
                 _isShuttingDown = true;
 
-                // Release mutex before exiting to ensure clean restart
-                try
-                {
-                    singleInstanceMutex?.ReleaseMutex();
-                    singleInstanceMutex?.Dispose();
-                }
-                catch { /* Ignore mutex errors during shutdown */ }
+                // The main thread owns the mutex. Process exit releases it.
 
                 Environment.Exit(0);
             }

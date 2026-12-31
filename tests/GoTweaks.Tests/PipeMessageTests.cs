@@ -1,3 +1,4 @@
+using System.Globalization;
 using Shared.Enums;
 using Shared.IPC;
 using Windows.Foundation.Collections;
@@ -63,7 +64,65 @@ namespace GoTweaks.Tests
             Assert.Empty(message.Extra);
         }
 
-        [Fact(Skip = "BUG: Malformed JSON can still produce an actionable Set.")]
+        [Theory]
+        [InlineData("15,")]
+        [InlineData("15,5")]
+        [InlineData("01")]
+        [InlineData("1.")]
+        [InlineData("1e+")]
+        [InlineData("true false")]
+        [InlineData("\"bad\\q\"")]
+        [InlineData("\"ok\"} {\"ExitHelper\":true")]
+        [InlineData("15,\"Function\":99999999999999999999")]
+        public void InvalidSuffixDiscardsAllFields(string suffix)
+        {
+            var json = "{\"RequestId\":7,\"ExitHelper\":true,\"Command\":1,\"Function\":2,\"Content\":" + suffix + "}";
+            Assert.False(PipeMessage.TryParse(json, out var parsed));
+            Assert.Null(parsed);
+            MalformedInputReturnsEmptyMessage(json);
+        }
+
+        [Fact]
+        public void LegacyUpgradeEnvelopeRequiresACompleteObject()
+        {
+            const string json = "{\"RequestId\":0,\"Extra\":{\"UpgradeHelper\":\"C:\\\\temp\"}}";
+            Assert.Equal(@"C:\temp", PipeMessage.FromJson(json).Extra["UpgradeHelper"]);
+            Assert.False(PipeMessage.TryParse(json + "}", out _));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void GermanCultureKeepsWidgetRequestsAndHelperRepliesInvariant(bool widgetRequest)
+        {
+            var previous = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+                var values = new ValueSet
+                {
+                    { "Content", 1.5 }, { "Ratio", -2.25f }, { "Small", 1.5e-12 },
+                    { "Invalid", double.NaN }, { "Overflow", float.PositiveInfinity },
+                    { "UpdatedTime", 638900000000000123L }
+                };
+                var json = widgetRequest ? PipeMessage.ValueSetToJson(values, 1) : PipeMessage.FromValueSet(values).ToJson();
+                using var document = System.Text.Json.JsonDocument.Parse(json);
+                Assert.Equal(widgetRequest ? "1.5" : "\"1.5\"", document.RootElement.GetProperty("Content").GetRawText());
+                var received = PipeMessage.FromJson(json).ToValueSet();
+                Assert.Equal("1.5", received["Content"]);
+                Assert.Equal(-2.25, received["Ratio"]);
+                Assert.Equal(1.5e-12, received["Small"]);
+                Assert.Null(received["Invalid"]);
+                Assert.Null(received["Overflow"]);
+                Assert.Equal(638900000000000123L, received["UpdatedTime"]);
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = previous;
+            }
+        }
+
+        [Fact]
         public void MalformedObjectCannotProduceAnActionableSet()
         {
             var message = PipeMessage.FromJson("{\"Command\":1,\"Function\":2,\"Content\":15,broken}");
@@ -71,12 +130,14 @@ namespace GoTweaks.Tests
             Assert.Null(message.Content);
         }
 
-        [Fact(Skip = "BUG: RequestId is also parsed into Extra and serialized twice.")]
+        [Fact]
         public void ReserializingReceivedMessageKeepsOneCurrentRequestId()
         {
             var received = PipeMessage.FromJson(new PipeMessage { RequestId = 11 }.ToJson());
             received.RequestId = 12;
             using var json = System.Text.Json.JsonDocument.Parse(received.ToJson());
+            Assert.DoesNotContain("RequestId", received.Extra.Keys);
+            Assert.Single(json.RootElement.EnumerateObject(), p => p.Name == "RequestId");
             Assert.Equal(12, json.RootElement.GetProperty("RequestId").GetInt32());
         }
     }

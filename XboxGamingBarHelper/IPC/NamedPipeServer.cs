@@ -436,8 +436,13 @@ namespace XboxGamingBarHelper.IPC
                     if (!string.IsNullOrWhiteSpace(line))
                     {
                         Logger.Debug($"Received from client {client.Id}: {line.Substring(0, Math.Min(100, line.Length))}...");
-                        TrackRequestSource(client, line);
-                        MessageReceived?.Invoke(this, new PipeMessageEventArgs(line, client.Id));
+                        if (!Shared.IPC.PipeMessage.TryParse(line, out var message))
+                        {
+                            Logger.Warn($"Ignoring malformed message from client {client.Id} ({line.Length} chars)");
+                            continue;
+                        }
+                        TrackRequestSource(client, message.RequestId);
+                        MessageReceived?.Invoke(this, new PipeMessageEventArgs(message, client.Id));
                     }
                 }
             }
@@ -463,10 +468,9 @@ namespace XboxGamingBarHelper.IPC
         /// Remembers which client a RequestId came from so SendMessage can
         /// route the response. Bounded against requests that never get replies.
         /// </summary>
-        private void TrackRequestSource(ClientConnection client, string message)
+        private void TrackRequestSource(ClientConnection client, int requestId)
         {
-            var match = RequestIdRegex.Match(message);
-            if (!match.Success || !int.TryParse(match.Groups[1].Value, out int requestId) || requestId <= 0)
+            if (requestId <= 0)
             {
                 return;
             }
@@ -526,7 +530,7 @@ namespace XboxGamingBarHelper.IPC
     /// </summary>
     public class PipeMessageEventArgs : EventArgs
     {
-        public string Message { get; }
+        public Shared.IPC.PipeMessage Message { get; }
 
         /// <summary>
         /// Id of the pipe client the message arrived from (0 = unknown). Lets
@@ -534,7 +538,7 @@ namespace XboxGamingBarHelper.IPC
         /// </summary>
         public int SourceClientId { get; }
 
-        public PipeMessageEventArgs(string message, int sourceClientId = 0)
+        public PipeMessageEventArgs(Shared.IPC.PipeMessage message, int sourceClientId = 0)
         {
             Message = message;
             SourceClientId = sourceClientId;

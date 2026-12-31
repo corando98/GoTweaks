@@ -21,12 +21,23 @@ namespace GoTweaks.Tests
             Assert.InRange((int)y, short.MaxValue - 1, short.MaxValue);
         }
 
-        [Fact(Skip = "BUG: Default stick scaling truncates single-count inputs to zero.")]
+        [Fact]
         public void DefaultStickPassthroughPreservesSmallestNonzeroInputs()
         {
             StickTriggerProcessor.TransformStick(1, -1, StickConfig.Default, out var x, out var y);
             Assert.Equal(1, x);
             Assert.Equal(-1, y);
+        }
+
+        [Fact]
+        public void DefaultStickPreservesEveryCount()
+        {
+            for (int i = short.MinValue; i <= short.MaxValue; i++)
+            {
+                StickTriggerProcessor.TransformStick((short)i, (short)~i, StickConfig.Default, out var x, out var y);
+                Assert.Equal((short)i, x);
+                Assert.Equal((short)~i, y);
+            }
         }
 
         [Fact]

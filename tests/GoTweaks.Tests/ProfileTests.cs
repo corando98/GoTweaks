@@ -87,7 +87,7 @@ namespace GoTweaks.Tests
             Assert.True(custom.TdpBoostEnabled);
         }
 
-        [Fact(Skip = "BUG: Preset names are truncated at escaped quotes.")]
+        [Fact]
         public void PresetNameWithQuotesRoundTrips()
         {
             var preset = new TdpPreset("My \"quiet\" mode", 12);

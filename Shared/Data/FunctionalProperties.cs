@@ -150,7 +150,7 @@ namespace Shared.Data
                             {
                                 updatedTime = Convert.ToInt64(timeObj);
                             }
-                            property.SetValue(content, updatedTime);
+                            property.ApplySnapshot(content, updatedTime);
                         }
                     }
                     finally

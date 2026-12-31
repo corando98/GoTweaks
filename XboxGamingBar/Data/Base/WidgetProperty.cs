@@ -37,7 +37,10 @@ namespace XboxGamingBar.Data
                     if (response.TryGetValue(nameof(UpdatedTime), out object updatedTimeValue))
                     {
                         var updatedTime = Convert.ToInt64(updatedTimeValue);
-                        if (SetValue(responseValue, updatedTime))
+                        // Older helpers stamp this status reply in Unix milliseconds.
+                        if (function == Function.HidHideInstalled && updatedTime > 0 && updatedTime <= DateTimeOffset.MaxValue.ToUnixTimeMilliseconds())
+                            updatedTime = DateTimeOffset.FromUnixTimeMilliseconds(updatedTime).LocalDateTime.Ticks;
+                        if (ApplySnapshot(responseValue, updatedTime))
                         {
                             Logger.Info($"Sync {function} value {responseValue} successfully.");
                         }
