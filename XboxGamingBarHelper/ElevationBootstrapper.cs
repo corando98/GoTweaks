@@ -52,7 +52,7 @@ namespace XboxGamingBarHelper
         /// Ensures the helper is running with admin privileges.
         /// Returns true if execution should continue, false if we're relaunching elevated.
         /// </summary>
-        public static bool EnsureElevated(string[] args)
+        public static bool EnsureElevated(string[] args, long recoveryCutoff = 0)
         {
             // Debug: Write immediately to see if we even get here
             try
@@ -68,7 +68,7 @@ namespace XboxGamingBarHelper
                 if (string.IsNullOrEmpty(exePath))
                 {
                     Logger.Error("Could not determine executable path");
-                    return true; // Continue anyway, may fail later
+                    return Program.ReportSetupFailure("Could not locate the helper executable.");
                 }
 
                 // Already running as admin
@@ -151,46 +151,11 @@ namespace XboxGamingBarHelper
                     }
                 }
 
-                if (deploymentNeeded || !taskConfigured)
+                // A confirmed wedge needs an elevated takeover even with a current
+                // deployment and task. The ordinary duplicate guards would veto it.
+                if (HelperStartupRules.NeedsSetup(deploymentNeeded, taskConfigured, recoveryCutoff != 0))
                 {
-                    // Dedupe before firing UAC. A healthy in-flight setup holds the
-                    // Global setup mutex (probe below treats NoReadUp access-denied as
-                    // "exists"); a pre-Main zombie holds nothing, so the launch-marker
-                    // cooldown is the backstop that stops the every-15s widget
-                    // escalation from multiplying stuck setups.
-                    if (IsSetupMutexHeld())
-                    {
-                        Logger.Info("A setup/relaunch process is already in flight (mutex held) — not launching another; exiting");
-                        LogManager.Flush();
-                        return false;
-                    }
-                    if (SetupLaunchedRecently())
-                    {
-                        Logger.Warn($"A setup was launched <{SetupLaunchCooldownSeconds}s ago and hasn't completed — skipping relaunch; exiting");
-                        LogManager.Flush();
-                        return false;
-                    }
-
-                    // Prefer the deployed exe for the elevated setup: a plain filesystem
-                    // path with no MSIX/appmodel involvement — the path elevated task
-                    // launches have used safely all along. Only fall back to the current
-                    // (WindowsApps) exe when the deploy above failed and there is no
-                    // usable deployed copy to elevate.
-                    string setupExePath = (!deploymentNeeded && File.Exists(HelperDeploymentService.DeployedExePath))
-                        ? HelperDeploymentService.DeployedExePath
-                        : exePath;
-                    Logger.Info($"Setup needed - launching with --setup flag (will trigger UAC)... exe={setupExePath}");
-                    StampSetupLaunchMarker();
-                    if (LaunchElevatedForSetup(setupExePath, args))
-                    {
-                        Logger.Info("Launched setup process via UAC, exiting current instance");
-                        LogManager.Flush();
-                        return false; // Exit this non-elevated instance
-                    }
-
-                    Logger.Error("Failed to launch setup - continuing without admin rights (some features may not work)");
-                    LogManager.Flush();
-                    return true; // Continue anyway, but warn user
+                    return StartSetupAndExit(exePath, args, deploymentNeeded, recoveryCutoff);
                 }
 
                 // Deployment fresh (possibly just refreshed above) and task configured —
@@ -262,11 +227,13 @@ namespace XboxGamingBarHelper
                 Logger.Info("Deployment and task are ready, launching via scheduled task (no UAC)...");
                 try
                 {
-                    relaunchInProgressMutex = new Mutex(true, RelaunchInProgressMutexName, out _);
+                    relaunchInProgressMutex = new Mutex(true, RelaunchInProgressMutexName, out bool acquired);
+                    if (!acquired) return false;
                 }
                 catch (Exception ex)
                 {
-                    Logger.Warn($"Could not acquire relaunch-in-progress mutex: {ex.Message} — continuing anyway");
+                    Logger.Warn($"Could not acquire relaunch-in-progress mutex: {ex.Message}");
+                    return false;
                 }
                 if (ScheduledTaskService.RunTaskNow())
                 {
@@ -276,21 +243,15 @@ namespace XboxGamingBarHelper
                 }
 
                 Logger.Warn("Failed to launch via task, falling back to UAC elevation");
-                if (LaunchElevatedForSetup(exePath, args))
-                {
-                    Logger.Info("Launched setup process via UAC, exiting current instance");
-                    LogManager.Flush();
-                    return false;
-                }
-
-                Logger.Error("Failed to elevate - continuing without admin rights (some features may not work)");
-                LogManager.Flush();
-                return true; // Continue anyway, but warn user
+                // Drop our own handoff marker before probing for other setups.
+                relaunchInProgressMutex.Dispose();
+                relaunchInProgressMutex = null;
+                return StartSetupAndExit(exePath, args, HelperDeploymentService.IsDeploymentNeeded(), 0);
             }
             catch (Exception ex)
             {
                 Logger.Error(ex, "Error in elevation bootstrapper");
-                return true; // Continue anyway on error
+                return Program.ReportSetupFailure(ex.Message);
             }
         }
 
@@ -369,7 +330,7 @@ namespace XboxGamingBarHelper
         /// Called from Program.cs when --setup flag is present.
         /// Returns true if setup succeeded and task was launched.
         /// </summary>
-        public static bool PerformSetup()
+        public static bool PerformSetup(string expectedVersion = null)
         {
             // Debug file for tracing setup issues (independent of NLog)
             var debugPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "setup_debug.txt");
@@ -383,7 +344,7 @@ namespace XboxGamingBarHelper
                 {
                     Logger.Error("PerformSetup called without admin privileges");
                     DebugLog("ERROR: Not admin");
-                    return false;
+                    return Program.ReportSetupFailure("Administrator access is required.");
                 }
 
                 Logger.Info("=== Starting Setup ===");
@@ -397,11 +358,11 @@ namespace XboxGamingBarHelper
                 // Step 1: Deploy helper files
                 Logger.Info("Step 1: Deploying helper files...");
                 DebugLog("Step 1: Deploying...");
-                if (!HelperDeploymentService.DeployHelper())
+                if (!HelperDeploymentService.DeployHelper(expectedVersion))
                 {
                     Logger.Error("Failed to deploy helper files");
                     DebugLog("ERROR: DeployHelper returned false");
-                    return false;
+                    return Program.ReportSetupFailure("Could not copy or verify helper files and version.");
                 }
                 Logger.Info("Helper files deployed successfully");
                 DebugLog($"Deployed OK, DeployedExePath exists: {File.Exists(HelperDeploymentService.DeployedExePath)}");
@@ -413,7 +374,7 @@ namespace XboxGamingBarHelper
                 {
                     Logger.Error("Failed to create scheduled task");
                     DebugLog("ERROR: CreateOrUpdateTask returned false");
-                    return false;
+                    return Program.ReportSetupFailure("Could not create the scheduled task.");
                 }
                 Logger.Info("Scheduled task created successfully");
                 DebugLog("Task created OK");
@@ -430,7 +391,7 @@ namespace XboxGamingBarHelper
             {
                 Logger.Error(ex, "Error during setup");
                 DebugLog($"EXCEPTION: {ex.Message}\n{ex.StackTrace}");
-                return false;
+                return Program.ReportSetupFailure(ex.Message);
             }
         }
 
@@ -520,16 +481,31 @@ namespace XboxGamingBarHelper
             }
         }
 
-        /// <summary>
-        /// Launches the helper with --setup flag and UAC elevation.
-        /// </summary>
-        private static bool LaunchElevatedForSetup(string exePath, string[] args)
+        // Every UAC path exits the unelevated launcher, including cancellation.
+        private static bool StartSetupAndExit(string exePath, string[] args, bool deploymentNeeded, long recoveryCutoff)
         {
+            bool active = IsSetupMutexHeld();
+            var launch = HelperStartupRules.ChooseSetupLaunch(active, SetupLaunchedRecently(),
+                !deploymentNeeded && File.Exists(HelperDeploymentService.DeployedExePath));
+            if (launch == SetupLaunch.Wait)
+            {
+                if (!active)
+                    return Program.ReportSetupFailure("Setup was started moments ago. Approve the administrator prompt, or retry in two minutes.");
+                Logger.Info("Setup already active");
+                return false;
+            }
+
             try
             {
-                // Build arguments: original args + --setup flag
-                var argsList = args.Where(a => a != "--setup").ToList();
+                var argsList = args.Where(a => a != "--setup" && !a.StartsWith("--recover-before=")
+                    && !a.StartsWith("--expected-version=")).ToList();
                 argsList.Add("--setup");
+                if (launch == SetupLaunch.Deployed)
+                {
+                    exePath = HelperDeploymentService.DeployedExePath;
+                    argsList.Add("--expected-version=" + HelperDeploymentService.GetCurrentPackageVersion());
+                }
+                if (recoveryCutoff != 0) argsList.Add("--recover-before=" + recoveryCutoff);
                 string arguments = string.Join(" ", argsList);
 
                 var startInfo = new ProcessStartInfo
@@ -541,50 +517,19 @@ namespace XboxGamingBarHelper
                 };
 
                 Logger.Info($"Launching with UAC: {exePath} {arguments}");
-                var process = Process.Start(startInfo);
-                return process != null;
+                StampSetupLaunchMarker();
+                if (Process.Start(startInfo) == null)
+                    return Program.ReportSetupFailure("Could not start elevated setup.");
+                return false;
             }
             catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
             {
-                // User cancelled UAC prompt
-                Logger.Warn("User cancelled UAC elevation prompt");
-                return false;
+                return Program.ReportSetupFailure("Administrator approval was cancelled.");
             }
             catch (Exception ex)
             {
                 Logger.Error(ex, "Error launching elevated setup process");
-                return false;
-            }
-        }
-
-        /// <summary>
-        /// Legacy method for direct UAC elevation (fallback).
-        /// </summary>
-        private static bool LaunchElevated(string exePath, string[] args)
-        {
-            try
-            {
-                var startInfo = new ProcessStartInfo
-                {
-                    FileName = exePath,
-                    Arguments = args.Length > 0 ? string.Join(" ", args) : "",
-                    UseShellExecute = true,
-                    Verb = "runas" // This triggers UAC
-                };
-
-                var process = Process.Start(startInfo);
-                return process != null;
-            }
-            catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
-            {
-                // User cancelled UAC prompt
-                Logger.Warn("User cancelled UAC elevation prompt");
-                return false;
-            }
-            catch (Exception ex)
-            {
-                Logger.Error(ex, "Error launching elevated process");
-                return false;
+                return Program.ReportSetupFailure(ex.Message);
             }
         }
 

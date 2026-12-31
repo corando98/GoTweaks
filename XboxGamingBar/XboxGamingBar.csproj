@@ -393,6 +393,7 @@
     <Compile Include="Features\Connection\GamingWidget.ApplyProfileTDP.cs">
       <DependentUpon>GamingWidget.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Features\Connection\HelperRelaunch.cs" />
     <Compile Include="Features\Connection\GamingWidget.PipeConnection.cs">
       <DependentUpon>GamingWidget.xaml</DependentUpon>
     </Compile>

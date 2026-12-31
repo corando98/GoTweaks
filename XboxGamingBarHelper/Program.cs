@@ -325,6 +325,7 @@ namespace XboxGamingBarHelper
                 args.Contains("--export-profiles") ||
                 args.Contains("--setup") ||
                 args.Contains("--uninstall"));
+            long recoveryCutoff = 0;
             if (!isOneShotMode && AnotherHelperIsAlive())
             {
                 // A peer is alive. It may be a healthy running helper (we should exit) OR an old
@@ -365,9 +366,8 @@ namespace XboxGamingBarHelper
                     }
                     else
                     {
-                        // Medium IL can't kill the elevated incumbent. Fall through to the
-                        // elevation bootstrap — the elevated relaunch re-runs this gate and
-                        // performs the kill there.
+                        // Only peers predating this launcher were present for the failed probe.
+                        recoveryCutoff = Process.GetCurrentProcess().StartTime.ToUniversalTime().Ticks;
                         Logger.Warn("Peer helper is alive but its pipe is unreachable — wedged; deferring takeover to the elevated relaunch.");
                     }
                 }
@@ -472,12 +472,15 @@ namespace XboxGamingBarHelper
                 // main mutex) is not mistaken for a duplicate. Auto-releases on exit.
                 try
                 {
-                    setupInProgressMutex = new Mutex(true, SetupInProgressMutexName, out _);
+                    setupInProgressMutex = new Mutex(true, SetupInProgressMutexName, out bool ownsSetup);
+                    if (!ownsSetup) return;
                     Logger.Info("Setup-in-progress mutex acquired");
                 }
                 catch (Exception ex)
                 {
-                    Logger.Warn($"Could not acquire setup-in-progress mutex: {ex.Message} — continuing anyway");
+                    Logger.Warn($"Could not acquire setup-in-progress mutex: {ex.Message}");
+                    ReportSetupFailure("Could not start setup. " + ex.Message);
+                    return;
                 }
 
                 // Debug file for tracing setup issues (independent of NLog)
@@ -489,7 +492,16 @@ namespace XboxGamingBarHelper
                 try
                 {
                     SetupDebugLog("Calling PerformSetup...");
-                    bool success = ElevationBootstrapper.PerformSetup();
+                    var recovery = args.FirstOrDefault(a => a.StartsWith("--recover-before="));
+                    var expected = args.FirstOrDefault(a => a.StartsWith("--expected-version="));
+                    if (recovery != null && (!ElevationBootstrapper.IsRunningAsAdmin() ||
+                        !long.TryParse(recovery.Substring("--recover-before=".Length), out recoveryCutoff) ||
+                        !TryKillWedgedIncumbent(recoveryCutoff)))
+                    {
+                        ReportSetupFailure("Could not replace the unresponsive helper.");
+                        return;
+                    }
+                    bool success = ElevationBootstrapper.PerformSetup(expected?.Substring("--expected-version=".Length));
                     SetupDebugLog($"PerformSetup returned: {success}");
                     Logger.Info($"Setup completed with result: {success}");
 
@@ -512,6 +524,7 @@ namespace XboxGamingBarHelper
                         else
                         {
                             SetupDebugLog("Task failed to start");
+                            ReportSetupFailure("Scheduled task failed to start.");
                         }
                     }
 
@@ -529,6 +542,7 @@ namespace XboxGamingBarHelper
                 }
                 catch (Exception ex)
                 {
+                    ReportSetupFailure(ex.Message);
                     Logger.Error(ex, "Setup failed with exception");
                     SetupDebugLog($"EXCEPTION in setup: {ex.Message}\n{ex.StackTrace}");
                     LogManager.Flush();
@@ -554,7 +568,7 @@ namespace XboxGamingBarHelper
 
             // Self-elevation bootstrap - only needed in interactive mode
             // Service runs as LocalSystem which is already elevated
-            if (!ElevationBootstrapper.EnsureElevated(args))
+            if (!ElevationBootstrapper.EnsureElevated(args, recoveryCutoff))
             {
                 return; // Relaunching elevated via scheduled task, exit this instance
             }
@@ -657,10 +671,11 @@ namespace XboxGamingBarHelper
                     return true;
                 }
             }
+            catch (TimeoutException) { return false; }
             catch (Exception ex)
             {
-                Logger.Info($"Incumbent pipe probe failed ({ex.GetType().Name}: {ex.Message})");
-                return false;
+                Logger.Info($"Incumbent pipe probe inconclusive ({ex.GetType().Name}: {ex.Message})");
+                return true; // Only a timeout is evidence for takeover.
             }
         }
 
@@ -669,7 +684,7 @@ namespace XboxGamingBarHelper
         /// the elevated incumbent). Only called after the pipe probe said the incumbent is
         /// unreachable. Returns true when no peer remains alive afterwards.
         /// </summary>
-        private static bool TryKillWedgedIncumbent()
+        private static bool TryKillWedgedIncumbent(long recoveryCutoff = 0)
         {
             bool allGone = true;
             try
@@ -677,11 +692,32 @@ namespace XboxGamingBarHelper
                 var self = Process.GetCurrentProcess();
                 int selfPid = self.Id;
                 int selfSession = self.SessionId;
+                long started = self.StartTime.ToUniversalTime().Ticks;
+                if (recoveryCutoff == 0) recoveryCutoff = started;
+                if (recoveryCutoff > started) return false;
+                string legacy = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "GoTweaks", "Helper", "XboxGamingBarHelper.exe");
                 foreach (var p in Process.GetProcessesByName("XboxGamingBarHelper"))
                 {
                     try
                     {
                         if (p.Id == selfPid || p.HasExited || p.SessionId != selfSession) continue;
+                        // Keep the process handle open across the probe so a reused PID
+                        // cannot redirect Kill to a different process.
+                        _ = p.Handle;
+                        // Exclude the UAC launcher and anything started during consent.
+                        if (p.StartTime.ToUniversalTime().Ticks >= recoveryCutoff) continue;
+                        string image = p.MainModule?.FileName;
+                        string packaged = image?.IndexOf(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase) >= 0
+                            ? Services.HelperDeploymentService.GetMsixHelperPath() : null;
+                        if (!Services.HelperStartupRules.CanReplace(image,
+                            Services.HelperDeploymentService.DeployedExePath, packaged,
+                            legacy, p.SessionId == selfSession, IncumbentPipeResponds(2000)))
+                        {
+                            Logger.Warn($"Refusing takeover of PID {p.Id}: unknown image or responsive pipe");
+                            allGone = false;
+                            continue;
+                        }
                         Logger.Warn($"Killing wedged incumbent helper PID {p.Id}");
                         p.Kill();
                         if (!p.WaitForExit(5000))
@@ -733,7 +769,8 @@ namespace XboxGamingBarHelper
                     try
                     {
                         if (p.Id == selfPid) continue;
-                        if (p.HasExited) continue;
+                        // HasExited can require rights the unelevated launcher lacks.
+                        // The wait loop takes a fresh process snapshot each time.
                         // Same-session peers only — different sessions would belong to
                         // a different user and the named pipe would not collide.
                         if (p.SessionId != selfSession) continue;
@@ -780,6 +817,7 @@ namespace XboxGamingBarHelper
                 }
             }
             catch (WaitHandleCannotBeOpenedException) { return false; }
+            catch (UnauthorizedAccessException) { return true; }
             catch (Exception ex)
             {
                 Logger.Debug($"IsSetupInProgress probe failed: {ex.Message}");
@@ -926,6 +964,24 @@ namespace XboxGamingBarHelper
             catch { updateTimingTicks.Clear(); }
         }
 
+        internal const string PackageFamily = "PlayandBuildCustom.10365195AA1EC_8edemd50ez3gg";
+
+        private static string HelperLocalState()
+        {
+            string family;
+            try { family = Package.Current.Id.FamilyName; }
+            catch { family = PackageFamily; }
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Packages", family, "LocalState");
+        }
+
+        internal static bool ReportSetupFailure(string reason)
+        {
+            try { File.WriteAllText(Path.Combine(HelperLocalState(), "helper_setup_error.txt"), reason); }
+            catch (Exception ex) { Logger.Warn($"Cannot report setup failure: {ex.Message}"); }
+            return false;
+        }
+
         /// <summary>
         /// Write heartbeat file so widget can detect if helper is running.
         /// Called every HeartbeatIntervalMs in main loop.
@@ -939,30 +995,7 @@ namespace XboxGamingBarHelper
             {
                 if (string.IsNullOrEmpty(heartbeatFilePath))
                 {
-                    // Initialize heartbeat file path on first write
-                    string localStateFolder;
-                    try
-                    {
-                        // Try to use Package.Current (works when running in package context)
-                        localStateFolder = Path.Combine(
-                            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                            "Packages",
-                            Package.Current.Id.FamilyName,
-                            "LocalState"
-                        );
-                    }
-                    catch
-                    {
-                        // Fallback for elevated mode (no package identity)
-                        // Use hardcoded package family name (same as LocalSettingsHelper)
-                        localStateFolder = Path.Combine(
-                            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                            "Packages",
-                            "PlayandBuildCustom.10365195AA1EC_8edemd50ez3gg",
-                            "LocalState"
-                        );
-                    }
-                    heartbeatFilePath = Path.Combine(localStateFolder, "helper_heartbeat.json");
+                    heartbeatFilePath = Path.Combine(HelperLocalState(), "helper_heartbeat.json");
                 }
 
                 var heartbeat = new

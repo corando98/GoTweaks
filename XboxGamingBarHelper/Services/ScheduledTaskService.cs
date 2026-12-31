@@ -119,7 +119,7 @@ namespace XboxGamingBarHelper.Services
                     // The deployed helper uses Named Pipes to communicate, which doesn't require package context
                     string expectedPath = HelperDeploymentService.DeployedExePath;
 
-                    bool pathOk = string.Equals(taskPath, expectedPath, StringComparison.OrdinalIgnoreCase);
+                    bool pathOk = HelperStartupRules.TaskPathMatches(taskPath, expectedPath);
                     if (!pathOk)
                     {
                         Logger.Info($"Task path mismatch: Task={taskPath}, Expected={expectedPath}");

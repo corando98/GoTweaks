@@ -275,7 +275,11 @@ del /f /q ""%~f0"" 2>nul
                 // 3. Writes version file
                 // 4. Runs the scheduled task to start new helper
                 // 5. Deletes itself
-                string newVersion = Services.HelperDeploymentService.GetCurrentPackageVersion();
+                // The running helper belongs to the old release. Read the incoming
+                // package identity, never the deployed assembly version.
+                var manifest = System.Xml.Linq.XDocument.Load(Path.Combine(msixSourcePath, "..", "AppxManifest.xml"));
+                var identity = manifest.Root.Element(manifest.Root.Name.Namespace + "Identity");
+                var newVersion = Version.Parse(identity.Attribute("Version").Value);
                 string versionFile = Path.Combine(deployedFolder, ".version");
 
                 string script = $@"@echo off
@@ -307,10 +311,11 @@ timeout /t 2 /nobreak >nul
 if not exist ""%DEPLOY_PATH%"" mkdir ""%DEPLOY_PATH%""
 
 :: Copy all files from MSIX source to deployed location
+if exist ""%VERSION_FILE%"" del /q ""%VERSION_FILE%""
 xcopy /Y /Q ""%SOURCE_PATH%\*.*"" ""%DEPLOY_PATH%\"" >nul 2>&1
 
-:: Write version file
-echo %NEW_VERSION%> ""%VERSION_FILE%""
+:: Only stamp a successful copy
+if not errorlevel 1 >""%VERSION_FILE%"" echo %NEW_VERSION%
 
 :: Run the scheduled task to start the new helper
 schtasks /Run /TN ""%TASK_NAME%"" >nul 2>&1

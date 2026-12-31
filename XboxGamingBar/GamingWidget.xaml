@@ -10679,11 +10679,18 @@
                         Visibility="Visible"
                         CornerRadius="0"
                         Margin="0,0,0,0">
-                    <TextBlock x:Name="ConnectionStatusText"
-                               Text="Loading..."
-                               Foreground="White"
-                               FontSize="12"
-                               HorizontalAlignment="Center"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="ConnectionStatusText"
+                                   Text="Loading..." TextWrapping="Wrap"
+                                   Foreground="White" FontSize="12"
+                                   VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        <Button x:Name="RetryHelperButton" Grid.Column="1" Content="Retry"
+                                Visibility="Collapsed" Click="RetryHelper_Click"/>
+                    </Grid>
                 </Border>
 
                 <!-- Update Available Banner - appears below connection banner when update is found -->
