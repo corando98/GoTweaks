@@ -19,14 +19,17 @@ namespace XboxGamingBar.Data
 
         /// <summary>
         /// Batch sync all properties in a single message for much faster performance.
-        /// Falls back to individual sync if batch fails.
+        /// Falls back to individual sync if the batch answer can't be read.
+        /// Returns false if the connection dropped first: the properties then hold
+        /// placeholders, and the caller must not save or apply them.
         /// </summary>
-        public async Task Sync()
+        public async Task<bool> Sync()
         {
             var syncTimer = Stopwatch.StartNew();
 
             // Try batch sync first
-            if (await TryBatchSync())
+            var result = await TryBatchSync();
+            if (result == BatchSyncResult.Success)
             {
                 // Batch sync bypasses individual Sync() calls which enable controls.
                 // Call OnBatchSyncCompleted() on each property to enable controls.
@@ -37,7 +40,12 @@ namespace XboxGamingBar.Data
 
                 syncTimer.Stop();
                 Logger.Info($"[TIMING] Batch sync {properties.Count} properties: {syncTimer.ElapsedMilliseconds}ms");
-                return;
+                return true;
+            }
+            if (result == BatchSyncResult.NoAnswer)
+            {
+                Logger.Warn("Sync stopped: the connection dropped before the helper sent its values");
+                return false;
             }
 
             // Fallback to individual sync
@@ -50,6 +58,7 @@ namespace XboxGamingBar.Data
             }
             syncTimer.Stop();
             Logger.Info($"[TIMING] Individual sync {count} properties: {syncTimer.ElapsedMilliseconds}ms ({syncTimer.ElapsedMilliseconds / Math.Max(1, count)}ms avg)");
+            return App.IsConnected;
         }
 
         // Reserved for future startup-only skipping. Currently empty — lighting moved to
@@ -78,57 +87,40 @@ namespace XboxGamingBar.Data
         // After first sync, this is cleared so subsequent syncs include these from helper
         public bool SkipWidgetOwnedSyncOnce { get; set; } = true;
 
+        /// <summary>True while the helper is answering but hasn't finished starting.</summary>
+        public bool IsHelperStarting { get; private set; }
+
         /// <summary>
-        /// Attempt to sync all properties in a single batch request.
-        /// Retries if helper returns NotReady (managers still initializing).
+        /// Sync all properties in a single batch request, waiting for the helper to finish starting.
         /// </summary>
-        private async Task<bool> TryBatchSync()
+        private async Task<BatchSyncResult> TryBatchSync()
         {
-            const int maxNotReadyRetries = 30;  // 30 retries x 500ms = 15 seconds max wait
-            const int notReadyRetryDelayMs = 500;
-
-            for (int attempt = 0; attempt < maxNotReadyRetries; attempt++)
+            try
             {
-                var result = await TryBatchSyncOnce(attempt > 0);
-                if (result == BatchSyncResult.Success)
+                return await HelperSync.WaitForValues(() => App.IsConnected, () => TryBatchSyncOnce(), 500, (result, count) =>
                 {
-                    return true;
-                }
-                else if (result == BatchSyncResult.NotReady)
-                {
-                    Logger.Info($"Batch sync: Helper not ready (attempt {attempt + 1}/{maxNotReadyRetries}), retrying in {notReadyRetryDelayMs}ms...");
-                    await Task.Delay(notReadyRetryDelayMs);
-                    continue;
-                }
-                else
-                {
-                    // Other failure - don't retry
-                    return false;
-                }
+                    IsHelperStarting = result == BatchSyncResult.NotReady;
+                    if (count == 1 || count % 20 == 0)
+                        Logger.Info($"Batch sync: {result} (attempt {count}), waiting for the helper...");
+                });
             }
-
-            Logger.Warn($"Batch sync: Helper still not ready after {maxNotReadyRetries} attempts");
-            return false;
-        }
-
-        private enum BatchSyncResult
-        {
-            Success,
-            NotReady,
-            Failed
+            finally
+            {
+                IsHelperStarting = false;
+            }
         }
 
         /// <summary>
         /// Single attempt at batch sync.
         /// </summary>
-        private async Task<BatchSyncResult> TryBatchSyncOnce(bool isRetry)
+        private async Task<BatchSyncResult> TryBatchSyncOnce()
         {
             try
             {
                 if (!App.IsConnected)
                 {
                     Logger.Warn("Cannot batch sync - no connection");
-                    return BatchSyncResult.Failed;
+                    return BatchSyncResult.NoAnswer;
                 }
 
                 // Build list of function IDs to request as JSON array
@@ -172,7 +164,7 @@ namespace XboxGamingBar.Data
                 if (response == null)
                 {
                     Logger.Warn("Batch sync got null response");
-                    return BatchSyncResult.Failed;
+                    return BatchSyncResult.NoAnswer;
                 }
 
                 // Check if helper returned NotReady (managers still initializing)

@@ -4683,7 +4683,12 @@ namespace XboxGamingBar
                             Logger.Info("OSPowerMode sync will be skipped - profile has OS Power Mode saved");
                         }
 
-                        await properties.Sync();
+                        if (!await properties.Sync())
+                        {
+                            // Nothing below may run on placeholder values. Reconnecting syncs again.
+                            if (osPowerMode != null) osPowerMode.SkipSync = false;
+                            return;
+                        }
                         Logger.Info("Property sync completed.");
 
                         // Update Legion Controller battery display after sync (values come from helper)
@@ -5050,7 +5055,17 @@ namespace XboxGamingBar
                 // Never suppress LegionPerformanceMode - always accept helper's current TDP mode
                 // The helper loads the correct mode from its profile on startup
 
-                await properties.Sync();
+                var sync = properties.Sync();
+                if (await Task.WhenAny(sync, Task.Delay(3000)) != sync)
+                {
+                    await Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () => ShowConnectionBanner(BannerState.Loading));
+                }
+                if (!await sync)
+                {
+                    // Everything after this saves or applies the synced values. Reconnecting runs it again.
+                    Logger.Warn("[PIPE] No values from the helper - leaving profiles unchanged");
+                    return;
+                }
                 Logger.Info("Property sync via pipe completed successfully.");
 
                 RegisterChillFPSHandlers();

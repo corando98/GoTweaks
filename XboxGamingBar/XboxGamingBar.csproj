@@ -290,6 +290,7 @@
     <Compile Include="Data\TDPProperty.cs" />
     <Compile Include="Data\CurrentTDPProperty.cs" />
     <Compile Include="Data\Base\WidgetControlProperty.cs" />
+    <Compile Include="Data\Base\HelperSync.cs" />
     <Compile Include="Data\Base\WidgetProperties.cs" />
     <Compile Include="Data\Base\WidgetProperty.cs" />
     <Compile Include="Data\Base\WidgetPropertyWithAdditionalUI.cs" />

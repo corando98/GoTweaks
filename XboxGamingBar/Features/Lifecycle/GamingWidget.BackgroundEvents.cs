@@ -89,9 +89,15 @@ namespace XboxGamingBar
                     var syncTask = properties.Sync();
                     if (await Task.WhenAny(syncTask, Task.Delay(3000)) == syncTask)
                     {
-                        await syncTask; // Ensure completion and propagate any exceptions
-                        syncSucceeded = true;
-                        Logger.Info("Property sync completed successfully.");
+                        syncSucceeded = await syncTask;
+                        Logger.Info($"Property sync finished, values received: {syncSucceeded}");
+                    }
+                    else if (properties.IsHelperStarting)
+                    {
+                        // The connection works. Relaunching now would only restart the wait;
+                        // OnPipeConnectedAsync finishes the sync and hides the banner.
+                        Logger.Info("Helper is still starting - not relaunching it.");
+                        return;
                     }
                     else
                     {
