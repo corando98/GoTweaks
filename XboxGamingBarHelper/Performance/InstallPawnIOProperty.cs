@@ -18,7 +18,9 @@ namespace XboxGamingBarHelper.Performance
     {
         private new static readonly Logger Logger = LogManager.GetCurrentClassLogger();
 
-        private const string PawnIODownloadUrl = "https://github.com/namazso/PawnIO.Setup/releases/latest/download/PawnIO_setup.exe";
+        // Pinned like the usbip-win2 installer: this runs elevated and installs a kernel driver.
+        private const string PawnIODownloadUrl = "https://github.com/namazso/PawnIO.Setup/releases/download/2.2.0/PawnIO_setup.exe";
+        private const string PawnIOInstallerSha256 = "1f519a22e47187f70a1379a48ca604981c4fcf694f4e65b734aaa74a9fba3032";
 
         public InstallPawnIOProperty(PerformanceManager inManager)
             : base("", null, Function.TdpMethod_InstallPawnIO, inManager)
@@ -74,6 +76,7 @@ namespace XboxGamingBarHelper.Performance
 
                 Logger.Info("Launching PawnIO installer with -install -silent...");
 
+                using (VerifiedDownload.OpenVerified(tempPath, PawnIOInstallerSha256))
                 using (var process = Process.Start(startInfo))
                 {
                     if (process != null)

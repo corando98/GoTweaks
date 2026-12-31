@@ -29,8 +29,8 @@ namespace XboxGamingBarHelper.Settings
         // (upstream issues #180/#181; its release notes now carry a BSOD warning). The filter
         // attaches to EVERY USB 3 root hub, so it crashes even with no virtual pad attached
         // (field: 0x7E in usbip2_filter+0x2441 at restart, 2026-11-25). Fixed in 0.9.8.0;
-        // 0.9.8.1 is a large AI-reviewed refactor the maintainer flags as regression-prone.
-        internal static readonly Version RecommendedVersion = new Version(0, 9, 8, 0);
+        // 0.9.8.1 is a large refactor the maintainer flags as regression-prone, and it has
+        // confirmed BSOD reports of its own (upstream #209).
         private const string UsbipDownloadUrl =
             "https://github.com/vadimgrn/usbip-win2/releases/download/v.0.9.8.0/USBip-0.9.8.0-x64.exe";
         // SHA-256 of the published asset (GitHub release v.0.9.8.0, uploaded 2026-09-07).
@@ -54,13 +54,6 @@ namespace XboxGamingBarHelper.Settings
             {
                 return null;
             }
-        }
-
-        /// <summary>True when an installed usbip-win2 predates the BSOD fix.</summary>
-        internal static bool IsInstalledVersionKnownBad()
-        {
-            var v = GetInstalledVersion();
-            return v != null && v < RecommendedVersion;
         }
 
         public InstallUsbipProperty(SettingsManager inManager)
@@ -94,18 +87,6 @@ namespace XboxGamingBarHelper.Settings
                 }
                 Logger.Info($"usbip-win2 installer downloaded to {tempPath}");
 
-                string actualHash;
-                using (var sha = System.Security.Cryptography.SHA256.Create())
-                using (var stream = File.OpenRead(tempPath))
-                {
-                    actualHash = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
-                }
-                if (!string.Equals(actualHash, UsbipInstallerSha256, StringComparison.OrdinalIgnoreCase))
-                {
-                    Logger.Error($"usbip-win2 installer hash mismatch (got {actualHash}, expected {UsbipInstallerSha256}); not running it");
-                    return;
-                }
-
                 var startInfo = new ProcessStartInfo
                 {
                     FileName = tempPath,
@@ -115,6 +96,7 @@ namespace XboxGamingBarHelper.Settings
                 };
 
                 Logger.Info("Launching usbip-win2 installer silently...");
+                using (VerifiedDownload.OpenVerified(tempPath, UsbipInstallerSha256))
                 using (var process = Process.Start(startInfo))
                 {
                     if (process == null)

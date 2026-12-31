@@ -6,7 +6,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.System.Power;
@@ -89,25 +88,6 @@ namespace XboxGamingBarHelper.Performance
 
     internal class PerformanceManager : Manager
     {
-        // Native methods for fast PawnIO driver detection
-        private const string PAWNIO_DEVICE_PATH = @"\\.\PawnIO";
-        private const uint GENERIC_READ = 0x80000000;
-        private const uint FILE_SHARE_READ = 0x00000001;
-        private const uint OPEN_EXISTING = 3;
-
-        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-        private static extern IntPtr CreateFile(
-            string lpFileName,
-            uint dwDesiredAccess,
-            uint dwShareMode,
-            IntPtr lpSecurityAttributes,
-            uint dwCreationDisposition,
-            uint dwFlagsAndAttributes,
-            IntPtr hTemplateFile);
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool CloseHandle(IntPtr hObject);
-
         private Computer computer;
         private IVisitor updateVisitor;
         private IntPtr ryzenAdjHandle;
@@ -911,7 +891,7 @@ namespace XboxGamingBarHelper.Performance
 
         /// <summary>
         /// Checks if PawnIO driver is installed on the system.
-        /// Uses fast CreateFile check instead of slow WMI query.
+        /// Opens the device, which is much faster than a WMI query.
         /// </summary>
         private void CheckPawnIODriverInstalled()
         {
@@ -919,30 +899,8 @@ namespace XboxGamingBarHelper.Performance
 
             try
             {
-                // Try to open the PawnIO device - this is much faster than WMI
-                IntPtr handle = CreateFile(
-                    PAWNIO_DEVICE_PATH,
-                    GENERIC_READ,
-                    FILE_SHARE_READ,
-                    IntPtr.Zero,
-                    OPEN_EXISTING,
-                    0,
-                    IntPtr.Zero);
-
-                if (handle != IntPtr.Zero && handle.ToInt64() != -1)
-                {
-                    // Successfully opened - driver is installed
-                    CloseHandle(handle);
-                    pawnIOInstalled = true;
-                    Logger.Info("PawnIO driver is installed (device opened successfully)");
-                }
-                else
-                {
-                    // Failed to open - driver not installed or not running
-                    pawnIOInstalled = false;
-                    int error = Marshal.GetLastWin32Error();
-                    Logger.Info($"PawnIO driver is not installed (error code: {error})");
-                }
+                pawnIOInstalled = PawnIO.PawnIOWrapper.IsDriverAvailable();
+                Logger.Info(pawnIOInstalled ? "PawnIO driver is installed" : "PawnIO driver is not installed");
             }
             catch (Exception ex)
             {

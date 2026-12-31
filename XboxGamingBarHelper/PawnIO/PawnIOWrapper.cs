@@ -16,7 +16,8 @@ namespace XboxGamingBarHelper.PawnIO
     {
         private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
 
-        private const string DEVICE_PATH = @"\\.\PawnIO";
+        // PawnIO 2.1.0 dropped the first path; 2.2.0 has both.
+        private static readonly string[] DevicePaths = { @"\\.\PawnIO", @"\\?\GLOBALROOT\Device\PawnIO" };
         private const int FN_NAME_LENGTH = 32;
 
         // IOCTL codes based on ZenStates-Core
@@ -89,6 +90,27 @@ namespace XboxGamingBarHelper.PawnIO
         /// </summary>
         public bool IsModuleLoaded => _moduleLoaded && _safeHandle != null && !_safeHandle.IsInvalid;
 
+        /// <summary>Whether the PawnIO driver is installed and running.</summary>
+        public static bool IsDriverAvailable()
+        {
+            var handle = OpenDevice();
+            if (handle.ToInt64() == -1) return false;
+            CloseHandle(handle);
+            return true;
+        }
+
+        private static IntPtr OpenDevice()
+        {
+            var handle = new IntPtr(-1);
+            foreach (var path in DevicePaths)
+            {
+                handle = CreateFile(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                    IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero);
+                if (handle.ToInt64() != -1) break;
+            }
+            return handle;
+        }
+
         /// <summary>
         /// Connects to the PawnIO driver.
         /// </summary>
@@ -100,14 +122,7 @@ namespace XboxGamingBarHelper.PawnIO
 
             try
             {
-                _rawHandle = CreateFile(
-                    DEVICE_PATH,
-                    GENERIC_READ | GENERIC_WRITE,
-                    FILE_SHARE_READ | FILE_SHARE_WRITE,
-                    IntPtr.Zero,
-                    OPEN_EXISTING,
-                    0,
-                    IntPtr.Zero);
+                _rawHandle = OpenDevice();
 
                 if (_rawHandle == IntPtr.Zero || _rawHandle.ToInt64() == -1)
                 {

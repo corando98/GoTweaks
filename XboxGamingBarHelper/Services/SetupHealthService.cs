@@ -115,13 +115,13 @@ namespace XboxGamingBarHelper.Services
                 // random, at boot and at shutdown) and loads on every USB 3 root hub even
                 // when emulation is off — so flag it whenever it's installed, not only when
                 // emulation needs it. The "usbip" action re-runs the pinned (fixed) installer.
-                if (usbipInstalled && Settings.InstallUsbipProperty.IsInstalledVersionKnownBad())
+                var installed = usbipInstalled ? Settings.InstallUsbipProperty.GetInstalledVersion() : null;
+                if (Settings.UsbipVersions.CanCrashWindows(installed))
                 {
-                    var installed = Settings.InstallUsbipProperty.GetInstalledVersion();
                     warnings.Add(new Warning
                     {
                         Id = "usbip-update",
-                        Message = $"usbip-win2 {installed} has a known driver bug that can crash Windows (BSOD). Update to {Settings.InstallUsbipProperty.RecommendedVersion}, then reboot.",
+                        Message = $"usbip-win2 {installed} has a known driver bug that can crash Windows (BSOD). Update to {Settings.UsbipVersions.Recommended}, then reboot.",
                         Action = "usbip",
                     });
                 }

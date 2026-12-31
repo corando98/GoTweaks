@@ -19,6 +19,8 @@
     <Compile Include="..\..\XboxGamingBar\Features\Connection\HelperRelaunch.cs" LinkBase="Startup" />
     <Compile Include="..\..\Shared\**\*.cs" Exclude="..\..\Shared\bin\**;..\..\Shared\obj\**" LinkBase="Shared" />
     <Compile Include="..\..\XboxGamingBarHelper\Services\GoTweaksUpdateRules.cs" LinkBase="Helper" />
+    <Compile Include="..\..\XboxGamingBarHelper\Core\VerifiedDownload.cs" LinkBase="Helper" />
+    <Compile Include="..\..\XboxGamingBarHelper\Settings\UsbipVersions.cs" LinkBase="Helper" />
     <Compile Include="..\..\XboxGamingBarHelper\Power\AwakeIdleTracker.cs" LinkBase="Helper" />
     <Compile Include="..\..\XboxGamingBar\Features\Performance\AutoTDPStartup.cs" LinkBase="Widget" />
   </ItemGroup>

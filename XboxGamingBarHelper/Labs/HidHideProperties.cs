@@ -88,6 +88,7 @@ namespace XboxGamingBarHelper.Labs
         // the real success signal either way.
         private const string HidHideDirectDownloadUrl =
             "https://github.com/nefarius/HidHide/releases/download/v1.5.230.0/HidHide_1.5.230_x64.exe";
+        private const string HidHideInstallerSha256 = "f4bbbcb82e6258641b887c74bc81c4c5f66e4aa811808dfc304347687b7605f6";
 
         private static bool TryInstallViaDirectDownload()
         {
@@ -110,6 +111,7 @@ namespace XboxGamingBarHelper.Labs
                     Verb = "runas",
                     WindowStyle = ProcessWindowStyle.Hidden,
                 };
+                using (Core.VerifiedDownload.OpenVerified(tempPath, HidHideInstallerSha256))
                 using (Process process = Process.Start(startInfo))
                 {
                     if (process == null)
