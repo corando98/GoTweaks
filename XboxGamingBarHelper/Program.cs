@@ -2083,11 +2083,6 @@ namespace XboxGamingBarHelper
             initTimer.Stop();
             Logger.Info($"[TIMING] Helper initialization (managers + properties): {initTimer.ElapsedMilliseconds}ms");
 
-            // Mark managers as ready - BatchGet requests will now be processed
-            // Pipe server was started earlier, widget may already be connected and waiting
-            _managersReady = true;
-            Logger.Info("Managers ready - BatchGet requests will now be processed");
-
             // #66: bring up PresentMon integration after managers are ready. Lifecycle is
             // driven from RunningGame_PropertyChanged → OnRunningGameChangedForPresentMon.
             InitializePresentMon();
@@ -2198,26 +2193,36 @@ namespace XboxGamingBarHelper
                 legionManager.StartBatteryMonitoringIfConnected();
             }
 
-            // Load and apply Legion button remap settings from LocalSettings
-            LoadLegionButtonRemapSettings();
-
-            // Load and apply Legion scroll wheel remap settings from LocalSettings
-            LoadLegionScrollRemapSettings();
-
-            // Restore all global profile settings (TDP, AutoTDP, CPUBoost, EPP, Legion mode, etc.)
-            // on startup so saved values are applied to hardware after device restart.
-            if (profileManager?.CurrentProfile != null)
+            try
             {
-                Logger.Info($"Restoring global profile settings on startup: {profileManager.CurrentProfile.GameId.Name}");
-                isApplyingProfile = true;
-                try
+                // Load and apply Legion button remap settings from LocalSettings
+                LoadLegionButtonRemapSettings();
+
+                // Load and apply Legion scroll wheel remap settings from LocalSettings
+                LoadLegionScrollRemapSettings();
+
+                // Restore all global profile settings (TDP, AutoTDP, CPUBoost, EPP, Legion mode, etc.)
+                // on startup so saved values are applied to hardware after device restart.
+                if (profileManager?.CurrentProfile != null)
                 {
-                    RestoreGlobalProfileSettings();
+                    Logger.Info($"Restoring global profile settings on startup: {profileManager.CurrentProfile.GameId.Name}");
+                    isApplyingProfile = true;
+                    try
+                    {
+                        RestoreGlobalProfileSettings();
+                    }
+                    finally
+                    {
+                        isApplyingProfile = false;
+                    }
                 }
-                finally
-                {
-                    isApplyingProfile = false;
-                }
+            }
+            finally
+            {
+                // Only now do the properties hold the user's values. The widget may already be
+                // connected and waiting; answering earlier made it save defaults to its profile.
+                _managersReady = true;
+                Logger.Info("Managers ready - BatchGet requests will now be processed");
             }
 
             Logger.Info($"[TIMING] Helper fully initialized and ready");

@@ -37,10 +37,12 @@ namespace Shared.Data
         /// <summary>
         /// The last time this property was updated.
         /// </summary>
-        // Both processes read the same clock, so a stamp ahead of it means the clock was set back
-        // (daylight saving, time zone, sync). Count it as the oldest, or every change would be
-        // ignored until the clock catches up.
-        public override long UpdatedTime => lastUpdatedTime > DateTime.Now.Ticks ? 1 : lastUpdatedTime;
+        // Both processes read the same clock, so a stamp well ahead of it means the clock was set
+        // back (daylight saving, time zone, sync). Count it as the oldest, or every change would be
+        // ignored until the clock catches up. Profile switches stamp TDP one second ahead on purpose.
+        public override long UpdatedTime => IsFromBeforeClockChange(lastUpdatedTime) ? 1 : lastUpdatedTime;
+
+        protected static bool IsFromBeforeClockChange(long ticks) => ticks > DateTime.Now.AddMinutes(1).Ticks;
 
         public static implicit operator ValueType(GenericProperty<ValueType> property)
         {

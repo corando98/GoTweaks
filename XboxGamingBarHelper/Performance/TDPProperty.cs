@@ -7,6 +7,7 @@ namespace XboxGamingBarHelper.Performance
     internal class TDPProperty : HelperProperty<int, PerformanceManager>
     {
         private bool forceNextApply = true; // Force apply on first SetValue after startup
+        private bool storeOnly;
         private long profileAppliedTimestamp = 0; // Timestamp when profile TDP was applied
 
         public TDPProperty(int inValue, IProperty inParentProperty, PerformanceManager inManager) : base(inValue, inParentProperty, Function.TDP, inManager)
@@ -16,21 +17,24 @@ namespace XboxGamingBarHelper.Performance
         /// <summary>
         /// Sets TDP from a profile switch. Uses a guaranteed future timestamp to ensure
         /// it takes precedence over any in-flight widget messages.
+        /// With applyToHardware false the value is only stored and shown.
         /// </summary>
-        public void SetProfileValue(int tdp)
+        public void SetProfileValue(int tdp, bool applyToHardware = true)
         {
             // Use current time + 1 second buffer to ensure this beats any in-flight widget messages
             long futureTimestamp = System.DateTime.Now.Ticks + System.TimeSpan.TicksPerSecond;
             profileAppliedTimestamp = futureTimestamp;
             Logger.Info($"Setting profile TDP: {tdp}W (timestamp: {futureTimestamp})");
-            base.SetValue(tdp, futureTimestamp);
+            storeOnly = !applyToHardware;
+            try { base.SetValue(tdp, futureTimestamp); }
+            finally { storeOnly = false; }
         }
 
         public override bool SetValue(object newValue, long updatedTime = 0)
         {
             // Ignore widget messages with timestamps older than our last profile-applied timestamp
             // This prevents stale widget messages from overwriting profile TDP
-            if (updatedTime > 0 && updatedTime < profileAppliedTimestamp)
+            if (updatedTime > 0 && updatedTime < profileAppliedTimestamp && !IsFromBeforeClockChange(profileAppliedTimestamp))
             {
                 Logger.Debug($"Ignoring TDP update with stale timestamp {updatedTime} < {profileAppliedTimestamp}");
                 return false;
@@ -70,7 +74,7 @@ namespace XboxGamingBarHelper.Performance
                 return;
             }
 
-            Manager.SetTDP(Value);
+            if (!storeOnly) Manager.SetTDP(Value);
         }
     }
 }

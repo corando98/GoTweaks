@@ -61,6 +61,10 @@ namespace GoTweaks.Tests
             Assert.True(property.Apply(25, DateTime.Now.Ticks));
             Assert.Equal(25, property.Value);
             Assert.False(property.Apply(30, DateTime.Now.AddMinutes(-1).Ticks));
+
+            // A profile switch stamps one second ahead so that messages already on their way lose.
+            property.Apply(28, DateTime.Now.AddSeconds(1).Ticks);
+            Assert.False(property.Apply(12, DateTime.Now.Ticks));
         }
 
         [Fact]
