@@ -657,6 +657,7 @@ namespace XboxGamingBar
                 Logger.Info($"Skipping launch ({reason}) - too soon since last attempt ({timeSinceLastLaunch:F0}ms)");
                 // Show reconnecting banner since we're rate-limited but trying to connect
                 ShowConnectionBanner(BannerState.Reconnecting);
+                _ = TryConnectPipeAsync();
                 return false;
             }
 
@@ -690,6 +691,8 @@ namespace XboxGamingBar
 
                 Logger.Info($"Launching helper ({reason})...");
                 ShowConnectionBanner(BannerState.Launching);
+                try { File.Delete(SetupErrorPath); }
+                catch (Exception ex) { Logger.Warn($"Could not clear previous setup error: {ex.Message}"); }
                 await FullTrustProcessLauncher.LaunchFullTrustProcessForCurrentAppAsync();
                 Logger.Info("Helper launch completed");
 
@@ -703,6 +706,7 @@ namespace XboxGamingBar
             catch (Exception ex)
             {
                 Logger.Error($"Error launching helper: {ex.Message}");
+                ShowSetupFailure(ex.Message);
                 return false;
             }
             finally

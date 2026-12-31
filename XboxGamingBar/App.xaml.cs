@@ -145,7 +145,20 @@ namespace XboxGamingBar
         /// Connects to the helper via Named Pipe.
         /// This works even when the helper is running elevated.
         /// </summary>
-        public static async Task<bool> ConnectPipeAsync(int timeoutMs = 5000)
+        public static Task<bool> ConnectPipeAsync(int timeoutMs = 5000)
+        {
+            lock (pipeConnectLock)
+            {
+                if (pipeConnectTask != null && !pipeConnectTask.IsCompleted) return pipeConnectTask;
+                if (IsConnected) return Task.FromResult(true);
+                return pipeConnectTask = ConnectPipeCoreAsync(timeoutMs);
+            }
+        }
+
+        private static readonly object pipeConnectLock = new object();
+        private static Task<bool> pipeConnectTask;
+
+        private static async Task<bool> ConnectPipeCoreAsync(int timeoutMs)
         {
             try
             {

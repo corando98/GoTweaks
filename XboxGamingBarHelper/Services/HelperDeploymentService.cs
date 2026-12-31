@@ -2,7 +2,6 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using NLog;
 
 namespace XboxGamingBarHelper.Services
@@ -70,22 +69,23 @@ namespace XboxGamingBarHelper.Services
         {
             try
             {
-                var exePath = Process.GetCurrentProcess().MainModule?.FileName;
-                if (!string.IsNullOrEmpty(exePath) && exePath.IndexOf("WindowsApps", StringComparison.OrdinalIgnoreCase) >= 0)
+                global::Windows.ApplicationModel.Package package;
+                try { package = global::Windows.ApplicationModel.Package.Current; }
+                catch
                 {
-                    return exePath;
+                    // Deployed setup lacks identity. Resolve the installed package
+                    // rather than accepting an arbitrary same-name image.
+                    var manager = new global::Windows.Management.Deployment.PackageManager();
+                    package = manager.FindPackagesForUser(string.Empty, Program.PackageFamily).FirstOrDefault();
+                    if (package == null) return null;
                 }
-
-                // If not running from MSIX, try to construct the path from package info
-                var package = global::Windows.ApplicationModel.Package.Current;
                 var installPath = package.InstalledLocation.Path;
                 return Path.Combine(installPath, "XboxGamingBarHelper", "XboxGamingBarHelper.exe");
             }
             catch (Exception ex)
             {
                 Logger.Debug($"Could not get MSIX helper path: {ex.Message}");
-                // Fallback to current process path
-                return Process.GetCurrentProcess().MainModule?.FileName ?? DeployedExePath;
+                return null;
             }
         }
 
@@ -141,17 +141,7 @@ namespace XboxGamingBarHelper.Services
             catch (Exception ex)
             {
                 Logger.Debug($"Could not get package version (not running in MSIX?): {ex.Message}");
-                // Fall back to assembly version
-                try
-                {
-                    var assembly = Assembly.GetExecutingAssembly();
-                    var version = assembly.GetName().Version;
-                    return version?.ToString() ?? "0.0.0.0";
-                }
-                catch
-                {
-                    return "0.0.0.0";
-                }
+                return null;
             }
         }
 
@@ -179,25 +169,22 @@ namespace XboxGamingBarHelper.Services
         /// </summary>
         public static bool IsDeploymentNeeded()
         {
-            // Check if exe exists
-            if (!File.Exists(DeployedExePath))
-            {
-                Logger.Info("Deployment needed: Helper exe not found at deployed location");
-                return true;
-            }
-
-            // Check version
             var currentVersion = GetCurrentPackageVersion();
             var deployedVersion = GetDeployedVersion();
+            bool needed = HelperStartupRules.DeploymentNeeded(HasRequiredFiles(), deployedVersion, currentVersion);
+            Logger.Info($"Deployment needed: {needed} (deployed={deployedVersion}, current={currentVersion})");
+            return needed;
+        }
 
-            if (string.IsNullOrEmpty(deployedVersion) || deployedVersion != currentVersion)
-            {
-                Logger.Info($"Deployment needed: Version mismatch (deployed={deployedVersion}, current={currentVersion})");
-                return true;
-            }
+        private static bool HasRequiredFiles() =>
+            RequiredFiles.All(name => File.Exists(Path.Combine(HelperFolder, name)));
 
-            Logger.Info($"Deployment up to date: Version {currentVersion}");
-            return false;
+        private static bool VerifyOrStamp(string version, int failures)
+        {
+            if (failures != 0 || version == null || !HasRequiredFiles()) return false;
+            if (GetDeployedVersion() != version)
+                File.WriteAllText(VersionFilePath, version);
+            return HelperStartupRules.DeploymentSucceeded(HasRequiredFiles(), failures, GetDeployedVersion(), version);
         }
 
         /// <summary>
@@ -258,7 +245,7 @@ namespace XboxGamingBarHelper.Services
         /// Deploys the helper files to the stable LocalAppData location
         /// </summary>
         /// <returns>True if deployment succeeded</returns>
-        public static bool DeployHelper()
+        public static bool DeployHelper(string expectedVersion = null)
         {
             try
             {
@@ -271,24 +258,27 @@ namespace XboxGamingBarHelper.Services
 
                 Logger.Info($"Deploying helper from {sourceDir} to {HelperFolder}");
 
-                // CRITICAL: never deploy onto ourselves. When the *deployed* exe (the one
-                // already living in HelperFolder) is the process invoking a deploy/--setup,
-                // GetSourceDirectory() resolves to HelperFolder, making source == target.
-                // CopyFileWithRetry deletes the target before copying, and with source==target
-                // that delete removes the only copy — then File.Copy fails with "Could not find
-                // file", permanently destroying the deployed install (observed 2026-05-26:
-                // 24/24 files lost, leaving only .old backups + a stale .version, which then
-                // makes IsDeploymentNeeded believe the install is fine forever → widget stuck
-                // on "Initial Setup in progress"). If we're already running from HelperFolder,
-                // the files are by definition present — treat as a successful no-op.
-                if (PathsAreSame(sourceDir, HelperFolder))
+                // Never delete the source by copying the deployed executable onto itself.
+                bool selfCopy = PathsAreSame(sourceDir, HelperFolder);
+                var identity = GetCurrentPackageVersion();
+                var stamp = GetDeployedVersion();
+                var version = HelperStartupRules.DeploymentVersion(identity, selfCopy, stamp, expectedVersion);
+                if (version == null)
                 {
-                    Logger.Warn($"Deploy source equals deployed folder ({HelperFolder}); skipping self-copy (files already in place).");
-                    return File.Exists(DeployedExePath);
+                    Logger.Error("Cannot verify the helper package version");
+                    return false;
+                }
+                if (selfCopy)
+                {
+                    // Without identity, only verify the bootstrapper's existing stamp.
+                    if (identity == null)
+                        return HelperStartupRules.DeploymentSucceeded(HasRequiredFiles(), 0, stamp, version);
+                    return VerifyOrStamp(version, 0);
                 }
 
-                // Create target directory
                 Directory.CreateDirectory(HelperFolder);
+                // Invalidate even a matching stamp before repairing a partial install.
+                File.Delete(VersionFilePath);
 
                 int successCount = 0;
                 int failCount = 0;
@@ -301,8 +291,8 @@ namespace XboxGamingBarHelper.Services
 
                     if (!File.Exists(sourcePath))
                     {
-                        // Some files may be optional
-                        Logger.Debug($"Source file not found (may be optional): {fileName}");
+                        failCount++;
+                        Logger.Warn($"Required source file not found: {fileName}");
                         continue;
                     }
 
@@ -337,42 +327,19 @@ namespace XboxGamingBarHelper.Services
                         }
                         catch (Exception ex)
                         {
-                            Logger.Debug($"Could not copy additional DLL {fileName}: {ex.Message}");
+                            failCount++;
+                            Logger.Warn($"Could not copy additional DLL {fileName}: {ex.Message}");
                         }
                     }
                 }
                 catch (Exception ex)
                 {
-                    Logger.Debug($"Error scanning for additional DLLs: {ex.Message}");
-                }
-
-                // Only stamp the .version file when the deploy actually succeeded — the
-                // exe is present and nothing failed to copy. Writing it on a partial/failed
-                // deploy is what let a half-wiped folder masquerade as "up to date" and
-                // blocked the self-healing redeploy path. With this guard, a broken deploy
-                // leaves no (or a stale-mismatched) version stamp, so IsDeploymentNeeded
-                // returns true next launch and we recover automatically.
-                bool deployOk = failCount == 0 && File.Exists(DeployedExePath);
-                if (deployOk)
-                {
-                    var currentVersion = GetCurrentPackageVersion();
-                    try
-                    {
-                        File.WriteAllText(VersionFilePath, currentVersion);
-                        Logger.Info($"Version file written: {currentVersion}");
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger.Warn($"Could not write version file: {ex.Message}");
-                    }
-                }
-                else
-                {
-                    Logger.Warn($"Skipping .version stamp — deploy incomplete (failCount={failCount}, exePresent={File.Exists(DeployedExePath)}); next launch will retry.");
+                    failCount++;
+                    Logger.Warn($"Error scanning for additional DLLs: {ex.Message}");
                 }
 
                 Logger.Info($"Deployment complete: {successCount} files copied, {failCount} failures");
-                return successCount > 0 && File.Exists(DeployedExePath);
+                return VerifyOrStamp(version, failCount);
             }
             catch (Exception ex)
             {
@@ -483,7 +450,7 @@ namespace XboxGamingBarHelper.Services
         /// </summary>
         public static bool IsDeploymentValid()
         {
-            return File.Exists(DeployedExePath) && !string.IsNullOrEmpty(GetDeployedVersion());
+            return HasRequiredFiles() && !string.IsNullOrEmpty(GetDeployedVersion());
         }
     }
 }

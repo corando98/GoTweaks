@@ -57,6 +57,7 @@ namespace XboxGamingBar
                 return;
             }
 
+            RetryHelperButton.Visibility = state == BannerState.Disconnected ? Visibility.Visible : Visibility.Collapsed;
             switch (state)
             {
                 case BannerState.Disconnected:
@@ -81,7 +82,7 @@ namespace XboxGamingBar
                     break;
                 case BannerState.InitialSetup:
                     ConnectionStatusBanner.Background = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 102, 51, 153)); // #663399 Purple
-                    ConnectionStatusText.Text = "Initial setup in progress - please wait...";
+                    ConnectionStatusText.Text = "Waiting for helper to connect...";
                     break;
                 case BannerState.Upgrading:
                     ConnectionStatusBanner.Background = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 51, 153, 102)); // #339966 Green
@@ -105,6 +106,27 @@ namespace XboxGamingBar
                     UpdateHelperStatusIndicator(HelperStatus.Connecting);
                     break;
             }
+        }
+
+        private static string SetupErrorPath =>
+            Path.Combine(ApplicationData.Current.LocalFolder.Path, "helper_setup_error.txt");
+
+        private void ShowSetupFailure(string reason)
+        {
+            if (App.IsConnected) return;
+            StopReconnectionTimeoutTimer();
+            StopHeartbeatWatcher();
+            ShowConnectionBanner(BannerState.Disconnected);
+            // Setup may still finish, e.g. a slow UAC approval. Reconnect then, but don't relaunch.
+            StartHeartbeatWatcher(canLaunch: false);
+            ConnectionStatusText.Text = "Helper setup failed. " + reason;
+        }
+
+        private async void RetryHelper_Click(object sender, RoutedEventArgs e)
+        {
+            if (App.IsConnected || isLaunchingHelper) return;
+            StopHeartbeatWatcher();
+            await LaunchHelperWithGuardsAsync("Manual retry", forceLaunch: true);
         }
 
         /// <summary>

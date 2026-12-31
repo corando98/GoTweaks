@@ -720,9 +720,8 @@ namespace XboxGamingBar
         // field case). After a few strikes the watcher escalates to a force-launch,
         // whose startup-side takeover kills the wedged incumbent and replaces it.
         private int heartbeatWatcherFailedRetries = 0;
-        // Consecutive watcher ticks with a FROZEN heartbeat while disconnected — the
-        // complementary wedge (main loop dead, or process gone without cleanup).
-        private int heartbeatWatcherStaleTicks = 0;
+        private HelperRelaunch heartbeatRelaunch;
+        private int pipeRetryGeneration;
 
         // Hotkey watchers for Xbox controller button combos
         private XboxGameBarHotkeyWatcher hotkeyMenuA = null;

@@ -69,11 +69,15 @@ namespace XboxGamingBar
             const int fastDelayMs = 250;
             const int slowDelayMs = 1000;
             const int fastAttempts = 10; // ~7.5s of fast retries
+            if (App.IsConnected || isUnloading) return;
+            // Only the most recent retry loop should dispatch success or a banner.
+            int generation = System.Threading.Interlocked.Increment(ref pipeRetryGeneration);
             var startTime = DateTime.Now;
             bool shownInitialSetupBanner = false;
 
             for (int attempt = 1; attempt <= maxAttempts; attempt++)
             {
+                if (generation != pipeRetryGeneration || isUnloading) return;
                 if (App.PipeClient?.IsConnected == true)
                 {
                     Logger.Info("Pipe already connected");
@@ -90,17 +94,33 @@ namespace XboxGamingBar
                     Logger.Info($"Attempting pipe connection ({attempt}/{maxAttempts}, timeout={timeoutMs}ms)...");
                 }
 
-                // After 8 seconds, show InitialSetup banner (likely UAC/setup in progress)
-                if (!shownInitialSetupBanner && (DateTime.Now - startTime).TotalSeconds >= 8)
-                {
-                    shownInitialSetupBanner = true;
-                    TryRunOnDispatcher(() =>
-                    {
-                        ShowConnectionBanner(BannerState.InitialSetup);
-                    }, "ConnectPipeWithRetryAsync/initialSetup");
-                }
-
                 bool connected = await App.ConnectPipeAsync(timeoutMs);
+                if (generation != pipeRetryGeneration || isUnloading) return;
+                if (!connected)
+                {
+                    string failure = null;
+                    try { if (File.Exists(SetupErrorPath)) failure = File.ReadAllText(SetupErrorPath).Trim(); }
+                    catch (IOException) { } // Writer still has the file open.
+                    catch (UnauthorizedAccessException) { }
+                    if (!string.IsNullOrEmpty(failure))
+                    {
+                        TryRunOnDispatcher(() =>
+                        {
+                            if (generation == pipeRetryGeneration && !isUnloading) ShowSetupFailure(failure);
+                        }, "ConnectPipeWithRetryAsync/setupFailed");
+                        return;
+                    }
+
+                    if (!shownInitialSetupBanner && (DateTime.Now - startTime).TotalSeconds >= 8)
+                    {
+                        shownInitialSetupBanner = true;
+                        TryRunOnDispatcher(() =>
+                        {
+                            if (generation == pipeRetryGeneration && !App.IsConnected)
+                                ShowConnectionBanner(BannerState.InitialSetup);
+                        }, "ConnectPipeWithRetryAsync/initialSetup");
+                    }
+                }
 
                 if (connected)
                 {
@@ -129,6 +149,7 @@ namespace XboxGamingBar
             // Show disconnected banner so user knows connection failed
             TryRunOnDispatcher(() =>
             {
+                if (generation != pipeRetryGeneration || App.IsConnected || isUnloading) return;
                 ShowConnectionBanner(BannerState.Disconnected);
                 // Kick on the heartbeat watcher so we auto-reconnect if the helper
                 // appears later (e.g. long UAC prompt during update-debug completes
@@ -144,7 +165,7 @@ namespace XboxGamingBar
         /// so the user doesn't have to close/reopen the widget when UAC approval
         /// or slow setup pushed the helper past our retry budget.
         /// </summary>
-        private void StartHeartbeatWatcher()
+        private void StartHeartbeatWatcher(bool canLaunch = true)
         {
             if (heartbeatWatcherTimer != null) return; // already running
 
@@ -152,7 +173,7 @@ namespace XboxGamingBar
             // heartbeats, not the stale one that was there when we gave up.
             (heartbeatWatcherLastMtimeTicks, heartbeatWatcherLastPid) = ReadHeartbeatSnapshot();
             heartbeatWatcherFailedRetries = 0;
-            heartbeatWatcherStaleTicks = 0;
+            heartbeatRelaunch = new HelperRelaunch(canLaunch);
 
             heartbeatWatcherTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
             heartbeatWatcherTimer.Tick += HeartbeatWatcher_Tick;
@@ -173,7 +194,7 @@ namespace XboxGamingBar
         private void HeartbeatWatcher_Tick(object sender, object e)
         {
             // If we got connected via some other path, shut down.
-            if (App.IsConnected)
+            if (App.IsConnected || isUnloading)
             {
                 heartbeatWatcherFailedRetries = 0;
                 StopHeartbeatWatcher();
@@ -182,25 +203,13 @@ namespace XboxGamingBar
             if (heartbeatWatcherReconnectInFlight) return;
 
             var (mtime, pid) = ReadHeartbeatSnapshot();
-            // Nothing there yet — keep polling quietly.
-            if (pid == 0 || mtime == 0) return;
-            // Same file we've already seen — the helper side isn't writing heartbeats.
-            // Either the process is gone (clean exits delete the file, so a leftover file
-            // means it didn't exit cleanly) or it's a zombie whose main loop died while
-            // other threads hold the mutex. Neither heals by waiting: after ~15 s of a
-            // frozen heartbeat, force-launch a replacement — its startup takeover kills a
-            // lingering zombie, and a genuinely dead helper just starts normally.
-            if (mtime == heartbeatWatcherLastMtimeTicks && pid == heartbeatWatcherLastPid)
+            bool changed = pid != 0 && mtime != 0 &&
+                (mtime != heartbeatWatcherLastMtimeTicks || pid != heartbeatWatcherLastPid);
+            if (heartbeatRelaunch.ShouldLaunch(changed))
             {
-                if (++heartbeatWatcherStaleTicks >= 5)
-                {
-                    heartbeatWatcherStaleTicks = 0;
-                    Logger.Warn("Helper heartbeat frozen for ~15s while disconnected — force-launching replacement helper");
-                    _ = LaunchHelperWithGuardsAsync("Heartbeat frozen while disconnected", forceLaunch: true);
-                }
-                return;
+                _ = LaunchHelperWithGuardsAsync("Heartbeat missing or frozen", forceLaunch: true);
             }
-            heartbeatWatcherStaleTicks = 0;
+            if (!changed) return;
 
             Logger.Info($"Heartbeat watcher detected helper activity (pid={pid}, mtime={mtime}); retrying pipe connect");
             heartbeatWatcherLastMtimeTicks = mtime;
@@ -242,7 +251,7 @@ namespace XboxGamingBar
                 {
                     heartbeatWatcherFailedRetries = 0;
                 }
-                else if (++heartbeatWatcherFailedRetries >= 3)
+                else if (heartbeatWatcherTimer != null && ++heartbeatWatcherFailedRetries >= 3)
                 {
                     heartbeatWatcherFailedRetries = 0;
                     Logger.Warn("Helper heartbeat fresh but pipe unreachable after 3 retries — force-launching replacement helper");
