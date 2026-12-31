@@ -549,7 +549,7 @@ namespace XboxGamingBar
                 else
                 {
                     session.Dispose();
-                    Logger.Warn($"Widget keep-alive extended execution DENIED ({reason}) — widget will suspend when no window is visible");
+                    Logger.Warn($"Widget keep-alive extended execution DENIED ({reason}) - widget will suspend when no window is visible");
                 }
             }
             catch (Exception ex)
@@ -560,7 +560,7 @@ namespace XboxGamingBar
 
         private void WidgetKeepAliveSession_Revoked(object sender, ExtendedExecutionRevokedEventArgs args)
         {
-            Logger.Warn($"Widget keep-alive extended execution revoked: {args.Reason} — widget may suspend until re-granted");
+            Logger.Warn($"Widget keep-alive extended execution revoked: {args.Reason} - widget may suspend until re-granted");
             try { widgetKeepAliveSession?.Dispose(); } catch { }
             widgetKeepAliveSession = null;
         }

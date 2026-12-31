@@ -5,7 +5,7 @@ distributes the following third-party components under their own terms.
 
 ---
 
-## VIIPER (`libviiper.dll`) — GNU General Public License v3.0
+## VIIPER (`libviiper.dll`) - GNU General Public License v3.0
 
 GoTweaks distributes `libviiper.dll`, which is built from a **fork of VIIPER**
 (originally by **Alia5**, https://github.com/Alia5/VIIPER) and is licensed under
@@ -16,14 +16,14 @@ the **GNU General Public License, version 3.0**.
 
 `libviiper.dll` is built from VIIPER's `./clib/` package, which statically links
 the GPL-3.0 core (device backends and USBIP server). It is therefore a GPL-3.0
-work — the MIT terms VIIPER offers for its *generated client libraries* do not
+work - the MIT terms VIIPER offers for its *generated client libraries* do not
 apply to this DLL.
 
 ### Written offer of source (GPL-3.0 §6)
 
 The complete corresponding source for the version of `libviiper.dll` shipped
-with this release of GoTweaks — including the fork's modifications and the
-build scripts used to produce it — is publicly available at:
+with this release of GoTweaks - including the fork's modifications and the
+build scripts used to produce it - is publicly available at:
 
   https://github.com/corando98/VIIPER
 

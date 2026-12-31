@@ -813,7 +813,7 @@ namespace XboxGamingBarHelper.Systems
                     // the next tick. Downgraded from Error to Debug so the
                     // helper log isn't noisy on every reboot while the OSD
                     // attaches.
-                    Logger.Debug("RTSS shared-memory segment not ready — game detection will retry next tick");
+                    Logger.Debug("RTSS shared-memory segment not ready - game detection will retry next tick");
                 }
                 catch (Exception e)
                 {

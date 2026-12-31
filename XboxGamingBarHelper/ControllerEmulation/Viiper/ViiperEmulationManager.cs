@@ -593,11 +593,11 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
             guideOnlyPhysicalXInputSlot = physical;
             if (physical < 0)
             {
-                Logger.Warn($"VIIPER guide-only: no Legion (VID:17EF) XInput slot found [{summary}] — rumble forwarding disabled");
+                Logger.Warn($"VIIPER guide-only: no Legion (VID:17EF) XInput slot found [{summary}] - rumble forwarding disabled");
             }
             else
             {
-                Logger.Info($"VIIPER guide-only: XInput slots [{summary}] — physical Legion=slot{physical}, rumble forwarded there");
+                Logger.Info($"VIIPER guide-only: XInput slots [{summary}] - physical Legion=slot{physical}, rumble forwarded there");
             }
         }
 
@@ -926,7 +926,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
             if (legionManager?.LegionOsReportingDisabled?.Value == true
                 && legionManager?.LegionGoDetected?.Value == true)
             {
-                Logger.Warn("VIIPER input source XInput is unavailable while OS reporting is disabled (04/0f vendor-exclusive) — using Legion Go HID for this session");
+                Logger.Warn("VIIPER input source XInput is unavailable while OS reporting is disabled (04/0f vendor-exclusive) - using Legion Go HID for this session");
                 return ViiperInputSourceKind.LegionHid;
             }
             return ViiperInputSourceKind.XInput;
@@ -1177,7 +1177,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                     }
                     else
                     {
-                        Logger.Warn($"VIIPER hot-swap recovery failed — no virtual device active.");
+                        Logger.Warn($"VIIPER hot-swap recovery failed - no virtual device active.");
                         activeDeviceId = 0;
                     }
                     return;

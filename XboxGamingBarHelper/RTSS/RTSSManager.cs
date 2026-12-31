@@ -520,7 +520,7 @@ namespace XboxGamingBarHelper.RTSS
             bool isRTSSRunning = RTSSHelper.IsRunning();
             if (isRTSSRunning && !rtssWasRunning)
             {
-                Logger.Info("RTSS became available — (re)initializing FPS limiter and re-applying FPS limit.");
+                Logger.Info("RTSS became available - (re)initializing FPS limiter and re-applying FPS limit.");
                 RTSSFPSLimiter.Initialize();
                 if (fpsLimit.Value > 0)
                 {

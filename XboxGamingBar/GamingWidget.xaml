@@ -551,7 +551,7 @@
                         <Border Style="{StaticResource CardStyle}">
                             <StackPanel>
                                 <TextBlock Text="First-time Setup" Style="{StaticResource CardTitleStyle}"/>
-                                <TextBlock Text="GoTweaks needs a few free companion tools for its full feature set. Install what you plan to use — this tab disappears once everything is in place (or hide it under System → Customization)."
+                                <TextBlock Text="GoTweaks needs a few free companion tools for its full feature set. Install what you plan to use. This tab disappears once everything is in place (or hide it under System → Customization)."
                                            Style="{StaticResource CardCaptionStyle}"
                                            TextWrapping="Wrap"/>
 
@@ -627,7 +627,7 @@
                         <Border Style="{StaticResource CardStyle}">
                             <StackPanel>
                                 <TextBlock Text="Personalize" Style="{StaticResource CardTitleStyle}"/>
-                                <TextBlock Text="Quick preferences — the full set lives under System → Customization"
+                                <TextBlock Text="Quick preferences. The full set lives under System → Customization"
                                            Style="{StaticResource CardCaptionStyle}" TextWrapping="Wrap"/>
                                 <Grid Margin="0,12,0,0">
                                     <Grid.ColumnDefinitions>
@@ -2917,10 +2917,10 @@
                                                FontSize="11"
                                                Foreground="#9AA0A6">
                                         <Run FontWeight="SemiBold" Foreground="#CFD2D6" Text="Windows"/>
-                                        <Run Text=" — uses the OS adaptive brightness service (ADAPTBRIGHT). Slow, opaque, single hard-coded curve, no learning."/>
+                                        <Run Text=": uses the OS adaptive brightness service (ADAPTBRIGHT). Slow, opaque, single hard-coded curve, no learning."/>
                                         <LineBreak/>
                                         <Run FontWeight="SemiBold" Foreground="#CFD2D6" Text="Helper (learns)"/>
-                                        <Run Text=" — reads the ALS directly. One-Euro-filtered lux signal, log lux → brightness curve, sustained-change requirement before reacting (won't twitch on transient flashes), direction-aware response (brightens quickly when entering a darker space, dims slowly to avoid flicker), smooth eased transitions instead of stepped jumps, lux-ratio override hold (your manual adjustment sticks until ambient changes by 2×). Each time you nudge the slider, the helper learns your preferred offset for that ambient range (six log-spaced lux buckets) and biases future predictions toward what you picked. Switching to Helper turns Windows ADAPTBRIGHT off so the two don't fight."/>
+                                        <Run Text=": reads the ALS directly. One-Euro-filtered lux signal, log lux → brightness curve, sustained-change requirement before reacting (won't twitch on transient flashes), direction-aware response (brightens quickly when entering a darker space, dims slowly to avoid flicker), smooth eased transitions instead of stepped jumps, lux-ratio override hold (your manual adjustment sticks until ambient changes by 2×). Each time you nudge the slider, the helper learns your preferred offset for that ambient range (six log-spaced lux buckets) and biases future predictions toward what you picked. Switching to Helper turns Windows ADAPTBRIGHT off so the two don't fight."/>
                                     </TextBlock>
                                 </StackPanel>
                             </StackPanel>
@@ -3024,7 +3024,7 @@
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                         <TextBlock Text="Fluid Motion Frames" Style="{StaticResource CardTitleStyle}"/>
-                                        <TextBlock Text="Frame generation — global setting; AMD Adrenalin per-game profiles override this"
+                                        <TextBlock Text="Frame generation (global setting); AMD Adrenalin per-game profiles override this"
                                                    Style="{StaticResource CardCaptionStyle}"
                                                    TextWrapping="Wrap"/>
                                     </StackPanel>
@@ -5094,7 +5094,7 @@
                                                 <StackPanel>
                                                     <TextBlock Text="Live gyro readings" FontSize="12" Foreground="#AAAAAA" Margin="0,0,0,4"/>
                                                     <TextBlock x:Name="ViiperStickGyroLiveReadingsText"
-                                                               Text="(no data — check that CE is enabled and gyro is active)"
+                                                               Text="(no data: check that CE is enabled and gyro is active)"
                                                                FontSize="11" FontFamily="Consolas" Foreground="#7FBFFF"
                                                                TextWrapping="Wrap"/>
                                                 </StackPanel>
@@ -5230,7 +5230,7 @@
                                             <ComboBoxItem Content="Open Xbox Game Bar (Win+G)" Tag="GameBar"/>
                                         </ComboBox>
                                         <TextBlock x:Name="ViiperLegionLDisabledHint"
-                                                   Text="Legion L is disabled in Special Remapping — set it to &quot;Guide&quot; to route the Xbox button through the emulated device."
+                                                   Text="Legion L is disabled in Special Remapping. Set it to &quot;Guide&quot; to route the Xbox button through the emulated device."
                                                    FontSize="11"
                                                    Foreground="#FFB060"
                                                    TextWrapping="Wrap"
@@ -5292,7 +5292,7 @@
                                                 <TextBlock Text="Mirror emulated lightbar to stick lights"
                                                            FontSize="13"
                                                            Foreground="#CCCCCC"/>
-                                                <TextBlock Text="DualShock 4 / DualSense Edge only — when on, game-driven LED color overrides the picker color you chose for the Legion Go sticks. Off keeps your saved stick color."
+                                                <TextBlock Text="DualShock 4 / DualSense Edge only. When on, game-driven LED color overrides the picker color you chose for the Legion Go sticks. Off keeps your saved stick color."
                                                            FontSize="11"
                                                            Foreground="#888888"
                                                            TextWrapping="Wrap"
@@ -7517,7 +7517,7 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Grid.Column="0" Text="Firmware" FontSize="11" Foreground="#888888"/>
                                         <TextBlock Grid.Column="1" x:Name="LegionControllerFirmwareText"
-                                                   Text="—" FontSize="11" Foreground="#FFFFFF"
+                                                   Text="-" FontSize="11" Foreground="#FFFFFF"
                                                    HorizontalAlignment="Right"/>
                                     </Grid>
 
@@ -7528,7 +7528,7 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Grid.Column="0" Text="MCU" FontSize="11" Foreground="#888888"/>
                                         <TextBlock Grid.Column="1" x:Name="LegionControllerMcuFirmwareText"
-                                                   Text="—" FontSize="11" Foreground="#FFFFFF"
+                                                   Text="-" FontSize="11" Foreground="#FFFFFF"
                                                    HorizontalAlignment="Right"/>
                                     </Grid>
 
@@ -7540,7 +7540,7 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Grid.Column="0" Text="Stick light" FontSize="11" Foreground="#888888"/>
                                         <TextBlock Grid.Column="1" x:Name="LegionControllerLightText"
-                                                   Text="—" FontSize="11" Foreground="#FFFFFF"
+                                                   Text="-" FontSize="11" Foreground="#FFFFFF"
                                                    HorizontalAlignment="Right" Margin="0,0,8,0"/>
                                         <Border Grid.Column="2" x:Name="LegionControllerLightSwatch"
                                                 Width="14" Height="14" CornerRadius="3"
@@ -7555,7 +7555,7 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Grid.Column="0" Text="Vibration" FontSize="11" Foreground="#888888"/>
                                         <TextBlock Grid.Column="1" x:Name="LegionControllerVibrationText"
-                                                   Text="—" FontSize="11" Foreground="#FFFFFF"
+                                                   Text="-" FontSize="11" Foreground="#FFFFFF"
                                                    HorizontalAlignment="Right"/>
                                     </Grid>
 
@@ -7566,7 +7566,7 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Grid.Column="0" Text="Touchpad" FontSize="11" Foreground="#888888"/>
                                         <TextBlock Grid.Column="1" x:Name="LegionControllerTouchpadText"
-                                                   Text="—" FontSize="11" Foreground="#FFFFFF"
+                                                   Text="-" FontSize="11" Foreground="#FFFFFF"
                                                    HorizontalAlignment="Right"/>
                                     </Grid>
                                 </StackPanel>
@@ -9509,7 +9509,7 @@
                                             HorizontalAlignment="Stretch"
                                             Click="LegionCalibrateGyroButton_Click"/>
                                     <TextBlock x:Name="LegionCalibrateGyroStatus"
-                                               Text="Hold the controllers still and press the button — bias is captured by the controller firmware."
+                                               Text="Hold the controllers still and press the button. Bias is captured by the controller firmware."
                                                FontSize="11"
                                                Foreground="#888888"
                                                TextWrapping="Wrap"
@@ -10008,11 +10008,11 @@
                                             <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
                                         <TextBlock Grid.Row="0" Grid.Column="0" Text="Machine type" FontSize="13" Foreground="#AAAAAA"/>
-                                        <TextBlock Grid.Row="0" Grid.Column="1" x:Name="DriverUpdatesMachineType" Text="—" FontSize="13" Foreground="#E0E0E0"/>
+                                        <TextBlock Grid.Row="0" Grid.Column="1" x:Name="DriverUpdatesMachineType" Text="-" FontSize="13" Foreground="#E0E0E0"/>
                                         <TextBlock Grid.Row="1" Grid.Column="0" Text="Model" FontSize="13" Foreground="#AAAAAA" Margin="0,4,0,0"/>
-                                        <TextBlock Grid.Row="1" Grid.Column="1" x:Name="DriverUpdatesModel" Text="—" FontSize="13" Foreground="#E0E0E0" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                        <TextBlock Grid.Row="1" Grid.Column="1" x:Name="DriverUpdatesModel" Text="-" FontSize="13" Foreground="#E0E0E0" Margin="0,4,0,0" TextWrapping="Wrap"/>
                                         <TextBlock Grid.Row="2" Grid.Column="0" Text="Installed BIOS" FontSize="13" Foreground="#AAAAAA" Margin="0,4,0,0"/>
-                                        <TextBlock Grid.Row="2" Grid.Column="1" x:Name="DriverUpdatesBios" Text="—" FontSize="13" Foreground="#E0E0E0" Margin="0,4,0,0"/>
+                                        <TextBlock Grid.Row="2" Grid.Column="1" x:Name="DriverUpdatesBios" Text="-" FontSize="13" Foreground="#E0E0E0" Margin="0,4,0,0"/>
                                     </Grid>
 
                                     <!-- Actions row -->

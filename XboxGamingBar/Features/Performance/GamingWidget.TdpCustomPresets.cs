@@ -444,7 +444,7 @@ namespace XboxGamingBar
                 NewPresetTDPBoostCheckBox.IsChecked = false;
             }
 
-            Logger.Info($"Added new preset: {name} ({tdpWatts}W, Boost={tdpBoostEnabled}) — selected at index {newPresetIndex}");
+            Logger.Info($"Added new preset: {name} ({tdpWatts}W, Boost={tdpBoostEnabled}) - selected at index {newPresetIndex}");
         }
 
         private void EditPresetCancelButton_Click(object sender, RoutedEventArgs e)
@@ -519,7 +519,7 @@ namespace XboxGamingBar
                 }
             }
 
-            Logger.Info($"Updated preset: {updatedPreset.Name} ({updatedPreset.TdpWatts}W, Boost={updatedPreset.TdpBoostEnabled}){(editingActivePreset ? " — re-applied (active)" : "")}");
+            Logger.Info($"Updated preset: {updatedPreset.Name} ({updatedPreset.TdpWatts}W, Boost={updatedPreset.TdpBoostEnabled}){(editingActivePreset ? " - re-applied (active)" : "")}");
 
             // Close dialog
             EditPresetCancelButton_Click(sender, e);

@@ -836,7 +836,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                 }
             }
             string slots = connected.Count == 0 ? "(none)" : string.Join(",", connected);
-            Logger.Info($"DetectPhysicalXInputIndex: connectedSlots=[{slots}], picked={(picked ? pick.ToString() : "0 (default — none connected)")}");
+            Logger.Info($"DetectPhysicalXInputIndex: connectedSlots=[{slots}], picked={(picked ? pick.ToString() : "0 (default - none connected)")}");
             return picked ? pick : 0u;
         }
 
@@ -1995,7 +1995,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                             if (!xinputLossNeutralized)
                             {
                                 xinputLossNeutralized = true;
-                                Logger.Info($"XInput device {physicalIndex} unreadable (rc=0x{rc:X8}) — neutralizing virtual pad until it returns");
+                                Logger.Info($"XInput device {physicalIndex} unreadable (rc=0x{rc:X8}) - neutralizing virtual pad until it returns");
                                 try { ClearInputState(); } catch { }
                             }
                             if (errorCount++ < 5 && Logger.IsDebugEnabled)

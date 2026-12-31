@@ -998,7 +998,7 @@ namespace XboxGamingBar
                 // exception and fail-fasts the whole Game Bar process — the widget
                 // "dies after a game ends" with no log. Better to land in a
                 // partially-loaded UI state than to take down the process.
-                Logger.Error(ex, $"LoadProfileSettings failed for profile '{profileName}' — continuing with partially applied settings");
+                Logger.Error(ex, $"LoadProfileSettings failed for profile '{profileName}' - continuing with partially applied settings");
             }
             finally
             {

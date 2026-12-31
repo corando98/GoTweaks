@@ -254,7 +254,7 @@ namespace XboxGamingBar
                 else if (heartbeatWatcherTimer != null && ++heartbeatWatcherFailedRetries >= 3)
                 {
                     heartbeatWatcherFailedRetries = 0;
-                    Logger.Warn("Helper heartbeat fresh but pipe unreachable after 3 retries — force-launching replacement helper");
+                    Logger.Warn("Helper heartbeat fresh but pipe unreachable after 3 retries - force-launching replacement helper");
                     try
                     {
                         await LaunchHelperWithGuardsAsync("Heartbeat fresh but pipe wedged", forceLaunch: true);

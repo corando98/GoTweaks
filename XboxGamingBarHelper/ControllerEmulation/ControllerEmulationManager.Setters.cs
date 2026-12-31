@@ -75,7 +75,7 @@ namespace XboxGamingBarHelper.ControllerEmulation
                     // Grace period: give the user time to set the device down
                     // / let go of the controller after clicking. Publish a
                     // countdown so the UI shows when actual capture begins.
-                    Logger.Info($"JSL gyro calibration: place device flat — capture starts in {GracePeriodMs / 1000}s...");
+                    Logger.Info($"JSL gyro calibration: place device flat - capture starts in {GracePeriodMs / 1000}s...");
                     var graceSw = System.Diagnostics.Stopwatch.StartNew();
                     while (graceSw.ElapsedMilliseconds < GracePeriodMs)
                     {
@@ -321,7 +321,7 @@ namespace XboxGamingBarHelper.ControllerEmulation
                 LocalSettingsHelper.SetValue(JslCalibKeyZ, zOffset);
                 LocalSettingsHelper.SetValue(JslCalibKeyW, weight);
                 Logger.Info($"JSL gyro calibration {(ok ? "complete" : "captured low-confidence result")}: " +
-                            $"offset=({xOffset:F3}, {yOffset:F3}, {zOffset:F3}) weight={weight} — persisted.");
+                            $"offset=({xOffset:F3}, {yOffset:F3}, {zOffset:F3}) weight={weight} - persisted.");
             }
             catch (Exception ex)
             {
@@ -343,7 +343,7 @@ namespace XboxGamingBarHelper.ControllerEmulation
                 LocalSettingsHelper.TryGetValue(JslCalibKeyW, out int weight);
                 if (!hasX || !hasY || !hasZ)
                 {
-                    Logger.Info("JSL gyro calibration: no saved offset — JSL runs uncorrected until user calibrates.");
+                    Logger.Info("JSL gyro calibration: no saved offset - JSL runs uncorrected until user calibrates.");
                     return;
                 }
 

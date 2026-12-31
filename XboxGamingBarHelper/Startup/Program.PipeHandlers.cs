@@ -176,7 +176,7 @@ namespace XboxGamingBarHelper
                     {
                         Logger.Warn($"Pipe: HideAppWindow threw: {ex.Message}");
                     }
-                    Logger.Info($"Pipe: HideAppWindow request — hidden={hidden}");
+                    Logger.Info($"Pipe: HideAppWindow request - hidden={hidden}");
                     return;
                 }
 
@@ -193,7 +193,7 @@ namespace XboxGamingBarHelper
                     {
                         Logger.Warn($"Pipe: ShowAppWindow threw: {ex.Message}");
                     }
-                    Logger.Info($"Pipe: ShowAppWindow request — shown={shown}");
+                    Logger.Info($"Pipe: ShowAppWindow request - shown={shown}");
                     return;
                 }
 
@@ -512,7 +512,7 @@ namespace XboxGamingBarHelper
                             responseMsg.RequestId = pipeMsg.RequestId;
                             pipeServer.SendMessage(responseMsg.ToJson());
                         }
-                        Logger.Info($"Pipe: CheckDriverUpdates — MT={probe.MachineTypeCode}, BIOS={probe.BiosVersion}, live={probe.LiveFetchSucceeded}, count={probe.Drivers.Count}");
+                        Logger.Info($"Pipe: CheckDriverUpdates - MT={probe.MachineTypeCode}, BIOS={probe.BiosVersion}, live={probe.LiveFetchSucceeded}, count={probe.Drivers.Count}");
 
                         // Log each entry flagged UpdateAvailable so we can debug "up to date but
                         // flagged outdated" reports without round-tripping with the user for
@@ -736,7 +736,7 @@ namespace XboxGamingBarHelper
                         if (performanceManager != null && !performanceManager.IsAutoTDPActive)
                         {
                             int currentTdp = performanceManager.TDP.Value;
-                            Logger.Info($"Pipe: ReapplyTDP request — re-pushing current {currentTdp}W to hardware");
+                            Logger.Info($"Pipe: ReapplyTDP request - re-pushing current {currentTdp}W to hardware");
                             performanceManager.SetTDP(currentTdp);
                         }
                     }
@@ -1095,7 +1095,7 @@ namespace XboxGamingBarHelper
                                 int count = xs.Count;
                                 if (count < 8)
                                 {
-                                    Logger.Warn($"Pipe: CalibrateGyroBias capture insufficient samples ({count}) — leaving bias unchanged. Are the controllers attached and producing input?");
+                                    Logger.Warn($"Pipe: CalibrateGyroBias capture insufficient samples ({count}) - leaving bias unchanged. Are the controllers attached and producing input?");
                                     SendGyroBiasOffsetToWidget(); // still push so widget can show "not calibrated"
                                     return;
                                 }
@@ -1111,7 +1111,7 @@ namespace XboxGamingBarHelper
                                 int maxDropped = Math.Max(sx.Dropped, Math.Max(sy.Dropped, sz.Dropped));
                                 if (maxDropped * 4 > count)
                                 {
-                                    Logger.Warn($"Pipe: CalibrateGyroBias rejected — too many outliers (X dropped={sx.Dropped} Y={sy.Dropped} Z={sz.Dropped} of {count}). Was the device actually still?");
+                                    Logger.Warn($"Pipe: CalibrateGyroBias rejected - too many outliers (X dropped={sx.Dropped} Y={sy.Dropped} Z={sz.Dropped} of {count}). Was the device actually still?");
                                     SendGyroBiasOffsetToWidget();
                                     return;
                                 }

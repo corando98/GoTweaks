@@ -467,7 +467,7 @@ namespace XboxGamingBarHelper.AMD
             }
             catch (System.Exception ex)
             {
-                Logger.Warn($"AFMF v1 wrapper init threw {ex.GetType().Name}: {ex.Message} — extended controls unavailable");
+                Logger.Warn($"AFMF v1 wrapper init threw {ex.GetType().Name}: {ex.Message} - extended controls unavailable");
             }
 
             // ADLX 1.5+: VGM (Variable Graphics Memory) probe — DISABLED in 2093 after
@@ -685,7 +685,7 @@ namespace XboxGamingBarHelper.AMD
                         // (not a catchable .NET exception).
                         if (_disposed)
                         {
-                            Logger.Debug("RSR cold-boot retry aborted — AMDManager disposed.");
+                            Logger.Debug("RSR cold-boot retry aborted - AMDManager disposed.");
                             return;
                         }
                         try
@@ -695,7 +695,7 @@ namespace XboxGamingBarHelper.AMD
                                 continue;
                             }
 
-                            Logger.Info($"RSR Supported flipped to true on cold-boot retry after ~{delay}ms — refreshing widget state.");
+                            Logger.Info($"RSR Supported flipped to true on cold-boot retry after ~{delay}ms - refreshing widget state.");
                             amdRadeonSuperResolutionSupported.SetValue(true);
 
                             bool isEnabledNow = amdRadeonSuperResolutionSetting.IsEnabled();
@@ -758,7 +758,7 @@ namespace XboxGamingBarHelper.AMD
             {
                 adlxInitTimedOut = true;
                 adlxInitializeResult = ADLX_RESULT.ADLX_FAIL;
-                Logger.Error($"ADLX init did not complete within {AdlxInitTimeoutMs}ms — abandoning the init thread (likely a native driver probe hang, e.g. Legion Go S / Z2 Go FMF, issue #90). AMD features disabled; the helper continues so the Legion tab, TDP, and everything non-AMD still work.");
+                Logger.Error($"ADLX init did not complete within {AdlxInitTimeoutMs}ms - abandoning the init thread (likely a native driver probe hang, e.g. Legion Go S / Z2 Go FMF, issue #90). AMD features disabled; the helper continues so the Legion tab, TDP, and everything non-AMD still work.");
                 return;
             }
 
@@ -1073,7 +1073,7 @@ namespace XboxGamingBarHelper.AMD
             }
             catch (Exception ex)
             {
-                Logger.Warn($"TryGetCurrentGpuMetrics: ADLX call threw — {ex.GetType().Name}: {ex.Message}");
+                Logger.Warn($"TryGetCurrentGpuMetrics: ADLX call threw - {ex.GetType().Name}: {ex.Message}");
                 return false;
             }
             finally

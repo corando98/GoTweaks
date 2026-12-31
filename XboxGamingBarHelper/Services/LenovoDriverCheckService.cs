@@ -152,7 +152,7 @@ namespace XboxGamingBarHelper.Services
             if (urls == null || urls.Count == 0)
                 return "{\"success\":false,\"total\":0,\"launched\":0,\"message\":\"No URLs.\"}";
 
-            Logger.Info($"BatchInstallAsync: starting — {urls.Count} url(s)");
+            Logger.Info($"BatchInstallAsync: starting - {urls.Count} url(s)");
 
             // Phase 1: parallel download (throttled to 4).
             var downloadSemaphore = new SemaphoreSlim(4);
@@ -203,7 +203,7 @@ namespace XboxGamingBarHelper.Services
                 }
                 catch (Exception ex)
                 {
-                    Logger.Warn($"BatchInstallAsync: launch failed for {path} — {ex.Message}");
+                    Logger.Warn($"BatchInstallAsync: launch failed for {path} - {ex.Message}");
                 }
             }
 
@@ -322,7 +322,7 @@ namespace XboxGamingBarHelper.Services
             }
             catch (Exception ex)
             {
-                Logger.Warn($"InstallDriverAsync: download failed — {ex.Message}");
+                Logger.Warn($"InstallDriverAsync: download failed - {ex.Message}");
                 return "{\"success\":false,\"message\":\"Download failed: " + ex.Message.Replace("\"", "'") + "\"}";
             }
 
@@ -349,7 +349,7 @@ namespace XboxGamingBarHelper.Services
             }
             catch (Exception ex)
             {
-                Logger.Warn($"InstallDriverAsync: launch failed — {ex.Message}");
+                Logger.Warn($"InstallDriverAsync: launch failed - {ex.Message}");
                 return "{\"success\":false,\"message\":\"Launch failed: " + ex.Message.Replace("\"", "'") + "\"}";
             }
 
@@ -479,7 +479,7 @@ namespace XboxGamingBarHelper.Services
 
             if (packages == null || packages.Count == 0)
             {
-                Logger.Info($"Lenovo driver catalog: pcsupport returned 0 AND no LSU catalog for MT {machineTypeCode} — user can use the Open Driver Page button.");
+                Logger.Info($"Lenovo driver catalog: pcsupport returned 0 AND no LSU catalog for MT {machineTypeCode} - user can use the Open Driver Page button.");
                 return entries;
             }
 
@@ -534,7 +534,7 @@ namespace XboxGamingBarHelper.Services
                 try { doc = XDocument.Parse(body); }
                 catch (Exception ex)
                 {
-                    Logger.Warn($"Lenovo driver catalog: parse failed for {url} — {ex.Message}");
+                    Logger.Warn($"Lenovo driver catalog: parse failed for {url} - {ex.Message}");
                     return null;
                 }
                 var packages = doc.Root?.Elements("package").ToList() ?? new List<XElement>();
@@ -543,7 +543,7 @@ namespace XboxGamingBarHelper.Services
             }
             catch (Exception ex)
             {
-                Logger.Warn($"Lenovo driver catalog: fetch failed for {url} — {ex.GetType().Name}: {ex.Message}");
+                Logger.Warn($"Lenovo driver catalog: fetch failed for {url} - {ex.GetType().Name}: {ex.Message}");
                 return null;
             }
         }
@@ -689,7 +689,7 @@ namespace XboxGamingBarHelper.Services
             }
             catch (Exception ex)
             {
-                Logger.Warn($"pcsupport API: request failed — {ex.GetType().Name}: {ex.Message}");
+                Logger.Warn($"pcsupport API: request failed - {ex.GetType().Name}: {ex.Message}");
                 return entries;
             }
             if (string.IsNullOrWhiteSpace(body)) return entries;
@@ -720,7 +720,7 @@ namespace XboxGamingBarHelper.Services
             }
             catch (Exception ex)
             {
-                Logger.Warn($"pcsupport API: JSON parse failed — {ex.Message}");
+                Logger.Warn($"pcsupport API: JSON parse failed - {ex.Message}");
             }
             return entries;
         }

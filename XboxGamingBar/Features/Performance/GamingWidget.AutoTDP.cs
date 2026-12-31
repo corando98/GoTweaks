@@ -683,7 +683,7 @@ namespace XboxGamingBar
             string titleName = string.IsNullOrWhiteSpace(gameName) ? "Current game" : gameName;
             if (hasLearned)
             {
-                AutoTDPLearnedSummaryText.Text = $"{titleName} — {learnedTDP}W @ {targetFPS} FPS (conf {confidence:P0}, samples {stableCount})";
+                AutoTDPLearnedSummaryText.Text = $"{titleName}: {learnedTDP}W @ {targetFPS} FPS (conf {confidence:P0}, samples {stableCount})";
                 if (!string.IsNullOrWhiteSpace(lastUpdated))
                 {
                     AutoTDPLearnedSummaryText.Text += $" • {lastUpdated}";

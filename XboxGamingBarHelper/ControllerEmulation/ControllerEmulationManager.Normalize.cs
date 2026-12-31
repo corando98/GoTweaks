@@ -760,7 +760,7 @@ namespace XboxGamingBarHelper.ControllerEmulation
             StopForwarding(preserveSuppression: true);
             suppressionPausedForGameBar = false;
             suppressionPauseUntilTicksUtc = 0;
-            Logger.Info($"Controller emulation apply ({reason}): legacy forwarding retired — VIIPER handles emulation (source={gyroSource}, mode={mode})");
+            Logger.Info($"Controller emulation apply ({reason}): legacy forwarding retired - VIIPER handles emulation (source={gyroSource}, mode={mode})");
         }
 
         private void ApplySuppressionConfiguration(string reason)

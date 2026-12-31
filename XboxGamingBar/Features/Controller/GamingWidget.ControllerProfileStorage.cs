@@ -61,7 +61,7 @@ namespace XboxGamingBar
             catch (Exception ex)
             {
                 int len = (value as string)?.Length ?? -1;
-                Logger.Error($"Failed to store setting '{key}'{(len >= 0 ? $" ({len} chars)" : "")}: {ex.Message} — skipped, previous stored value retained");
+                Logger.Error($"Failed to store setting '{key}'{(len >= 0 ? $" ({len} chars)" : "")}: {ex.Message} - skipped, previous stored value retained");
             }
         }
 
@@ -440,10 +440,10 @@ namespace XboxGamingBar
             // than defaulting to the first list entry.
             if (_buttonSystemActionIds.TryGetValue(buttonName, out int known))
             {
-                Logger.Info($"SystemActionIdFromCombo({buttonName}): combo not realized — preserving stored action {known}");
+                Logger.Info($"SystemActionIdFromCombo({buttonName}): combo not realized - preserving stored action {known}");
                 return known;
             }
-            Logger.Warn($"SystemActionIdFromCombo({buttonName}): no combo and no stored action — defaulting to {SystemActionIds[0]}");
+            Logger.Warn($"SystemActionIdFromCombo({buttonName}): no combo and no stored action - defaulting to {SystemActionIds[0]}");
             return SystemActionIds[0];
         }
 

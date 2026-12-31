@@ -375,14 +375,14 @@ namespace XboxGamingBar
                             }
                             else
                             {
-                                Logger.Warn($"Settings file at {sourcePath} failed to parse twice — skipping fallback save to avoid clobbering helper-owned keys");
+                                Logger.Warn($"Settings file at {sourcePath} failed to parse twice - skipping fallback save to avoid clobbering helper-owned keys");
                                 return;
                             }
                         }
                     }
                     catch (Exception ex)
                     {
-                        Logger.Warn($"Read of {sourcePath} failed ({ex.Message}) — skipping fallback save");
+                        Logger.Warn($"Read of {sourcePath} failed ({ex.Message}) - skipping fallback save");
                         return;
                     }
                 }

@@ -565,7 +565,7 @@ namespace XboxGamingBarHelper.ControllerEmulation
                 }
                 catch (Exception ex)
                 {
-                    Logger.Warn($"ControllerEmulationManager: deferred startup apply failed — {ex.Message}");
+                    Logger.Warn($"ControllerEmulationManager: deferred startup apply failed - {ex.Message}");
                 }
                 finally
                 {

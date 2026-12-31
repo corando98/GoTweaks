@@ -356,7 +356,7 @@ namespace XboxGamingBarHelper
                     }
                     if (ElevationBootstrapper.IsRunningAsAdmin())
                     {
-                        Logger.Warn("Peer helper is alive but its pipe is unreachable — assuming wedged; killing it and taking over.");
+                        Logger.Warn("Peer helper is alive but its pipe is unreachable - assuming wedged; killing it and taking over.");
                         if (!TryKillWedgedIncumbent())
                         {
                             Logger.Error("Could not remove wedged peer helper. Exiting.");
@@ -368,12 +368,12 @@ namespace XboxGamingBarHelper
                     {
                         // Only peers predating this launcher were present for the failed probe.
                         recoveryCutoff = Process.GetCurrentProcess().StartTime.ToUniversalTime().Ticks;
-                        Logger.Warn("Peer helper is alive but its pipe is unreachable — wedged; deferring takeover to the elevated relaunch.");
+                        Logger.Warn("Peer helper is alive but its pipe is unreachable - wedged; deferring takeover to the elevated relaunch.");
                     }
                 }
                 else
                 {
-                    Logger.Info("Peer helper exited during wait — proceeding with startup (takeover after kill/restart).");
+                    Logger.Info("Peer helper exited during wait - proceeding with startup (takeover after kill/restart).");
                 }
             }
 
@@ -399,7 +399,7 @@ namespace XboxGamingBarHelper
             {
                 try
                 {
-                    Logger.Warn("ProcessExit fired — releasing EC fan + HidHide suppression + VIIPER bus before shutdown");
+                    Logger.Warn("ProcessExit fired - releasing EC fan + HidHide suppression + VIIPER bus before shutdown");
                     // Flush any pending debounced GameProfile writes (global.xml etc, 250ms debounce
                     // in Shared/Data/GameProfile.cs) - without this a TDP change made just before an
                     // update/exit-triggered Environment.Exit(0) is silently lost and the profile
@@ -419,7 +419,7 @@ namespace XboxGamingBarHelper
             {
                 try
                 {
-                    Logger.Error($"UnhandledException — releasing EC fan + HidHide suppression + VIIPER bus. Exception: {e.ExceptionObject}");
+                    Logger.Error($"UnhandledException - releasing EC fan + HidHide suppression + VIIPER bus. Exception: {e.ExceptionObject}");
                     try { Shared.Data.GameProfile.FlushAllPendingWrites(); }
                     catch (Exception ex) { Logger.Warn($"UnhandledException FlushAllPendingWrites threw: {ex.Message}"); }
                     legionManager?.EmergencyReleaseFanOverride();
@@ -602,7 +602,7 @@ namespace XboxGamingBarHelper
                     return;
                 }
 
-                Logger.Warn("Incumbent helper holds the mutex but its pipe is unreachable — assuming wedged; attempting takeover");
+                Logger.Warn("Incumbent helper holds the mutex but its pipe is unreachable - assuming wedged; attempting takeover");
                 if (!TryKillWedgedIncumbent())
                 {
                     Logger.Error("Could not remove wedged incumbent helper. Exiting.");
@@ -793,7 +793,7 @@ namespace XboxGamingBarHelper
                 // brief overlap is intentional and harmless.
                 if (IsSetupInProgress())
                 {
-                    Logger.Info($"Peer(s) found ({string.Join(",", foundPids)}) but setup-in-progress mutex is held — proceeding with normal startup (setup-side handoff)");
+                    Logger.Info($"Peer(s) found ({string.Join(",", foundPids)}) but setup-in-progress mutex is held - proceeding with normal startup (setup-side handoff)");
                     return false;
                 }
 
@@ -1250,7 +1250,7 @@ namespace XboxGamingBarHelper
                 }
                 catch { /* fall back to "0.0.0.0" default */ }
             }
-            Logger.Info($"GoTweaks Helper starting v{helperVersion} — writing initial heartbeat");
+            Logger.Info($"GoTweaks Helper starting v{helperVersion} - writing initial heartbeat");
             WriteHeartbeat();
 
             // One-time migration: clear the short-lived LegionCustomTDPFast/Peak keys shipped in
@@ -2123,7 +2123,7 @@ namespace XboxGamingBarHelper
                         {
                             var result = await Services.LenovoDriverCheckService.CheckAsync();
                             int updateCount = result?.Drivers?.Count(d => d.UpdateStatus == Services.DriverUpdateStatus.UpdateAvailable) ?? 0;
-                            Logger.Info($"Startup driver probe complete — {updateCount} update(s) available out of {result?.Drivers?.Count ?? 0} total");
+                            Logger.Info($"Startup driver probe complete - {updateCount} update(s) available out of {result?.Drivers?.Count ?? 0} total");
                             // Mirror the per-update diagnostic from the CheckDriverUpdates pipe
                             // handler so users don't have to click "Check for updates" in the
                             // widget to get matchedDevice/matchedProvider/matchScore data into

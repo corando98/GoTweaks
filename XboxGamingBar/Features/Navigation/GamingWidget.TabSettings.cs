@@ -246,7 +246,7 @@ namespace XboxGamingBar
             if (visible.Count == 0) return;
 
             var target = visible[0];
-            Logger.Info($"Active tab '{checkedPill.Tag}' no longer visible — switching to '{target.Tag}'");
+            Logger.Info($"Active tab '{checkedPill.Tag}' no longer visible - switching to '{target.Tag}'");
             ArmUserNavIntent(target.Tag as string);
             target.IsChecked = true;
         }

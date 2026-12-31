@@ -239,7 +239,7 @@ namespace XboxGamingBarHelper.Services
                         {
                             WriteProcessorStateValue(Windows.PowerGuids.GUID_PROCESSOR_THROTTLE_MAX, Windows.PowerGuids.GUID_PROCESSOR_THROTTLE_MAX1, false, _restoreData.OriginalMaxCpuStateDC.Value);
                         }
-                        Logger.Info($"Restored Max CPU State to original values (AC={_restoreData.OriginalMaxCpuStateAC}, DC={_restoreData.OriginalMaxCpuStateDC}) — feature retired");
+                        Logger.Info($"Restored Max CPU State to original values (AC={_restoreData.OriginalMaxCpuStateAC}, DC={_restoreData.OriginalMaxCpuStateDC}) - feature retired");
                     }
 
                     if (_restoreData.MinCpuStateSaved && _restoreData.OriginalMinCpuStateAC.HasValue)
@@ -249,7 +249,7 @@ namespace XboxGamingBarHelper.Services
                         {
                             WriteProcessorStateValue(Windows.PowerGuids.GUID_PROCESSOR_THROTTLE_MIN, Windows.PowerGuids.GUID_PROCESSOR_THROTTLE_MIN1, false, _restoreData.OriginalMinCpuStateDC.Value);
                         }
-                        Logger.Info($"Restored Min CPU State to original values (AC={_restoreData.OriginalMinCpuStateAC}, DC={_restoreData.OriginalMinCpuStateDC}) — feature retired");
+                        Logger.Info($"Restored Min CPU State to original values (AC={_restoreData.OriginalMinCpuStateAC}, DC={_restoreData.OriginalMinCpuStateDC}) - feature retired");
                     }
 
                     var scheme = PowerManager.GetActiveScheme();

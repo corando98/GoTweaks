@@ -66,7 +66,7 @@ namespace XboxGamingBarHelper.Services
                 using var response = await _http.GetAsync(url);
                 if (!response.IsSuccessStatusCode)
                 {
-                    Logger.Info($"GoTweaks update check: GitHub returned HTTP {(int)response.StatusCode} — assuming up to date");
+                    Logger.Info($"GoTweaks update check: GitHub returned HTTP {(int)response.StatusCode} - assuming up to date");
                     _lastResult = result;
                     return result;
                 }
@@ -241,7 +241,7 @@ namespace XboxGamingBarHelper.Services
                 };
                 Process.Start(psi);
                 Logger.Info($"GoTweaks update install started via PowerShell for {target}");
-                return "{\"success\":true,\"message\":\"Installing update — the widget will reload when finished.\"}";
+                return "{\"success\":true,\"message\":\"Installing update. The widget will reload when finished.\"}";
             }
             catch (Exception ex)
             {

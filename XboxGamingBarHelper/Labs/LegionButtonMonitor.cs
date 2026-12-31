@@ -1778,7 +1778,7 @@ namespace XboxGamingBarHelper.Labs
                     // (phase 2). If neither VIIPER tier took the press, the
                     // guide-only pad is offline (usbip missing) and the setup
                     // banner is already telling the user what to install.
-                    Logger.Warn($"LegionButtonMonitor: No virtual pad available for scroll XboxGuide ({actionName}) — is usbip-win2 installed?");
+                    Logger.Warn($"LegionButtonMonitor: No virtual pad available for scroll XboxGuide ({actionName}) - is usbip-win2 installed?");
                     break;
 
                 case LegionButtonAction.KeyboardShortcut:
@@ -2525,7 +2525,7 @@ namespace XboxGamingBarHelper.Labs
         {
             if (!left && !right)
             {
-                Logger.Warn("LegionButtonMonitor.CalibrateGyro called with no target — skipping");
+                Logger.Warn("LegionButtonMonitor.CalibrateGyro called with no target - skipping");
                 return false;
             }
             var handle = hidHandle;
@@ -2869,7 +2869,7 @@ namespace XboxGamingBarHelper.Labs
                                         // ~300ms init+settle and go straight to the fallback.
                                         MarkInitFutile(vendorId, productId);
                                     }
-                                    Logger.Warn($"LegionButtonMonitor: Using fallback (detached) layout — {reason}");
+                                    Logger.Warn($"LegionButtonMonitor: Using fallback (detached) layout - {reason}");
                                     isDetachedMode = true;
                                     currentButtonByte = BUTTON_BYTE_DETACHED;
                                     Logger.Info($"LegionButtonMonitor: Probe success (fallback/uninitialized mode) - {bytesRead} bytes, header: 04:3C:74, btn byte: {currentButtonByte}");
@@ -3094,7 +3094,7 @@ namespace XboxGamingBarHelper.Labs
                                 {
                                     if (!_loggedIncompatibleBackoff)
                                     {
-                                        Logger.Warn($"LegionButtonMonitor: {_consecutiveAllRejectedScans} consecutive scans rejected every Legion HID device — backing off to {IncompatibleRescanDelayMs / 1000}s full probes with {BackoffPathSetCheckIntervalMs / 1000}s device-set checks");
+                                        Logger.Warn($"LegionButtonMonitor: {_consecutiveAllRejectedScans} consecutive scans rejected every Legion HID device - backing off to {IncompatibleRescanDelayMs / 1000}s full probes with {BackoffPathSetCheckIntervalMs / 1000}s device-set checks");
                                         _loggedIncompatibleBackoff = true;
                                     }
                                     string pathSetAtBackoff = ComputeLegionHidPathSetSignature();
@@ -3110,7 +3110,7 @@ namespace XboxGamingBarHelper.Labs
                                             string now = ComputeLegionHidPathSetSignature();
                                             if (!string.Equals(now, pathSetAtBackoff, StringComparison.Ordinal))
                                             {
-                                                Logger.Info("LegionButtonMonitor: Legion HID device set changed during backoff — retrying full scan now");
+                                                Logger.Info("LegionButtonMonitor: Legion HID device set changed during backoff - retrying full scan now");
                                                 break;
                                             }
                                         }
@@ -3164,7 +3164,7 @@ namespace XboxGamingBarHelper.Labs
                                 // reconnects (reopens the current device instance + re-inits it).
                                 if (++consecutiveReadTimeouts >= READ_TIMEOUTS_BEFORE_RECONNECT)
                                 {
-                                    Logger.Warn($"LegionButtonMonitor: no HID reports for ~{consecutiveReadTimeouts * READ_TIMEOUT_MS / 1000.0:0.#}s (handle likely staled by a HidHide cycle-port) — forcing reconnect");
+                                    Logger.Warn($"LegionButtonMonitor: no HID reports for ~{consecutiveReadTimeouts * READ_TIMEOUT_MS / 1000.0:0.#}s (handle likely staled by a HidHide cycle-port) - forcing reconnect");
                                     if (hidHandle != null && !hidHandle.IsInvalid)
                                     {
                                         hidHandle.Close();
@@ -4495,7 +4495,7 @@ namespace XboxGamingBarHelper.Labs
                         // (phase 2). All three delivery tiers declined, which means
                         // the VIIPER guide-only pad is offline (usbip-win2 missing);
                         // the setup banner is already pointing the user at it.
-                        Logger.Warn($"LegionButtonMonitor: No virtual pad available for Xbox Guide press ({buttonName}) — is usbip-win2 installed?");
+                        Logger.Warn($"LegionButtonMonitor: No virtual pad available for Xbox Guide press ({buttonName}) - is usbip-win2 installed?");
                         break;
 
                     case LegionButtonAction.KeyboardShortcut:

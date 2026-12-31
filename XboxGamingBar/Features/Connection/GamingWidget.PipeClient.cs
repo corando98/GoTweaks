@@ -85,7 +85,7 @@ namespace XboxGamingBar
                     _helperIntentionalExitUtc = DateTime.UtcNow;
                     if (exitReason as string == "UpdateInstall")
                         _ = RecoverAfterUpdateAsync(_helperIntentionalExitUtc);
-                    Logger.Info($"Helper signaled intentional exit ({exitReason}) — suppressing auto-relaunch on the imminent disconnect.");
+                    Logger.Info($"Helper signaled intentional exit ({exitReason}) - suppressing auto-relaunch on the imminent disconnect.");
                     return;
                 }
 

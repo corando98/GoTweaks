@@ -1267,7 +1267,7 @@ namespace XboxGamingBar
             }
             if (controllerEmulationAvailable?.Value != true)
             {
-                Logger.Info("Emu Power tile click ignored — emulation not available on this device.");
+                Logger.Info("Emu Power tile click ignored - emulation not available on this device.");
                 return;
             }
 

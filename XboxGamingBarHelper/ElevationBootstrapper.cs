@@ -132,7 +132,7 @@ namespace XboxGamingBarHelper
                 // at 100% CPU and wedged the "Initial setup" banner.
                 if (deploymentNeeded)
                 {
-                    Logger.Info("Deploying helper files from bootstrap (no elevation — target is user-writable)...");
+                    Logger.Info("Deploying helper files from bootstrap (no elevation - target is user-writable)...");
                     try
                     {
                         if (HelperDeploymentService.DeployHelper())
@@ -142,12 +142,12 @@ namespace XboxGamingBarHelper
                         }
                         else
                         {
-                            Logger.Warn("Bootstrap deploy failed — falling back to elevated setup");
+                            Logger.Warn("Bootstrap deploy failed - falling back to elevated setup");
                         }
                     }
                     catch (Exception dex)
                     {
-                        Logger.Warn($"Bootstrap deploy threw: {dex.Message} — falling back to elevated setup");
+                        Logger.Warn($"Bootstrap deploy threw: {dex.Message} - falling back to elevated setup");
                     }
                 }
 

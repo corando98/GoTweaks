@@ -172,7 +172,7 @@ namespace XboxGamingBarHelper
                 bool dgpActive = defaultGameProfileManager != null && defaultGameProfileManager.ProfileEnabled.Value;
                 if (dgpActive)
                 {
-                    Logger.Debug("Helper-side AC/DC handler: skipping AC/DC apply — DGP is active");
+                    Logger.Debug("Helper-side AC/DC handler: skipping AC/DC apply - DGP is active");
                     return;
                 }
 
@@ -227,7 +227,7 @@ namespace XboxGamingBarHelper
                 // system manages TDP itself, so pushing our value would fight the preset.
                 if (!isLegionCustomMode)
                 {
-                    Logger.Debug("Helper-side AC/DC handler: skipping TDP/TDPBoost reapply — not in Legion Custom mode (extended fields below still apply)");
+                    Logger.Debug("Helper-side AC/DC handler: skipping TDP/TDPBoost reapply - not in Legion Custom mode (extended fields below still apply)");
                 }
                 else
                 {

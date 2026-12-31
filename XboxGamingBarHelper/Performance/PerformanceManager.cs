@@ -524,7 +524,7 @@ namespace XboxGamingBarHelper.Performance
             try { return check(); }
             catch (Exception ex)
             {
-                Logger.Warn($"metricsConsumerCheck threw — refreshing anyway: {ex.Message}");
+                Logger.Warn($"metricsConsumerCheck threw - refreshing anyway: {ex.Message}");
                 return true;
             }
         }
@@ -649,7 +649,7 @@ namespace XboxGamingBarHelper.Performance
                     var tmpW = CPUWattage;
                     CPUWattage = GPUWattage;
                     GPUWattage = tmpW;
-                    Logger.Info("PerformanceManager: LeGo2 detected — swapped CPU/GPU wattage sensors (Adrenalin agrees)");
+                    Logger.Info("PerformanceManager: LeGo2 detected - swapped CPU/GPU wattage sensors (Adrenalin agrees)");
                 }
             }
             catch (System.Exception swapEx)
@@ -737,7 +737,7 @@ namespace XboxGamingBarHelper.Performance
             // after manager init (Program.cs) and logs "PawnIO availability
             // updated" with the real value. Label this line accordingly so a
             // "PawnIO=False" at startup isn't misread as a broken install.
-            Logger.Info($"TDP method availability (pre-init snapshot): PawnIO={pawnIOAvailable}, PawnIOInstalled={pawnIOInstalled} — final availability logged after InitializePawnIO");
+            Logger.Info($"TDP method availability (pre-init snapshot): PawnIO={pawnIOAvailable}, PawnIOInstalled={pawnIOInstalled} - final availability logged after InitializePawnIO");
         }
 
         /// <summary>

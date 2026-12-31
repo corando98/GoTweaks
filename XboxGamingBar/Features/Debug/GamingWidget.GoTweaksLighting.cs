@@ -183,7 +183,7 @@ namespace XboxGamingBar
                         desc = "Each press rotates the flash color a step around the color wheel.";
                         break;
                     case "trigger":
-                        desc = "Trigger pull blends the stick color toward the flash color — the harder the pull, the closer to it. Releases back to your Light Mode at rest.";
+                        desc = "Trigger pull blends the stick color toward the flash color: the harder the pull, the closer to it. Releases back to your Light Mode at rest.";
                         break;
                     case "battery":
                         desc = "Sticks show charge as a color: green when full, through amber, red when empty.";

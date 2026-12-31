@@ -554,7 +554,7 @@ namespace XboxGamingBar
                 {
                     case "preparing":
                         text = secondsLeft > 0
-                            ? $"Place device flat — capturing in {secondsLeft}s"
+                            ? $"Place device flat. Capturing in {secondsLeft}s"
                             : "Get ready…";
                         break;
                     case "running":
@@ -566,10 +566,10 @@ namespace XboxGamingBar
                         text = $"Calibrated. Bias = ({x:F2}, {y:F2}, {z:F2}) °/s, confidence {weight * 10}%";
                         break;
                     case "low_confidence":
-                        text = $"Captured (low confidence {weight * 10}%). Bias = ({x:F2}, {y:F2}, {z:F2}) °/s — try again with device flat.";
+                        text = $"Captured (low confidence {weight * 10}%). Bias = ({x:F2}, {y:F2}, {z:F2}) °/s. Try again with device flat.";
                         break;
                     case "error":
-                        text = "Calibration failed — see helper log";
+                        text = "Calibration failed. See helper log";
                         break;
                     default:
                         text = phase;
@@ -814,7 +814,7 @@ namespace XboxGamingBar
                         return;
                     }
                     string ageDesc = FormatAgeFromUtcTicks(at);
-                    GyroBiasStatusText.Text = $"Calibrated {ageDesc} — X {x:+0.00;-0.00;0.00}°/s, Y {y:+0.00;-0.00;0.00}°/s, Z {z:+0.00;-0.00;0.00}°/s";
+                    GyroBiasStatusText.Text = $"Calibrated {ageDesc}: X {x:+0.00;-0.00;0.00}°/s, Y {y:+0.00;-0.00;0.00}°/s, Z {z:+0.00;-0.00;0.00}°/s";
                 });
             }
             catch (Exception ex) { Logger.Debug($"OnGyroBiasOffsetReceived parse failed: {ex.Message}"); }

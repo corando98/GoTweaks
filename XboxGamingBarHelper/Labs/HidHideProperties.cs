@@ -39,7 +39,7 @@ namespace XboxGamingBarHelper.Labs
                 // seconds even with both accept flags — source-layer init failing
                 // under the elevated helper context. Fall back to the pinned GitHub
                 // release, same pattern as the usbip-win2 installer.
-                Logger.Warn("HidHide installation via winget failed — falling back to direct download");
+                Logger.Warn("HidHide installation via winget failed - falling back to direct download");
                 if (!TryInstallViaDirectDownload())
                 {
                     Logger.Warn("HidHide direct-download installation failed");

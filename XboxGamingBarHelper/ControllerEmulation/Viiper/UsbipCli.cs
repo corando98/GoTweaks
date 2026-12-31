@@ -156,7 +156,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                 return;
             }
 
-            Logger.Warn($"usbip: {busId} is imported {ports.Count} times (duplicate virtual pads) — detaching extras.");
+            Logger.Warn($"usbip: {busId} is imported {ports.Count} times (duplicate virtual pads) - detaching extras.");
             for (int i = 1; i < ports.Count; i++)
             {
                 string o = Run(exe, $"detach -p {ports[i]}");

@@ -183,7 +183,7 @@ namespace XboxGamingBar
                 pendingUserNavTag = null;
                 if (!armed && tag != lastUserNavTag)
                 {
-                    Logger.Info($"Nav drift suppressed: focus-driven Checked='{tag}' (lastUserTag='{lastUserNavTag}', no pre-armed intent) — reverting");
+                    Logger.Info($"Nav drift suppressed: focus-driven Checked='{tag}' (lastUserTag='{lastUserNavTag}', no pre-armed intent) - reverting");
                     var revert = MainNavPanel.Children.OfType<RadioButton>()
                                               .FirstOrDefault(rb => string.Equals((rb.Tag as string) ?? string.Empty, lastUserNavTag, StringComparison.Ordinal));
                     if (revert != null && revert.IsChecked != true)

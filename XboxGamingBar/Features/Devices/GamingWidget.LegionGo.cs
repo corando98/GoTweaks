@@ -237,7 +237,7 @@ namespace XboxGamingBar
                 else
                 {
                     if (LegionCalibrateGyroStatus != null)
-                        LegionCalibrateGyroStatus.Text = "Not connected to helper — try again after reconnecting.";
+                        LegionCalibrateGyroStatus.Text = "Not connected to helper. Try again after reconnecting.";
                 }
             }
             catch (Exception ex)
@@ -423,13 +423,13 @@ namespace XboxGamingBar
                 string error = GetStr("errorMessage");
 
                 _lastDriverPageUrl = string.IsNullOrEmpty(pageUrl) ? "https://pcsupport.lenovo.com/" : pageUrl;
-                if (DriverUpdatesMachineType != null) DriverUpdatesMachineType.Text = string.IsNullOrEmpty(mt) ? "—" : mt;
+                if (DriverUpdatesMachineType != null) DriverUpdatesMachineType.Text = string.IsNullOrEmpty(mt) ? "-" : mt;
                 if (DriverUpdatesModel != null)
                 {
-                    string modelText = string.IsNullOrEmpty(model) ? (string.IsNullOrEmpty(modelVersion) ? "—" : modelVersion) : model;
+                    string modelText = string.IsNullOrEmpty(model) ? (string.IsNullOrEmpty(modelVersion) ? "-" : modelVersion) : model;
                     DriverUpdatesModel.Text = modelText;
                 }
-                if (DriverUpdatesBios != null) DriverUpdatesBios.Text = string.IsNullOrEmpty(bios) ? "—" : bios;
+                if (DriverUpdatesBios != null) DriverUpdatesBios.Text = string.IsNullOrEmpty(bios) ? "-" : bios;
 
                 if (!isLenovo)
                 {
@@ -468,7 +468,7 @@ namespace XboxGamingBar
                             ReleaseDate = GetD("releaseDate"),
                             DownloadUrl = downloadUrl,
                             Severity = SeverityLabel(GetD("severity")),
-                            InstalledVersion = string.IsNullOrWhiteSpace(installed) ? "—" : installed,
+                            InstalledVersion = string.IsNullOrWhiteSpace(installed) ? "-" : installed,
                             StatusLabel = StatusLabelFor(statusCode),
                             StatusColor = StatusColorFor(statusCode),
                             InstallButtonLabel = installLabel,
@@ -509,7 +509,7 @@ namespace XboxGamingBar
                                 default: unknown++; break;
                             }
                         }
-                        DriverUpdatesStatusText.Text = $"{items.Count} drivers checked — {upToDate} up to date, {update} update available, {notInstalled} not installed, {unknown} unknown.";
+                        DriverUpdatesStatusText.Text = $"{items.Count} drivers checked: {upToDate} up to date, {update} update available, {notInstalled} not installed, {unknown} unknown.";
                     }
                     else if (liveFetch)
                     {
@@ -891,7 +891,7 @@ namespace XboxGamingBar
                 if (!App.IsConnected)
                 {
                     if (DriverUpdatesStatusText != null)
-                        DriverUpdatesStatusText.Text = "Helper not connected — can't install.";
+                        DriverUpdatesStatusText.Text = "Can't install: helper not connected.";
                     return;
                 }
 
@@ -996,7 +996,7 @@ namespace XboxGamingBar
                 if (!App.IsConnected)
                 {
                     if (DriverUpdatesStatusText != null)
-                        DriverUpdatesStatusText.Text = "Helper not connected — can't install.";
+                        DriverUpdatesStatusText.Text = "Can't install: helper not connected.";
                     return;
                 }
 
@@ -1559,7 +1559,7 @@ namespace XboxGamingBar
             // helper owns the value; its NPC dispatcher will land the right index.
             if (tdpMethod != null && tdpMethod.HasReceivedHelperSync)
             {
-                Logger.Debug("EnsureValidTdpMethodSelected: helper has synced — skipping auto-pick, helper's value will land via NotifyPropertyChanged");
+                Logger.Debug("EnsureValidTdpMethodSelected: helper has synced - skipping auto-pick, helper's value will land via NotifyPropertyChanged");
                 return;
             }
 

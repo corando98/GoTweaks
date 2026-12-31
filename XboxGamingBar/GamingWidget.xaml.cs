@@ -1653,7 +1653,7 @@ namespace XboxGamingBar
             {
                 _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () =>
                 {
-                    if (GoSDeviceInfoText != null) GoSDeviceInfoText.Text = string.IsNullOrEmpty(info) ? "—" : info;
+                    if (GoSDeviceInfoText != null) GoSDeviceInfoText.Text = string.IsNullOrEmpty(info) ? "-" : info;
                 });
             });
 
@@ -2512,7 +2512,7 @@ namespace XboxGamingBar
                         if (LegionControllerMcuFirmwareText != null)
                         {
                             string fw = legionMcuFirmwareVersion?.Value;
-                            LegionControllerMcuFirmwareText.Text = string.IsNullOrEmpty(fw) ? "\u2014" : fw;
+                            LegionControllerMcuFirmwareText.Text = string.IsNullOrEmpty(fw) ? "-" : fw;
                         }
                     });
                 };
@@ -3515,7 +3515,7 @@ namespace XboxGamingBar
                 }
                 else
                 {
-                    row.Children.Add(new TextBlock { Text = "\u2014", FontSize = 12 });
+                    row.Children.Add(new TextBlock { Text = "-", FontSize = 12 });
                 }
                 row.Children.Add(new FontIcon
                 {
@@ -3855,7 +3855,7 @@ namespace XboxGamingBar
                 Logger.Info($"UpdateLegionControllerDeviceStatusDisplay: parsed fw={fw} le={lightEnabled} lm={lightMode} br={brightness} sp={speed} vb={vibration} tp={touchpad}");
 
                 if (LegionControllerFirmwareText != null)
-                    LegionControllerFirmwareText.Text = string.IsNullOrEmpty(fw) ? "—" : fw;
+                    LegionControllerFirmwareText.Text = string.IsNullOrEmpty(fw) ? "-" : fw;
 
                 if (LegionControllerLightText != null)
                 {

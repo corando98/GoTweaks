@@ -30,7 +30,7 @@ namespace XboxGamingBarHelper.Settings
             if (LocalSettingsHelper.TryGetValue<int>(SettingsKey, out var value)
                 && value != (int)EmulationBackend.Viiper)
             {
-                Logger.Warn("EmulationBackend: stored Legacy choice ignored — the ViGEm backend is retired, using VIIPER. Install usbip-win2 if controller emulation stays offline.");
+                Logger.Warn("EmulationBackend: stored Legacy choice ignored - the ViGEm backend is retired, using VIIPER. Install usbip-win2 if controller emulation stays offline.");
             }
             return true;
         }
@@ -54,7 +54,7 @@ namespace XboxGamingBarHelper.Settings
             // method once with Value=true and stops.
             if (!Value)
             {
-                Logger.Warn("EmulationBackend: Legacy requested but the ViGEm backend is retired — re-asserting VIIPER");
+                Logger.Warn("EmulationBackend: Legacy requested but the ViGEm backend is retired - re-asserting VIIPER");
                 SetValue(true);
             }
         }

@@ -207,11 +207,11 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                 {
                     gamepadMotion.SetCalibrationOffset(bx, by, bz, bw);
                     gamepadMotion.SetCalibrationMode(GamepadMotion.JslCalibrationManual);
-                    Logger.Info($"VIIPER stick-gyro: loaded saved JSL bias offset ({bx:F3}, {by:F3}, {bz:F3}) weight={bw} — JSL switched to Manual");
+                    Logger.Info($"VIIPER stick-gyro: loaded saved JSL bias offset ({bx:F3}, {by:F3}, {bz:F3}) weight={bw} - JSL switched to Manual");
                 }
                 else
                 {
-                    Logger.Info("VIIPER stick-gyro: no saved JSL bias — JSL stays in auto-cal (Stillness|SensorFusion) until user runs Calibrate Gyro");
+                    Logger.Info("VIIPER stick-gyro: no saved JSL bias - JSL stays in auto-cal (Stillness|SensorFusion) until user runs Calibrate Gyro");
                 }
             }
             catch (Exception ex)

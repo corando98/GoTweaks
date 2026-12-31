@@ -591,7 +591,7 @@ namespace XboxGamingBarHelper.ControllerEmulation
                         $"L=({left.GyroXDegPerSecond:F1},{left.GyroYDegPerSecond:F1},{left.GyroZDegPerSecond:F1}) " +
                         $"R=({right.GyroXDegPerSecond:F1},{right.GyroYDegPerSecond:F1},{right.GyroZDegPerSecond:F1}) " +
                         $"Rflipped=({rGyroX:F1},{rGyroY:F1},{rGyroZ:F1}) " +
-                        $"Mixed=({sample.GyroXDegPerSecond:F1},{sample.GyroYDegPerSecond:F1},{sample.GyroZDegPerSecond:F1}) deg/s — " +
+                        $"Mixed=({sample.GyroXDegPerSecond:F1},{sample.GyroYDegPerSecond:F1},{sample.GyroZDegPerSecond:F1}) deg/s - " +
                         "ideally L and Rflipped should have matching signs while you're moving");
                 }
                 return true;

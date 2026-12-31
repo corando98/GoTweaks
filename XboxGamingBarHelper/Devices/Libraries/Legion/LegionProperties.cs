@@ -556,7 +556,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
         protected override void NotifyPropertyChanged(string propertyName = "")
         {
             base.NotifyPropertyChanged(propertyName);
-            Logger.Info($"LegionUnlockFanCurve changed to {Value} ({(Value ? "EC override path enabled (PawnIO EC module — phase 2)" : "WMI Fan_Set_Table only")})");
+            Logger.Info($"LegionUnlockFanCurve changed to {Value} ({(Value ? "EC override path enabled (PawnIO EC module - phase 2)" : "WMI Fan_Set_Table only")})");
             Manager?.SetFanCurveUnlocked(Value);
         }
     }

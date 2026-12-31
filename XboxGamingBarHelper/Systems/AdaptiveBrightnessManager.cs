@@ -355,7 +355,7 @@ namespace XboxGamingBarHelper.Systems
                         }
                         else
                         {
-                            Logger.Info($"AdaptiveBrightness: bootstrap (lux={luxFiltered:F0}, brightness={currentBrightness}, predicted={predicted}) — within threshold, keeping learned offsets");
+                            Logger.Info($"AdaptiveBrightness: bootstrap (lux={luxFiltered:F0}, brightness={currentBrightness}, predicted={predicted}) - within threshold, keeping learned offsets");
                         }
                         overrideActive = true;
                         overrideLogLuxAtCommit = logLux;

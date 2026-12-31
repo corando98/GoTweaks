@@ -548,7 +548,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                 if (Settings.LocalSettingsHelper.TryGetValue("LegionChargeLimit", out bool desiredChargeLimit)
                     && desiredChargeLimit && !chargeLimitEnabled && wmiService != null)
                 {
-                    Logger.Info("Battery charge limit: persisted preference is ON but EC reads off — re-applying.");
+                    Logger.Info("Battery charge limit: persisted preference is ON but EC reads off - re-applying.");
                     var reapply = wmiService.SetBatteryChargeLimit(true);
                     if (reapply.Success)
                     {
@@ -760,7 +760,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
             // initial property value already matches the persisted state.
             if (fanCurveUnlocked && isLegionGoDetected)
             {
-                Logger.Info("LegionUnlockFanCurve persisted as on — bootstrapping EC override path post-construction.");
+                Logger.Info("LegionUnlockFanCurve persisted as on - bootstrapping EC override path post-construction.");
                 EnsureEcOverrideRunning();
             }
 
@@ -2018,7 +2018,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
             }
             else
             {
-                Logger.Info("Fan curve override locked — stopping EC override loop, returning fan to firmware control.");
+                Logger.Info("Fan curve override locked - stopping EC override loop, returning fan to firmware control.");
                 StopEcFanCurveLoop();
             }
 
@@ -2245,7 +2245,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                 }
                 else
                 {
-                    Logger.Info($"Per-mode unlock saved for mode {mode}: {(unlocked ? "ON" : "off")} (not active — no EC change)");
+                    Logger.Info($"Per-mode unlock saved for mode {mode}: {(unlocked ? "ON" : "off")} (not active - no EC change)");
                 }
             }
             catch (Exception ex)
@@ -2365,7 +2365,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                 }
                 else if (ecFanCurveTimer != null)
                 {
-                    Logger.Info($"Mode {newMode} has EC override off — stopping loop, restoring firmware fan control.");
+                    Logger.Info($"Mode {newMode} has EC override off - stopping loop, restoring firmware fan control.");
                     StopEcFanCurveLoop();
                 }
 
@@ -2394,25 +2394,25 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
         // bootstrap when fanCurveUnlocked was persisted as true.
         private void EnsureEcOverrideRunning()
         {
-            Logger.Warn("Fan curve override UNLOCKED — initialising direct EC access path via signed PawnIO LpcIO module.");
+            Logger.Warn("Fan curve override UNLOCKED - initialising direct EC access path via signed PawnIO LpcIO module.");
 
             if (legionEcAccess == null)
                 legionEcAccess = new LegionGo2EcAccess();
 
             if (!legionEcAccess.IsAvailable && !legionEcAccess.Initialize())
             {
-                Logger.Warn("EC access initialisation failed — falling through to WMI Fan_Set_Table. Check PawnIO driver is installed.");
+                Logger.Warn("EC access initialisation failed - falling through to WMI Fan_Set_Table. Check PawnIO driver is installed.");
                 return;
             }
 
             int currentRpm = legionEcAccess.GetCurrentFanRpm();
             if (currentRpm < 0)
             {
-                Logger.Warn("EC access loaded but ReadWord(0xC6C0) returned error — mailbox protocol may not match this firmware revision. Will fall through to WMI for now.");
+                Logger.Warn("EC access loaded but ReadWord(0xC6C0) returned error - mailbox protocol may not match this firmware revision. Will fall through to WMI for now.");
                 return;
             }
 
-            Logger.Info($"EC access verified — current fan RPM via 0xC6C0 = {currentRpm}. Starting curve-driven EC override loop ({EC_FAN_TICK_MS}ms tick).");
+            Logger.Info($"EC access verified - current fan RPM via 0xC6C0 = {currentRpm}. Starting curve-driven EC override loop ({EC_FAN_TICK_MS}ms tick).");
             StartEcFanCurveLoop();
         }
 
@@ -2455,7 +2455,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
             try
             {
                 legionEcAccess?.SetTargetFanRpm(0);
-                Logger.Info("EC override loop stopped — wrote 0xC6C8=0 to clear target RPM override");
+                Logger.Info("EC override loop stopped - wrote 0xC6C8=0 to clear target RPM override");
             }
             catch (Exception ex) { Logger.Debug($"EC clear on stop failed: {ex.Message}"); }
 
@@ -2464,7 +2464,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                 if (wmiService != null && fanCurve != null && fanCurve.Length == 10)
                 {
                     wmiService.SetFanCurve(fanCurve);
-                    Logger.Info("EC override loop stopped — restored Lenovo WMI fan curve");
+                    Logger.Info("EC override loop stopped - restored Lenovo WMI fan curve");
                 }
             }
             catch (Exception ex) { Logger.Debug($"WMI fan curve restore on unlock-off failed: {ex.Message}"); }
@@ -2518,7 +2518,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                 bool healthy = legionEcAccess.IsAvailable && legionEcAccess.GetCurrentFanRpm() >= 0;
                 if (!healthy)
                 {
-                    Logger.Warn("Resume: EC fan access unhealthy after wake — reinitializing PawnIO path");
+                    Logger.Warn("Resume: EC fan access unhealthy after wake - reinitializing PawnIO path");
                     if (!legionEcAccess.Reinitialize())
                     {
                         Logger.Warn("Resume: EC access reinit failed; tick-level self-heal will keep retrying");
@@ -2532,7 +2532,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                 ecLastWrittenRpm = -1;
                 ecLastForcedRewriteUtc = DateTime.MinValue;
                 ecConsecutiveWriteFailures = 0;
-                Logger.Info("Resume: EC fan override state reset — curve reasserts on next tick");
+                Logger.Info("Resume: EC fan override state reset - curve reasserts on next tick");
             }
             catch (Exception ex)
             {
@@ -2565,7 +2565,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
 
                     if (!ecInPanicMode)
                     {
-                        Logger.Warn($"EC fan PANIC: temp={tempC}°C ≥ {EC_FAN_PANIC_TEMP_C}°C — forcing fan to {panicRpm} RPM (max of {EC_FAN_PANIC_MIN_RPM} firmware-failsafe and {curveMaxRpm} curve-max). Curve and anchor logic bypassed until temp drops.");
+                        Logger.Warn($"EC fan PANIC: temp={tempC}°C ≥ {EC_FAN_PANIC_TEMP_C}°C - forcing fan to {panicRpm} RPM (max of {EC_FAN_PANIC_MIN_RPM} firmware-failsafe and {curveMaxRpm} curve-max). Curve and anchor logic bypassed until temp drops.");
                         ecInPanicMode = true;
                     }
 
@@ -2580,7 +2580,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
 
                 if (ecInPanicMode)
                 {
-                    Logger.Info($"EC fan PANIC cleared: temp={tempC}°C dropped below {EC_FAN_PANIC_TEMP_C}°C — resuming curve-driven control.");
+                    Logger.Info($"EC fan PANIC cleared: temp={tempC}°C dropped below {EC_FAN_PANIC_TEMP_C}°C - resuming curve-driven control.");
                     ecInPanicMode = false;
                     // Force a fresh anchor evaluation so we don't keep panic RPM after panic ends.
                     ecAnchorTempC = int.MinValue;
@@ -2598,7 +2598,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                     int fullRpm = Math.Min(EC_FAN_MAX_RPM, 65535);
                     if (!ecInFullSpeed)
                     {
-                        Logger.Info($"EC fan FULL SPEED engaged — commanding {fullRpm} RPM via 0xC6C8 (curve/anchor bypassed until Full Speed is turned off).");
+                        Logger.Info($"EC fan FULL SPEED engaged - commanding {fullRpm} RPM via 0xC6C8 (curve/anchor bypassed until Full Speed is turned off).");
                         ecInFullSpeed = true;
                     }
                     if (legionEcAccess.SetTargetFanRpm((ushort)fullRpm))
@@ -2612,7 +2612,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
 
                 if (ecInFullSpeed)
                 {
-                    Logger.Info("EC fan FULL SPEED cleared — resuming curve-driven control.");
+                    Logger.Info("EC fan FULL SPEED cleared - resuming curve-driven control.");
                     ecInFullSpeed = false;
                     // Fresh anchor so we don't hold max RPM after Full Speed ends.
                     ecAnchorTempC = int.MinValue;
@@ -2670,11 +2670,11 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                     {
                         // Stale PawnIO handle (typically after sleep/hibernate) —
                         // rebuild the access path instead of failing forever.
-                        Logger.Warn($"EC fan tick: {ecConsecutiveWriteFailures} consecutive write failures — reinitializing EC access path");
+                        Logger.Warn($"EC fan tick: {ecConsecutiveWriteFailures} consecutive write failures - reinitializing EC access path");
                         ecConsecutiveWriteFailures = 0;
                         if (legionEcAccess.Reinitialize())
                         {
-                            Logger.Info("EC fan tick: EC access path rebuilt — forcing immediate rewrite next tick");
+                            Logger.Info("EC fan tick: EC access path rebuilt - forcing immediate rewrite next tick");
                             ecLastWrittenRpm = -1; // guarantee the next tick writes
                         }
                         else

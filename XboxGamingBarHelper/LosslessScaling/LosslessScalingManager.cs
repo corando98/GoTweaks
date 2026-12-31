@@ -400,7 +400,7 @@ namespace XboxGamingBarHelper.LosslessScaling
             {
                 if (error != null)
                 {
-                    Logger.Warn($"Lossless Scaling IsRunning() poll threw — {error}");
+                    Logger.Warn($"Lossless Scaling IsRunning() poll threw - {error}");
                 }
                 else if (isRunning != isRunningLastResult)
                 {
