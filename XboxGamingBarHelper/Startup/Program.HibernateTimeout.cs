@@ -33,7 +33,7 @@ namespace XboxGamingBarHelper
         private static System.Threading.Timer hibernateTimeoutTimer;
         private const int HibernateTimeoutCheckIntervalMs = 5000; // Same cadence as Screen Saver
         private static volatile bool hibernateTimeoutTriggered = false;
-        private static uint _resumeBaselineTickCount = 0;
+        private static readonly AwakeIdleTracker hibernateIdleTracker = new AwakeIdleTracker((uint)Environment.TickCount);
 
         #region XInput (gamepad activity)
 
@@ -155,7 +155,7 @@ namespace XboxGamingBarHelper
             if (hibernateTimeoutTimer == null)
             {
                 ResolveHibernateXInput();
-                _resumeBaselineTickCount = (uint)Environment.TickCount;
+                hibernateIdleTracker.Reset((uint)Environment.TickCount);
                 hibernateTimeoutTimer = new System.Threading.Timer(HibernateTimeoutIdleCheck, null, HibernateTimeoutCheckIntervalMs, HibernateTimeoutCheckIntervalMs);
                 Logger.Info("Hibernate Timeout: Started idle monitoring timer");
             }
@@ -180,7 +180,7 @@ namespace XboxGamingBarHelper
         internal static void ResetHibernateTimeoutAfterResume()
         {
             hibernateTimeoutTriggered = false;
-            _resumeBaselineTickCount = (uint)Environment.TickCount;
+            hibernateIdleTracker.Reset((uint)Environment.TickCount);
         }
 
         private static void HibernateTimeoutIdleCheck(object state)
@@ -211,11 +211,8 @@ namespace XboxGamingBarHelper
                 uint gamepadIdleMs = GetGamepadIdleMs(nowTick);
                 uint idleMs = Math.Min(kbmIdleMs, gamepadIdleMs);
 
-                // Clamp to time-since-last-resume so a stale pre-sleep timestamp can't
-                // make the first post-resume tick look like it's been idle for the whole
-                // suspended duration.
-                uint sinceResumeMs = nowTick - _resumeBaselineTickCount;
-                idleMs = Math.Min(idleMs, sinceResumeMs);
+                // Time asleep is not idle time (see AwakeIdleTracker).
+                idleMs = hibernateIdleTracker.Clamp(nowTick, idleMs);
 
                 uint timeoutMs = (uint)minutes * 60000;
                 if (idleMs >= timeoutMs)

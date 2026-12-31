@@ -39,6 +39,8 @@ namespace XboxGamingBarHelper
 {
     internal partial class Program
     {
+        private static readonly AwakeIdleTracker screenSaverIdleTracker = new AwakeIdleTracker((uint)Environment.TickCount);
+
         private static void SetScreenSaverEnabled(bool enabled)
         {
             screenSaverEnabled = enabled;
@@ -72,7 +74,9 @@ namespace XboxGamingBarHelper
 
                 if (GetLastInputInfo(ref lastInput))
                 {
-                    uint idleMs = (uint)Environment.TickCount - lastInput.dwTime;
+                    uint nowTick = (uint)Environment.TickCount;
+                    // Time asleep is not idle time, or the display goes dark right after a wake.
+                    uint idleMs = screenSaverIdleTracker.Clamp(nowTick, nowTick - lastInput.dwTime);
                     if (idleMs >= ScreenSaverIdleTimeoutMs)
                     {
                         if (!screenSaverTriggered)

@@ -505,6 +505,7 @@
     <Compile Include="Power\PowerManager.cs" />
     <Compile Include="Power\PowerButtonActionProperty.cs" />
     <Compile Include="Power\DisplayTimeoutProperty.cs" />
+    <Compile Include="Power\AwakeIdleTracker.cs" />
     <Compile Include="Power\HibernateTimeoutProperty.cs" />
     <Compile Include="Profile\DeleteGameProfileProperty.cs" />
     <Compile Include="Profile\GameProfileProperty.cs" />
