@@ -25,6 +25,12 @@
 .PARAMETER OutputDir
     Where to write the release zip. Defaults to the repo's 'dist' folder.
 
+.PARAMETER NewCertificate
+    Use for the first release signed with a new certificate. Existing users don't trust it yet,
+    so their in-app updater can't install the bundle, and up to V15.2 the updater also shuts the
+    helper down when that fails. The bundle ships as .appxbundle (same format), which those
+    updaters don't look for, and no bare bundle is included. Users run the installer once.
+
 .EXAMPLE
     .\Package-Release.ps1
     .\Package-Release.ps1 -PackageFolder ..\XboxGamingBarPackage\AppPackages\XboxGamingBarPackage_0.3.2600.0_Test
@@ -32,7 +38,8 @@
 [CmdletBinding()]
 param(
     [string]$PackageFolder,
-    [string]$OutputDir
+    [string]$OutputDir,
+    [switch]$NewCertificate
 )
 
 $ErrorActionPreference = 'Stop'
@@ -81,6 +88,24 @@ if (Test-Path $staging) { Remove-Item $staging -Recurse -Force }
 New-Item -ItemType Directory -Path $staging | Out-Null
 
 Write-Host "Packaging GoTweaks $version from $PackageFolder" -ForegroundColor Cyan
+
+if ($NewCertificate) {
+    # One flat zip: extract, then double-click Install.cmd.
+    $flat = Join-Path $staging 'GoTweaks'
+    New-Item -ItemType Directory -Path $flat | Out-Null
+    Copy-Item -Path (Join-Path $PackageFolder '*') -Destination $flat -Recurse -Exclude '*.appxsym', 'Install.ps1', 'Install.exe', 'Add-AppDevPackage*', 'TelemetryDependencies'
+    Get-ChildItem -LiteralPath $flat -Filter '*.msixbundle' | Rename-Item -NewName { [IO.Path]::ChangeExtension($_.Name, '.appxbundle') }
+    Copy-Item -LiteralPath (Join-Path $repoRoot 'XboxGamingBarPackage\InstallTemplate\Install GoTweaks.ps1') -Destination $flat -Force
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Uninstall-GoTweaks.ps1') -Destination $flat
+    Set-Content -LiteralPath (Join-Path $flat 'Install.cmd') -Encoding ASCII -Value '@powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Install GoTweaks.ps1"'
+
+    $releaseZip = Join-Path $OutputDir "GoTweaks_Installer_$version.zip"
+    if (Test-Path -LiteralPath $releaseZip) { Remove-Item -LiteralPath $releaseZip -Force }
+    Compress-Archive -Path (Join-Path $flat '*') -DestinationPath $releaseZip -CompressionLevel Optimal
+    Remove-Item -LiteralPath $staging -Recurse -Force
+    Write-Host "Done: $releaseZip" -ForegroundColor Green
+    return
+}
 
 # 1. Inner zip: the whole package folder (fresh-install path).
 $innerZip = Join-Path $staging "XboxGamingBarPackage_$version.zip"

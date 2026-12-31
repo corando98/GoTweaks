@@ -111,6 +111,9 @@ namespace XboxGamingBarHelper
                     try
                     {
                         Logger.Info($"Pipe: LaunchUrl request received: {url}");
+                        // This process is elevated: open web links only, never files or programs.
+                        if (!Uri.TryCreate(url, UriKind.Absolute, out var link) || link.Scheme != Uri.UriSchemeHttps)
+                            throw new ArgumentException("Only https links can be opened.");
                         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
                         {
                             FileName = url,
