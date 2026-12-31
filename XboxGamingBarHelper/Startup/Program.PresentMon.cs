@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using NLog;
 using XboxGamingBarHelper.PresentMon;
 
@@ -89,8 +90,13 @@ namespace XboxGamingBarHelper
                 string output;
                 using (var p = System.Diagnostics.Process.Start(psi))
                 {
-                    output = p.StandardOutput.ReadToEnd();
-                    p.WaitForExit(5000);
+                    p.BeginErrorReadLine();
+                    var readTask = p.StandardOutput.ReadToEndAsync();
+                    if (!p.WaitForExit(5000))
+                    {
+                        try { p.Kill(); } catch { }
+                    }
+                    output = readTask.Wait(1000) ? readTask.Result : string.Empty;
                 }
                 int stopped = 0;
                 foreach (var rawLine in output.Split('\n'))
@@ -113,8 +119,15 @@ namespace XboxGamingBarHelper
                         };
                         using (var sp2 = System.Diagnostics.Process.Start(stopPsi))
                         {
-                            sp2.WaitForExit(3000);
-                            if (sp2.ExitCode == 0)
+                            sp2.BeginOutputReadLine();
+                            sp2.BeginErrorReadLine();
+                            bool stoppedExited = sp2.WaitForExit(3000);
+                            if (!stoppedExited)
+                            {
+                                try { sp2.Kill(); } catch { }
+                                Logger.Debug($"PresentMon: logman stop {name} timed out");
+                            }
+                            else if (sp2.ExitCode == 0)
                             {
                                 Logger.Info($"PresentMon: stopped orphan ETW session {name}");
                                 stopped++;
@@ -152,9 +165,17 @@ namespace XboxGamingBarHelper
             catch { return null; }
         }
 
+        // ETW timeouts and dispatch adapted from Alexander Daniels (MIT fork, b1a24505).
+        private static readonly object _presentMonDispatchGate = new object();
+        private static bool _presentMonWorkerRunning;
+        private static bool _presentMonHasPending;
+        private static int _presentMonPendingPid;
+        private static string _presentMonPendingExeName;
+
         /// <summary>
-        /// Called from RunningGame_PropertyChanged. Wrapped in try/catch so the profile
-        /// handler critical path is never affected by PresentMon faults.
+        /// Called from RunningGame_PropertyChanged. Coalesces and dispatches PresentMon
+        /// start/stop onto a serialized background worker so the helper main loop and
+        /// profile handler critical path never block on subprocess or ETW teardown.
         /// </summary>
         private static void OnRunningGameChangedForPresentMon()
         {
@@ -163,26 +184,64 @@ namespace XboxGamingBarHelper
             {
                 var rg = systemManager?.RunningGame;
                 if (rg == null) return;
-                if (rg.Value.IsValid())
+                var game = rg.Value;
+                int pid = game.IsValid() ? game.ProcessId : 0;
+                string path = pid > 0 ? game.GameId.Path : null;
+                string exeName = !string.IsNullOrEmpty(path) ? Path.GetFileName(path) : null;
+
+                lock (_presentMonDispatchGate)
                 {
-                    int pid = rg.Value.ProcessId;
-                    string path = rg.Value.GameId.Path;
-                    string exeName = !string.IsNullOrEmpty(path) ? Path.GetFileName(path) : null;
-                    if (pid > 0)
+                    _presentMonPendingPid = pid;
+                    _presentMonPendingExeName = exeName;
+                    _presentMonHasPending = true;
+                    if (!_presentMonWorkerRunning)
                     {
-                        _presentMonRunner.Start(pid, exeName);
-                        _vrrProbe?.Start();
+                        _presentMonWorkerRunning = true;
+                        _ = Task.Run(DrainPresentMonDispatchLoop);
                     }
-                }
-                else
-                {
-                    _presentMonRunner.Stop("game stopped");
-                    _vrrProbe?.Stop();
                 }
             }
             catch (Exception ex)
             {
                 Logger.Debug($"PresentMon: OnRunningGameChanged threw {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
+        private static void DrainPresentMonDispatchLoop()
+        {
+            while (true)
+            {
+                int pid;
+                string exeName;
+                lock (_presentMonDispatchGate)
+                {
+                    if (!_presentMonHasPending)
+                    {
+                        _presentMonWorkerRunning = false;
+                        return;
+                    }
+                    pid = _presentMonPendingPid;
+                    exeName = _presentMonPendingExeName;
+                    _presentMonHasPending = false;
+                }
+
+                try
+                {
+                    if (pid > 0)
+                    {
+                        _presentMonRunner?.Start(pid, exeName);
+                        _vrrProbe?.Start();
+                    }
+                    else
+                    {
+                        _presentMonRunner?.Stop("game stopped");
+                        _vrrProbe?.Stop();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Logger.Debug($"PresentMon: DrainPresentMonDispatchLoop threw {ex.GetType().Name}: {ex.Message}");
+                }
             }
         }
     }
