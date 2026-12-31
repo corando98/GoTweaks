@@ -801,6 +801,7 @@
                                                FontWeight="SemiBold"
                                                Foreground="#F0F0F0"/>
                                     <TextBlock x:Name="QuickGoTweaksSubtitleText"
+                                               TextWrapping="Wrap"
                                                Text="Tap to install"
                                                FontSize="11"
                                                Foreground="#A0A0A0"/>
@@ -10700,6 +10701,7 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock x:Name="UpdateAvailableText"
+                                   TextWrapping="Wrap"
                                    Text="Update Available: v0.0.0"
                                    Foreground="White"
                                    FontSize="12"

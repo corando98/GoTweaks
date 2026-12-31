@@ -1,5 +1,7 @@
 using System;
-using System.Linq;
+using System.Diagnostics;
+using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -84,7 +86,7 @@ namespace XboxGamingBarHelper.Services
                 string htmlUrl = root.TryGetProperty("html_url", out var h) && h.ValueKind == JsonValueKind.String
                     ? h.GetString() : "";
 
-                result.LatestVersion = NormaliseVersion(tag);
+                result.LatestVersion = GoTweaksUpdateRules.NormaliseVersion(tag);
                 result.LatestTag = tag ?? "";
                 result.ReleaseName = string.IsNullOrWhiteSpace(name) ? tag : name;
                 result.ReleasePageUrl = htmlUrl ?? "";
@@ -109,7 +111,7 @@ namespace XboxGamingBarHelper.Services
                     }
                 }
 
-                result.IsUpdateAvailable = IsNewer(result.LatestVersion, currentVersion);
+                result.IsUpdateAvailable = GoTweaksUpdateRules.IsNewer(result.LatestVersion, currentVersion);
                 Logger.Info($"GoTweaks update check: current={currentVersion}, latest={result.LatestVersion}, update={result.IsUpdateAvailable}, asset={result.AssetName}");
             }
             catch (Exception ex)
@@ -118,6 +120,71 @@ namespace XboxGamingBarHelper.Services
             }
             _lastResult = result;
             return result;
+        }
+
+        internal const string SignatureError = "Windows could not verify this update's signature. " +
+            "Install this update once using the full installer ZIP from the GoTweaks releases page.";
+
+        private static readonly string PowerShellPath =
+            Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+
+        // GitHub redirects release assets to a CDN. Check each hop before sending it.
+        internal static void DownloadAsset(string url, string target)
+        {
+            for (int redirects = 0; redirects <= 5; redirects++)
+            {
+                if (!GoTweaksUpdateRules.IsAllowedDownloadUrl(url))
+                    throw new WebException("Expected an HTTPS GitHub download URL.");
+
+                var request = WebRequest.CreateHttp(url);
+                request.AllowAutoRedirect = false;
+                request.UserAgent = "GoTweaks/1.0";
+                request.Timeout = request.ReadWriteTimeout = 300000;
+                using var response = (HttpWebResponse)request.GetResponse();
+                if ((int)response.StatusCode >= 300 && (int)response.StatusCode < 400)
+                {
+                    url = new Uri(request.RequestUri, response.Headers["Location"]).AbsoluteUri;
+                    continue;
+                }
+                using var src = response.GetResponseStream();
+                using var dst = File.Create(target);
+                src.CopyTo(dst);
+                return;
+            }
+            throw new WebException("Too many update redirects.");
+        }
+
+        internal static bool HasTrustedSignature(string path)
+        {
+            // "Valid" means trusted here, and either unexpired or timestamped before expiry.
+            const string check =
+                "$s = Get-AuthenticodeSignature -LiteralPath $env:GOTWEAKS_BUNDLE -ErrorAction Stop; " +
+                "if ($s.Status -eq 'Valid') { exit 0 }; exit 1";
+            try
+            {
+                var info = new ProcessStartInfo
+                {
+                    FileName = PowerShellPath,
+                    Arguments = "-NoProfile -NonInteractive -Command \"" + check + "\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                info.EnvironmentVariables["GOTWEAKS_BUNDLE"] = path;
+                using var process = Process.Start(info);
+                if (process.WaitForExit(30000))
+                {
+                    if (process.ExitCode == 0) return true;
+                    Logger.Warn($"Update signature rejected for {path} (exit code {process.ExitCode}).");
+                    return false;
+                }
+                process.Kill();
+                Logger.Warn("Update signature verification timed out.");
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"Update signature verification failed: {ex.Message}");
+            }
+            return false;
         }
 
         /// <summary>
@@ -132,41 +199,31 @@ namespace XboxGamingBarHelper.Services
             if (string.IsNullOrWhiteSpace(downloadUrl))
                 return "{\"success\":false,\"message\":\"No download URL from GitHub release.\"}";
 
-            Uri uri;
-            try { uri = new Uri(downloadUrl); }
-            catch { return "{\"success\":false,\"message\":\"Invalid URL.\"}"; }
-            if (uri.Scheme != "https")
-                return "{\"success\":false,\"message\":\"Only https URLs are accepted.\"}";
-            // Pin to GitHub — the only host that serves release assets.
-            var host = uri.Host.ToLowerInvariant();
-            bool trusted = host.EndsWith("github.com") || host.EndsWith("githubusercontent.com");
-            if (!trusted)
-                return "{\"success\":false,\"message\":\"Host not allowed: " + host + "\"}";
+            if (!GoTweaksUpdateRules.IsAllowedDownloadUrl(downloadUrl))
+                return "{\"success\":false,\"message\":\"Expected an HTTPS GitHub download URL.\"}";
 
-            string fileName = System.IO.Path.GetFileName(uri.LocalPath);
-            if (string.IsNullOrWhiteSpace(fileName)) fileName = "gotweaks.msixbundle";
-            foreach (var bad in System.IO.Path.GetInvalidFileNameChars())
-                fileName = fileName.Replace(bad, '_');
-
-            string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "GoTweaksSelfUpdate");
-            try { System.IO.Directory.CreateDirectory(dir); }
+            string fileName = Guid.NewGuid().ToString("N") + ".msixbundle";
+            string dir = Path.Combine(Path.GetTempPath(), "GoTweaksSelfUpdate");
+            try { Directory.CreateDirectory(dir); }
             catch (Exception ex) { return "{\"success\":false,\"message\":\"Temp dir: " + ex.Message.Replace("\"", "'") + "\"}"; }
 
-            string target = System.IO.Path.Combine(dir, fileName);
+            string target = Path.Combine(dir, fileName);
             Logger.Info($"GoTweaksUpdateService: downloading {downloadUrl} -> {target}");
             try
             {
-                using var response = await _http.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead);
-                if (!response.IsSuccessStatusCode)
-                    return "{\"success\":false,\"message\":\"HTTP " + (int)response.StatusCode + " from GitHub.\"}";
-                using (var src = await response.Content.ReadAsStreamAsync())
-                using (var dst = System.IO.File.Create(target))
-                    await src.CopyToAsync(dst);
+                await Task.Run(() => DownloadAsset(downloadUrl, target));
             }
             catch (Exception ex)
             {
                 Logger.Warn($"GoTweaks download failed: {ex.Message}");
                 return "{\"success\":false,\"message\":\"Download failed: " + ex.Message.Replace("\"", "'") + "\"}";
+            }
+
+            if (!HasTrustedSignature(target))
+            {
+                try { File.Delete(target); }
+                catch (Exception ex) { Logger.Warn($"Failed to remove rejected bundle: {ex.Message}"); }
+                return JsonSerializer.Serialize(new { success = false, message = SignatureError });
             }
 
             // Kick off the install via PowerShell. Add-AppxPackage blocks for
@@ -175,14 +232,14 @@ namespace XboxGamingBarHelper.Services
             try
             {
                 string psCommand = $"Add-AppxPackage -Path '{target.Replace("'", "''")}' -ForceApplicationShutdown";
-                var psi = new System.Diagnostics.ProcessStartInfo
+                var psi = new ProcessStartInfo
                 {
-                    FileName = "powershell.exe",
+                    FileName = PowerShellPath,
                     Arguments = $"-NoProfile -ExecutionPolicy Bypass -Command \"{psCommand}\"",
                     UseShellExecute = false,
                     CreateNoWindow = true,
                 };
-                System.Diagnostics.Process.Start(psi);
+                Process.Start(psi);
                 Logger.Info($"GoTweaks update install started via PowerShell for {target}");
                 return "{\"success\":true,\"message\":\"Installing update — the widget will reload when finished.\"}";
             }
@@ -191,53 +248,6 @@ namespace XboxGamingBarHelper.Services
                 Logger.Warn($"GoTweaks install launch failed: {ex.Message}");
                 return "{\"success\":false,\"message\":\"Install failed: " + ex.Message.Replace("\"", "'") + "\"}";
             }
-        }
-
-        /// <summary>Strips the leading "v" GitHub tags often carry ("v0.3.2" → "0.3.2").</summary>
-        private static string NormaliseVersion(string tag)
-        {
-            if (string.IsNullOrWhiteSpace(tag)) return "";
-            var t = tag.Trim();
-            if (t.Length > 1 && (t[0] == 'v' || t[0] == 'V')) t = t.Substring(1);
-            return t;
-        }
-
-        /// <summary>
-        /// Dotted-numeric compare; returns true if <paramref name="candidate"/>
-        /// is strictly newer than <paramref name="current"/>. Anything
-        /// unparsable falls back to a case-insensitive not-equal check so we
-        /// don't offer an "update" that's just a rename.
-        /// </summary>
-        private static bool IsNewer(string candidate, string current)
-        {
-            if (string.IsNullOrWhiteSpace(candidate) || string.IsNullOrWhiteSpace(current)) return false;
-            var c = ParseVersion(candidate);
-            var i = ParseVersion(current);
-            if (c == null || i == null)
-                return !string.Equals(candidate, current, StringComparison.OrdinalIgnoreCase);
-            int len = Math.Max(c.Length, i.Length);
-            for (int k = 0; k < len; k++)
-            {
-                long a = k < c.Length ? c[k] : 0;
-                long b = k < i.Length ? i[k] : 0;
-                if (a > b) return true;
-                if (a < b) return false;
-            }
-            return false;
-        }
-
-        private static long[] ParseVersion(string s)
-        {
-            if (string.IsNullOrWhiteSpace(s)) return null;
-            var parts = s.Split('.');
-            var r = new long[parts.Length];
-            for (int i = 0; i < parts.Length; i++)
-            {
-                var digits = new string(parts[i].TakeWhile(char.IsDigit).ToArray());
-                if (digits.Length == 0) return null;
-                if (!long.TryParse(digits, out r[i])) return null;
-            }
-            return r;
         }
     }
 
