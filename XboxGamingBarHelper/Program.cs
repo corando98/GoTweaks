@@ -671,7 +671,7 @@ namespace XboxGamingBarHelper
                     return true;
                 }
             }
-            catch (TimeoutException) { return false; }
+            catch (System.TimeoutException) { return false; }
             catch (Exception ex)
             {
                 Logger.Info($"Incumbent pipe probe inconclusive ({ex.GetType().Name}: {ex.Message})");
