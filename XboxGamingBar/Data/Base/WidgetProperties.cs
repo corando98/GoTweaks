@@ -217,7 +217,7 @@ namespace XboxGamingBar.Data
                                     property.SuppressRemoteSync = true;
                                     try
                                     {
-                                        if (property.SetValue(content, updatedTime))
+                                        if (property.ApplySnapshot(content, updatedTime))
                                         {
                                             updated++;
                                         }

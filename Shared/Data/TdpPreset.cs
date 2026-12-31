@@ -126,7 +126,7 @@ namespace Shared.Data
             var preset = new TdpPreset();
 
             // Parse Name
-            var nameMatch = System.Text.RegularExpressions.Regex.Match(objStr, @"""Name""\s*:\s*""([^""]*)""");
+            var nameMatch = System.Text.RegularExpressions.Regex.Match(objStr, @"""Name""\s*:\s*""((?:[^""\\]|\\.)*)""");
             if (nameMatch.Success)
                 preset.Name = UnescapeJsonString(nameMatch.Groups[1].Value);
 

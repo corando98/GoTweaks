@@ -3,12 +3,10 @@ using System.Collections.Concurrent;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
 using NLog;
-using Windows.Data.Json;
 using Windows.Foundation.Collections;
 
 namespace XboxGamingBar.IPC
@@ -224,7 +222,7 @@ namespace XboxGamingBar.IPC
         {
             try
             {
-                var json = ValueSetToJson(valueSet, 0);
+                var json = Shared.IPC.PipeMessage.ValueSetToJson(valueSet, 0);
                 return SendMessage(json);
             }
             catch (Exception ex)
@@ -259,7 +257,7 @@ namespace XboxGamingBar.IPC
             try
             {
                 // Send the request with the request ID
-                var json = ValueSetToJson(request, requestId);
+                var json = Shared.IPC.PipeMessage.ValueSetToJson(request, requestId);
                 if (!SendMessage(json))
                 {
                     _pendingRequests.TryRemove(requestId, out _);
@@ -288,38 +286,6 @@ namespace XboxGamingBar.IPC
         }
 
         /// <summary>
-        /// Converts a ValueSet to JSON string with optional request ID
-        /// </summary>
-        private string ValueSetToJson(ValueSet valueSet, int requestId)
-        {
-            var sb = new StringBuilder();
-            sb.Append("{");
-            sb.Append($"\"RequestId\":{requestId}");
-            foreach (var kvp in valueSet)
-            {
-                sb.Append(",");
-                sb.Append($"\"{EscapeJson(kvp.Key)}\":");
-                sb.Append(ValueToJson(kvp.Value));
-            }
-            sb.Append("}");
-            return sb.ToString();
-        }
-
-        private string ValueToJson(object value)
-        {
-            if (value == null) return "null";
-            if (value is string s) return $"\"{EscapeJson(s)}\"";
-            if (value is bool b) return b ? "true" : "false";
-            if (value is int || value is long || value is double || value is float) return value.ToString();
-            return $"\"{EscapeJson(value.ToString())}\"";
-        }
-
-        private string EscapeJson(string s)
-        {
-            return s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n").Replace("\r", "\\r").Replace("\t", "\\t");
-        }
-
-        /// <summary>
         /// Reads messages from the pipe
         /// </summary>
         private async Task ReadMessagesAsync(CancellationToken cancellationToken)
@@ -342,17 +308,22 @@ namespace XboxGamingBar.IPC
                         Logger.Debug($"Received from helper: {line.Substring(0, Math.Min(100, line.Length))}...");
 
                         // Check for RequestId to see if this is a response to a pending request
-                        int requestId = ParseRequestId(line);
+                        if (!Shared.IPC.PipeMessage.TryParse(line, out var message))
+                        {
+                            Logger.Warn($"Ignoring malformed message from helper ({line.Length} chars)");
+                            continue;
+                        }
+                        int requestId = message.RequestId;
                         if (requestId > 0 && _pendingRequests.TryRemove(requestId, out var tcs))
                         {
                             // This is a response to a pending request
-                            var response = ParseJsonToValueSet(line);
+                            var response = message.ToValueSet();
                             tcs.TrySetResult(response);
                         }
                         else
                         {
                             // This is an async push message from helper
-                            MessageReceived?.Invoke(this, new PipeMessageEventArgs(line));
+                            MessageReceived?.Invoke(this, new PipeMessageEventArgs(message));
                         }
                     }
                 }
@@ -369,80 +340,6 @@ namespace XboxGamingBar.IPC
             {
                 HandleDisconnection();
             }
-        }
-
-        /// <summary>
-        /// Parse RequestId from JSON message
-        /// </summary>
-        private int ParseRequestId(string json)
-        {
-            try
-            {
-                var match = Regex.Match(json, @"""RequestId""\s*:\s*(\d+)");
-                if (match.Success && int.TryParse(match.Groups[1].Value, out int id))
-                {
-                    return id;
-                }
-            }
-            catch { }
-            return 0;
-        }
-
-        /// <summary>
-        /// Parse JSON to ValueSet using proper JSON parsing
-        /// </summary>
-        private ValueSet ParseJsonToValueSet(string json)
-        {
-            var result = new ValueSet();
-            try
-            {
-                json = json.Trim();
-                if (!json.StartsWith("{") || !json.EndsWith("}"))
-                    return result;
-
-                // Use Windows.Data.Json for proper JSON parsing (handles escaped strings correctly)
-                if (!JsonObject.TryParse(json, out JsonObject jsonObj))
-                {
-                    Logger.Debug("Failed to parse JSON response");
-                    return result;
-                }
-
-                foreach (var key in jsonObj.Keys)
-                {
-                    var jsonValue = jsonObj.GetNamedValue(key);
-                    switch (jsonValue.ValueType)
-                    {
-                        case JsonValueType.String:
-                            result[key] = jsonValue.GetString();
-                            break;
-                        case JsonValueType.Number:
-                            var num = jsonValue.GetNumber();
-                            // Return as int if it's a whole number
-                            if (num == Math.Floor(num) && num >= int.MinValue && num <= int.MaxValue)
-                                result[key] = (int)num;
-                            else
-                                result[key] = num;
-                            break;
-                        case JsonValueType.Boolean:
-                            result[key] = jsonValue.GetBoolean();
-                            break;
-                        case JsonValueType.Null:
-                            result[key] = null;
-                            break;
-                        case JsonValueType.Object:
-                            result[key] = jsonValue.Stringify();
-                            break;
-                        case JsonValueType.Array:
-                            result[key] = jsonValue.Stringify();
-                            break;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Logger.Debug($"Error parsing JSON to ValueSet: {ex.Message}");
-            }
-            return result;
         }
 
         /// <summary>
@@ -514,9 +411,9 @@ namespace XboxGamingBar.IPC
     /// </summary>
     public class PipeMessageEventArgs : EventArgs
     {
-        public string Message { get; }
+        public Shared.IPC.PipeMessage Message { get; }
 
-        public PipeMessageEventArgs(string message)
+        public PipeMessageEventArgs(Shared.IPC.PipeMessage message)
         {
             Message = message;
         }

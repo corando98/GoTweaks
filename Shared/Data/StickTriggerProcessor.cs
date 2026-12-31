@@ -91,8 +91,9 @@ namespace Shared.Data
             // --- Clamp + denormalize ---
             if (x < -1f) x = -1f; else if (x > 1f) x = 1f;
             if (y < -1f) y = -1f; else if (y > 1f) y = 1f;
-            outX = (short)(x * 32767f);
-            outY = (short)(y * 32767f);
+            // Undo normalization exactly, saturating +1 at the signed maximum.
+            outX = (short)Math.Min(x * 32768f, short.MaxValue);
+            outY = (short)Math.Min(y * 32768f, short.MaxValue);
         }
 
         /// <summary>
