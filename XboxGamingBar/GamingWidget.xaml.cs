@@ -1378,6 +1378,10 @@ namespace XboxGamingBar
             isLoadingProfileSettings = true;
             // Prevent TDP limits slider events from saving during XAML initialization
             isLoadingTDPLimits = true;
+            // Ignore XAML defaults until each settings loader finishes. A queued
+            // AutoTDP debounce would otherwise write the defaults after restore.
+            isLoadingAutoTDPSettings = true;
+            isLoadingStickyTDPSettings = true;
             // Prevent controller profile events from saving during XAML initialization
             // This MUST be set before InitializeComponent() to prevent button ComboBox events
             // from overwriting stored button mappings with defaults
@@ -5132,6 +5136,8 @@ namespace XboxGamingBar
                     // Without this, TDPValueText/CurrentTDPValueText show stale "Balanced mode" from XAML defaults
                     UpdateTDPSliderEnabledState();
                     Logger.Info($"[PIPE] Updated TDP slider enabled state after sync");
+                    // The mode handler ignores events that arrive before LegionGoDetected does.
+                    if (legionGoDetected?.Value == true) SyncFanCurvePresetComboToActiveMode();
                 });
 
                 // Send Quick Metrics and Screen Saver enabled states to helper (fire-and-forget)

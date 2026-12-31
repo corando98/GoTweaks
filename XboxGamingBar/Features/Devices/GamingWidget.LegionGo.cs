@@ -1968,6 +1968,8 @@ namespace XboxGamingBar
         /// </summary>
         private void LegionPerformanceModeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (legionGoDetected?.Value != true) return;
+
             // Check if this change came from a pipe/property sync (not user interaction).
             // When true, TDPModeComboBox_SelectionChanged must skip profile saves to prevent
             // corrupting game profiles with global values during game exit transitions.
@@ -2136,7 +2138,7 @@ namespace XboxGamingBar
             }
 
             // Update TDP slider enabled state based on mode
-            UpdateTDPSliderEnabledState();
+            UpdateTDPSliderEnabledState(modeSelectionChanged: true);
 
             // Apply TDP Boost setting from preset (only for custom presets with TdpBoostEnabled set)
             // This should use software TDP control, so only apply when not using Lenovo hardware modes
@@ -2191,7 +2193,7 @@ namespace XboxGamingBar
         /// For all devices: slider disabled in preset modes (Quiet/Balanced/Performance), enabled in Custom mode
         /// Also updates XY focus bindings to skip disabled TDP slider
         /// </summary>
-        private void UpdateTDPSliderEnabledState()
+        private void UpdateTDPSliderEnabledState(bool modeSelectionChanged = false)
         {
             if (TDPSlider == null) return;
 
@@ -2202,9 +2204,17 @@ namespace XboxGamingBar
                 return;
             }
 
-            // Check if in Custom mode (uses preset system for proper detection)
+            // Balanced is the XAML default. Preserve synced AutoTDP without treating
+            // the Custom selection as a user request to apply a fixed wattage.
+            bool preserveAutoTDP = AutoTDPStartup.ShouldRestoreCustomMode(
+                isInitialSync, modeSelectionChanged, legionGoDetected?.Value, AutoTDPToggle?.IsOn);
+            if (preserveAutoTDP && TDPModeComboBox != null)
+            {
+                lastTDPModeIndex = GetCustomTdpModeIndex();
+                TDPModeComboBox.SelectedIndex = lastTDPModeIndex;
+            }
+
             bool isCustomMode = IsCustomTdpModeSelected();
-            bool isLegion = legionGoDetected?.Value == true;
 
             // Check if the mode change came from helper pipe sync (not user interaction).
             // When true, widget's profile may have stale values - use helper's property values instead.
@@ -2366,7 +2376,7 @@ namespace XboxGamingBar
                         }
                     }
 
-                    if (AutoTDPToggle != null)
+                    if (AutoTDPToggle != null && !preserveAutoTDP)
                     {
                         isLoadingAutoTDPSettings = true;
                         try
