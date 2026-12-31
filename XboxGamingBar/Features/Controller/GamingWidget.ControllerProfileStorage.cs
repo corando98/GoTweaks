@@ -625,10 +625,7 @@ namespace XboxGamingBar
             };
             Grid.SetColumn(turboCheck, 2);
 
-            if (Resources.TryGetValue("ModernComboBoxStyle", out object comboStyleObj) && comboStyleObj is Style comboStyle)
-            {
-                modeCombo.Style = comboStyle;
-            }
+            modeCombo.Style = ThemeStyle("ModernComboBoxStyle");
 
             modeRow.Children.Add(modeCombo);
             modeRow.Children.Add(addCombo);
@@ -656,10 +653,7 @@ namespace XboxGamingBar
                 }
             }
 
-            if (Resources.TryGetValue("ModernComboBoxStyle", out object addComboStyleObj) && addComboStyleObj is Style addComboStyle)
-            {
-                addCombo.Style = addComboStyle;
-            }
+            addCombo.Style = ThemeStyle("ModernComboBoxStyle");
 
             comboEditorRow.Children.Add(comboTags);
 

@@ -8525,7 +8525,7 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="Deadzones" Style="{StaticResource CardTitleStyle}" Grid.Column="0"/>
+                                    <TextBlock Text="Deadzones" Style="{StaticResource CardTitleStyle}" Grid.Column="0" VerticalAlignment="Center"/>
                                     <ToggleButton x:Name="StickDeadzonesExpandToggle"
                                                   Grid.Column="1"
                                                   IsChecked="False"
@@ -8659,7 +8659,7 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="Gyro Settings" Style="{StaticResource CardTitleStyle}" Grid.Column="0"/>
+                                    <TextBlock Text="Gyro Settings" Style="{StaticResource CardTitleStyle}" Grid.Column="0" VerticalAlignment="Center"/>
                                     <ToggleButton x:Name="GyroSettingsExpandToggle"
                                                   Grid.Column="1"
                                                   IsChecked="False"
@@ -8839,7 +8839,7 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="Saved Profiles" Style="{StaticResource CardTitleStyle}" Grid.Column="0"/>
+                                    <TextBlock Text="Saved Profiles" Style="{StaticResource CardTitleStyle}" Grid.Column="0" VerticalAlignment="Center"/>
                                     <ToggleButton x:Name="SavedProfilesExpandToggle"
                                                   Grid.Column="1"
                                                   IsChecked="False"

@@ -4752,11 +4752,7 @@ namespace XboxGamingBar
                         string styleKey = textBlock.Style.TargetType == typeof(TextBlock) ? GetStyleKey(textBlock) : null;
                         if (styleKey != null)
                         {
-                            string compactStyleKey = isCompactMode ? styleKey + "Compact" : styleKey;
-                            if (Resources.ContainsKey(compactStyleKey))
-                            {
-                                textBlock.Style = Resources[compactStyleKey] as Style;
-                            }
+                            textBlock.Style = ThemeStyle(isCompactMode ? styleKey + "Compact" : styleKey);
                         }
                     }
                 }
