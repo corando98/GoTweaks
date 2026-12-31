@@ -1405,12 +1405,10 @@ namespace XboxGamingBar
             Logger.Info("Registered Loaded and Unloaded event handlers.");
 
             // Register for LT/RT tab navigation (PreviewKeyDown to intercept before scrolling).
-            // PreviewKeyUp is used to clear the press-edge state so the next press advances
-            // exactly one tab — without it, holding a trigger would cycle tabs continuously.
             this.PreviewKeyDown += GamingWidget_PreviewKeyDown;
             this.PreviewKeyUp += GamingWidget_PreviewKeyUp;
             // Analog LT/RT poll: soft-press tab cycling (the key events above only fire
-            // near a full pull). One tab per pull; shares the key handler's latches.
+            // near a full pull). One tab per pull.
             StartAnalogTriggerPoll();
             // Vertical end-stops for gamepad navigation: keep focus from escaping the
             // active tab's content at the bottom, and route top-exits to the active tab.
@@ -1438,11 +1436,6 @@ namespace XboxGamingBar
             LoadTabSettings();
             // Deterministic D-pad L/R between pills via explicit XYFocus targets.
             UpdateNavPillXYFocus();
-            // Clear any latched LT/RT "held" state whenever the widget regains focus.
-            // HidHide CyclePort during emulation setup can hide the physical pad while
-            // a trigger was physically pressed; the KeyUp never arrives so the widget
-            // thinks the trigger is still down. Refreshing on focus is a clean escape.
-            this.GotFocus += (s, args) => ResetTriggerTabNavState();
 
             var propertiesTimer = Stopwatch.StartNew();
             tdp = new TDPProperty(4, TDPSlider, this);

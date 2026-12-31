@@ -21,6 +21,7 @@ namespace XboxGamingBarHelper.RTSS
         private const string OSDSeparator = " <C=6E006A>|<C> ";
         private const string OSDBackground = "<P=0,0><L0><C=80000000><B=0,0>\b<C>";
         private const string OSDAppName = "GoTweaks OSD";
+        private bool orphanOsdCleared;
 
         private OSD rtssOSD;
         private readonly OSDItem[] osdItems;
@@ -542,6 +543,26 @@ namespace XboxGamingBarHelper.RTSS
                         Logger.Debug($"Error clearing OSD: {ex.Message}");
                     }
                     rtssOSD = null;
+                }
+                else if (!orphanOsdCleared && isRTSSRunning)
+                {
+                    // If a previous helper was killed (crash, forced restart, update) its
+                    // "GoTweaks OSD" slot stays in RTSS shared memory and RTSS keeps drawing the
+                    // last text even with the overlay off. Claim that slot once
+                    // (the OSD ctor reuses the slot with our owner name), blank it and release it.
+                    try
+                    {
+                        using (var orphan = new OSD(OSDAppName))
+                        {
+                            orphan.Update(string.Empty);
+                        }
+                        orphanOsdCleared = true;
+                        Logger.Info("Cleared any leftover GoTweaks OSD slot (overlay off)");
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.Debug($"Leftover OSD clear failed (will retry): {ex.Message}");
+                    }
                 }
 
                 return;

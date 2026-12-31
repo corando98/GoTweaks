@@ -1,3 +1,4 @@
+#Requires -Version 5.1
 <#
 .SYNOPSIS
     Bundles a built GoTweaks package into the release zip layout.
@@ -8,7 +9,7 @@
 
       GoTweaks_Release_<version>.zip
       ├── XboxGamingBarPackage_<version>.zip     full installer: msixbundle +
-      │                                          Dependencies + Install.ps1 +
+      │                                          Dependencies + Install GoTweaks.ps1 +
       │                                          Add-AppDevPackage.ps1 (fresh installs)
       ├── XboxGamingBarPackage_<version>_x64.msixbundle
       │                                          bare bundle (existing users
@@ -46,10 +47,28 @@ if (-not $PackageFolder) {
     if (-not $PackageFolder) { throw "No built package folder found under $appPackages - build first." }
 }
 
-if (-not (Test-Path $PackageFolder)) { throw "Package folder not found: $PackageFolder" }
+if (-not (Test-Path -LiteralPath $PackageFolder -PathType Container)) { throw "Package folder not found: $PackageFolder" }
+$PackageFolder = (Get-Item -LiteralPath $PackageFolder).FullName
+if ((Split-Path -Leaf $PackageFolder) -match 'Debug') { throw "Cannot release a Debug folder: $PackageFolder" }
 
-$bundle = Get-ChildItem $PackageFolder -Filter '*.msixbundle' | Select-Object -First 1
-if (-not $bundle) { throw "No .msixbundle in $PackageFolder" }
+$bundles = @(Get-ChildItem -LiteralPath $PackageFolder -File -Filter '*.msixbundle')
+if ($bundles.Name -match 'Debug') { throw "Cannot release a Debug bundle in $PackageFolder" }
+if ($bundles.Count -ne 1) { throw "Expected exactly one .msixbundle in $PackageFolder" }
+$bundle = $bundles[0]
+
+# Check the actual signer before creating or replacing any release files.
+$signature = Get-AuthenticodeSignature -LiteralPath $bundle.FullName
+$signer = $signature.SignerCertificate
+if (-not $signer) { throw "Cannot read the signer of $($bundle.Name)" }
+$now = Get-Date
+if ($signer.NotAfter -le $now) { throw "Signing certificate expired on $($signer.NotAfter)" }
+if ($signer.NotAfter -lt $now.AddDays(60)) { throw "Signing certificate has less than 60 days left (expires $($signer.NotAfter))" }
+if (-not $signature.TimeStamperCertificate) { throw "Missing timestamp on $($bundle.Name). Re-sign with a timestamp." }
+
+$certificates = @(Get-ChildItem -LiteralPath $PackageFolder -File -Filter '*.cer')
+if ($certificates.Count -ne 1) { throw "Expected one .cer for fresh installs in $PackageFolder" }
+$cert = Get-PfxCertificate -FilePath $certificates[0].FullName
+if ($cert.Thumbprint -ne $signer.Thumbprint) { throw "The .cer does not match the bundle signer." }
 
 if ($bundle.Name -notmatch '_([\d.]+)_') { throw "Could not parse version from $($bundle.Name)" }
 $version = $Matches[1]
@@ -66,7 +85,21 @@ Write-Host "Packaging GoTweaks $version from $PackageFolder" -ForegroundColor Cy
 # 1. Inner zip: the whole package folder (fresh-install path).
 $innerZip = Join-Path $staging "XboxGamingBarPackage_$version.zip"
 Write-Host "  creating full-installer zip..."
-Compress-Archive -Path (Join-Path $PackageFolder '*') -DestinationPath $innerZip -CompressionLevel Optimal
+$files = @(Get-ChildItem -LiteralPath $PackageFolder | Select-Object -ExpandProperty FullName)
+if (-not (Test-Path -LiteralPath (Join-Path $PackageFolder 'Install GoTweaks.ps1') -PathType Leaf)) {
+    $files += Join-Path $repoRoot 'XboxGamingBarPackage\InstallTemplate\Install GoTweaks.ps1'
+}
+
+# The build normally compiles the script with ps2exe. Keep a double-click
+# entry point even when that step was skipped.
+$launcher = Join-Path $staging 'Install.cmd'
+if (-not (Test-Path -LiteralPath (Join-Path $PackageFolder 'Install.exe') -PathType Leaf) -and
+    -not (Test-Path -LiteralPath (Join-Path $PackageFolder 'Install.cmd') -PathType Leaf)) {
+    Set-Content -LiteralPath $launcher -Encoding ASCII -Value '@powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Install GoTweaks.ps1"'
+    $files += $launcher
+}
+Compress-Archive -LiteralPath $files -DestinationPath $innerZip -CompressionLevel Optimal
+if (Test-Path -LiteralPath $launcher) { Remove-Item -LiteralPath $launcher }
 
 # 2. Bare msixbundle for updaters.
 Write-Host "  copying bare msixbundle for updaters..."

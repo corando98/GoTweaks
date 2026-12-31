@@ -314,38 +314,26 @@ namespace XboxGamingBar
             ApplyThemeToVisualTree(SystemScrollViewer, theme, cardBgBrush, cardBorderBrush, accentBrush, textSecondaryBrush);
         }
 
-        // Trigger-press edge tracking for tab navigation. Holding LT/RT would otherwise
-        // auto-repeat (WasKeyDown=true) and cycle tabs continuously. We require the user
-        // to release the trigger before accepting another press, and also apply a small
-        // minimum interval as a belt-and-suspenders debounce.
-        private bool ltTriggerHeld;
-        private bool rtTriggerHeld;
+        // LT/RT switch tabs: one tab per pull, however far or long it is.
+        private readonly TriggerPress ltPress = new TriggerPress();
+        private readonly TriggerPress rtPress = new TriggerPress();
 
         // Set when A/Enter/Space commits to a tab on key-down; consumed on the matching
         // key-up to move focus into the tab's content. Focus must not move during the
         // press itself, or the release lands on (and activates) the newly focused control.
         private bool focusIntoTabOnKeyRelease;
-        private DateTime lastTriggerNavigateUtc = DateTime.MinValue;
-        private static readonly TimeSpan TriggerNavigateDebounce = TimeSpan.FromMilliseconds(150);
 
-        // --- Soft-press LT/RT tab cycling (analog poll) ---
         // The GamepadLeftTrigger/RightTrigger KEY events only synthesize near a FULL
         // pull, so trigger tab-cycling felt stiff. This poll reads the analog trigger
-        // values and fires at a soft threshold with press-edge latching: exactly one
-        // tab per pull (hold does NOT repeat), re-armed only after releasing below the
-        // hysteresis threshold. It shares ltTriggerHeld/rtTriggerHeld with the key
-        // handler, so a soft press that keeps going and crosses the OS key threshold
-        // cannot double-cycle; the 150ms TriggerNavigateDebounce still applies on top.
+        // values, so that a soft pull is enough. Often, so that it sees the short release
+        // between two quick pulls.
         private DispatcherTimer analogTriggerPollTimer;
-        private bool ltAnalogPressed;
-        private bool rtAnalogPressed;
-        private const double TriggerSoftPressThreshold = 0.20;   // fire here (soft press)
-        private const double TriggerSoftReleaseThreshold = 0.10; // re-arm below this
 
         internal void StartAnalogTriggerPoll()
         {
             if (analogTriggerPollTimer != null) return;
-            analogTriggerPollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
+            ResetTriggerTabNavState();
+            analogTriggerPollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
             analogTriggerPollTimer.Tick += AnalogTriggerPoll_Tick;
             analogTriggerPollTimer.Start();
         }
@@ -362,8 +350,6 @@ namespace XboxGamingBar
             analogTriggerPollTimer.Stop();
             analogTriggerPollTimer.Tick -= AnalogTriggerPoll_Tick;
             analogTriggerPollTimer = null;
-            ltAnalogPressed = false;
-            rtAnalogPressed = false;
         }
 
         private void AnalogTriggerPoll_Tick(object sender, object e)
@@ -376,15 +362,19 @@ namespace XboxGamingBar
                 var cw = Window.Current?.CoreWindow;
                 if (cw == null || cw.ActivationMode != CoreWindowActivationMode.ActivatedInForeground)
                 {
-                    // Drop any half-tracked pull so a press that started in-game can't
-                    // fire retroactively when the widget regains focus.
-                    ltAnalogPressed = false;
-                    rtAnalogPressed = false;
+                    // A pull that started in-game must be let go before it counts here.
+                    ltPress.LoseAnalog();
+                    rtPress.LoseAnalog();
                     return;
                 }
 
                 var pads = Windows.Gaming.Input.Gamepad.Gamepads;
-                if (pads.Count == 0) return;
+                if (pads.Count == 0)
+                {
+                    ltPress.LoseAnalog();
+                    rtPress.LoseAnalog();
+                    return;
+                }
                 // Merge all pads (virtual VIIPER pad + physical can coexist; whichever
                 // the user is holding wins).
                 double lt = 0, rt = 0;
@@ -395,33 +385,26 @@ namespace XboxGamingBar
                     if (r.RightTrigger > rt) rt = r.RightTrigger;
                 }
 
-                HandleAnalogTrigger(lt, ref ltAnalogPressed, ref ltTriggerHeld, NavigateToPreviousTab);
-                HandleAnalogTrigger(rt, ref rtAnalogPressed, ref rtTriggerHeld, NavigateToNextTab);
+                if (ltPress.SetAnalog(lt)) NavigateByTrigger(NavigateToPreviousTab);
+                if (rtPress.SetAnalog(rt)) NavigateByTrigger(NavigateToNextTab);
             }
             catch
             {
                 // Input-stack hiccups (device churn during emu toggles) are non-fatal —
                 // the key-event path still works as the fallback.
+                ltPress.LoseAnalog();
+                rtPress.LoseAnalog();
             }
         }
 
-        private void HandleAnalogTrigger(double value, ref bool analogPressed, ref bool navLatch, Action navigate)
+        private void NavigateByTrigger(Action navigate)
         {
-            if (!analogPressed && value >= TriggerSoftPressThreshold)
+            // While the VIIPER Sticks & Triggers live-preview panel is open the user is
+            // pulling the triggers ON PURPOSE to test their shaping curve — jumping to
+            // another tab would make the section impossible to verify.
+            if (!IsStickTriggerPreviewOpen)
             {
-                analogPressed = true;
-                if (!IsStickTriggerPreviewOpen && !navLatch
-                    && (DateTime.UtcNow - lastTriggerNavigateUtc) >= TriggerNavigateDebounce)
-                {
-                    navLatch = true; // consumed by this pull; the key handler skips too
-                    lastTriggerNavigateUtc = DateTime.UtcNow;
-                    navigate();
-                }
-            }
-            else if (analogPressed && value < TriggerSoftReleaseThreshold)
-            {
-                analogPressed = false;
-                navLatch = false; // fully released — the next pull may cycle again
+                navigate();
             }
         }
 
@@ -504,37 +487,17 @@ namespace XboxGamingBar
 
             // Handle LT (Left Trigger) and RT (Right Trigger) for tab navigation.
             // Using PreviewKeyDown to intercept before ScrollViewer handles it.
-            // Skip when the key is auto-repeating while still held — only the initial
-            // press-edge should advance a tab. One press == one tab.
+            // Auto-repeat of a held trigger doesn't count. Always mark Handled so
+            // ScrollViewer doesn't scroll.
             if (e.Key == VirtualKey.GamepadLeftTrigger)
             {
-                // While the VIIPER Sticks & Triggers live-preview panel is
-                // open the user is pulling the triggers ON PURPOSE to test
-                // their shaping curve — jumping to the previous tab would
-                // make the section impossible to verify. Swallow the press
-                // (still mark Handled so ScrollViewer doesn't scroll) and
-                // let the helper-side telemetry drive the visualizer.
-                if (!IsStickTriggerPreviewOpen
-                    && !ltTriggerHeld && !e.KeyStatus.WasKeyDown
-                    && (DateTime.UtcNow - lastTriggerNavigateUtc) >= TriggerNavigateDebounce)
-                {
-                    ltTriggerHeld = true;
-                    lastTriggerNavigateUtc = DateTime.UtcNow;
-                    NavigateToPreviousTab();
-                }
+                if (!e.KeyStatus.WasKeyDown && ltPress.SetKey(true)) NavigateByTrigger(NavigateToPreviousTab);
                 e.Handled = true;
                 return;
             }
             else if (e.Key == VirtualKey.GamepadRightTrigger)
             {
-                if (!IsStickTriggerPreviewOpen
-                    && !rtTriggerHeld && !e.KeyStatus.WasKeyDown
-                    && (DateTime.UtcNow - lastTriggerNavigateUtc) >= TriggerNavigateDebounce)
-                {
-                    rtTriggerHeld = true;
-                    lastTriggerNavigateUtc = DateTime.UtcNow;
-                    NavigateToNextTab();
-                }
+                if (!e.KeyStatus.WasKeyDown && rtPress.SetKey(true)) NavigateByTrigger(NavigateToNextTab);
                 e.Handled = true;
                 return;
             }
@@ -613,16 +576,13 @@ namespace XboxGamingBar
 
         private void GamingWidget_PreviewKeyUp(object sender, KeyRoutedEventArgs e)
         {
-            // Clear the press-edge state so the next LT/RT press advances exactly one
-            // tab. Without this, auto-repeat during a held trigger would cycle through
-            // the entire tab strip.
             if (e.Key == VirtualKey.GamepadLeftTrigger)
             {
-                ltTriggerHeld = false;
+                ltPress.SetKey(false);
             }
             else if (e.Key == VirtualKey.GamepadRightTrigger)
             {
-                rtTriggerHeld = false;
+                rtPress.SetKey(false);
             }
             // Focus-into-tab armed by A/Enter/Space on a nav item: perform it on the
             // release so this key press can't also activate the control we land on.
@@ -646,24 +606,15 @@ namespace XboxGamingBar
         }
 
         /// <summary>
-        /// Forcibly clears any held LT/RT press-edge state. Called when the widget gains
-        /// focus or when VIIPER/controller emulation toggles. HidHide CyclePort on the
-        /// physical pad during emulation setup can leave the OS believing RT/LT is
-        /// stuck-down (no KeyUp arrives because the device disappeared between events),
-        /// which would otherwise leave tab nav wedged until the user gets a fresh KeyUp.
-        /// Resetting here lets the very next physical press act as a clean press-edge.
+        /// Forgets any LT/RT press, for when the input goes to another window or comes back:
+        /// the key-up of a pull can get lost on the way, which would leave tab nav wedged.
+        /// Not for focus moves inside the widget: switching a tab moves the focus, so a held
+        /// trigger would run through all tabs.
         /// </summary>
-        internal void ResetTriggerTabNavState()
+        private void ResetTriggerTabNavState()
         {
-            if (ltTriggerHeld || rtTriggerHeld)
-            {
-                Logger.Info("Clearing stuck LT/RT tab-nav state (focus/emulation transition)");
-            }
-            ltTriggerHeld = false;
-            rtTriggerHeld = false;
-            ltAnalogPressed = false;
-            rtAnalogPressed = false;
-            lastTriggerNavigateUtc = DateTime.MinValue;
+            ltPress.Reset();
+            rtPress.Reset();
         }
 
         private bool IsInNavigationArea(FrameworkElement element)
@@ -907,6 +858,7 @@ namespace XboxGamingBar
         {
             try
             {
+                ResetTriggerTabNavState();
                 if (args.WindowActivationState == Windows.UI.Core.CoreWindowActivationState.Deactivated)
                 {
                     // Input went to Game Bar chrome (or elsewhere) — anchor on return.

@@ -316,15 +316,24 @@ Clear-Host
 $ScriptDir = Get-InstallerDirectory
 
 # Find main package early so we can show version
-$MainPackage = Get-ChildItem -Path $ScriptDir -Filter "*.msixbundle" -ErrorAction SilentlyContinue | Select-Object -First 1
+$MainPackage = Get-ChildItem -LiteralPath $ScriptDir -File -Filter "*.msixbundle" -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $MainPackage) {
-    $MainPackage = Get-ChildItem -Path $ScriptDir -Filter "*.appxbundle" -ErrorAction SilentlyContinue | Select-Object -First 1
+    $MainPackage = Get-ChildItem -LiteralPath $ScriptDir -File -Filter "*.appxbundle" -ErrorAction SilentlyContinue | Select-Object -First 1
 }
 if (-not $MainPackage) {
-    $MainPackage = Get-ChildItem -Path $ScriptDir -Filter "*.msix" -ErrorAction SilentlyContinue | Select-Object -First 1
+    $MainPackage = Get-ChildItem -LiteralPath $ScriptDir -File -Filter "*.msix" -ErrorAction SilentlyContinue | Select-Object -First 1
 }
 
-$packageVersion = if ($MainPackage) { Get-PackageVersion -PackagePath $MainPackage.Name } else { "Unknown" }
+if (-not $MainPackage) {
+    $MainPackage = Get-ChildItem -LiteralPath $ScriptDir -File -Filter "*.appx" -ErrorAction SilentlyContinue | Select-Object -First 1
+}
+
+if (-not $MainPackage) {
+    Write-Err "No package file found in $ScriptDir"
+    Write-Info "Expected: .msixbundle, .appxbundle, .msix, or .appx"
+    Exit-WithPause -ExitCode 1
+}
+$packageVersion = Get-PackageVersion -PackagePath $MainPackage.Name
 
 # Welcome Banner
 Write-Host ""
@@ -341,6 +350,37 @@ Write-Host "  This installer will set up GoTweaks on your system." -ForegroundCo
 Write-Host "  GoTweaks provides TDP control, performance monitoring," -ForegroundColor Gray
 Write-Host "  and more for handheld gaming devices." -ForegroundColor Gray
 Write-Host ""
+
+# Check before elevation, closing apps, removing a package or installing trust.
+$signature = Get-AuthenticodeSignature -LiteralPath $MainPackage.FullName
+$signer = $signature.SignerCertificate
+if (-not $signer) {
+    Write-Err "Cannot read the package signer. Download the newest GoTweaks release."
+    Exit-WithPause -ExitCode 1
+}
+
+# A timestamped package stays installable after its certificate expires. Don't require
+# Status "Valid" here: on a fresh machine the signer isn't trusted until phase 5.
+if ($signer.NotAfter -le (Get-Date) -and -not $signature.TimeStamperCertificate) {
+    Write-Err "0x800B0101: This package's signing certificate expired on $($signer.NotAfter.ToShortDateString())."
+    Write-Info "Download the newest GoTweaks release and extract it to a new folder."
+    Exit-WithPause -ExitCode 1
+}
+
+$certificates = @(Get-ChildItem -LiteralPath $ScriptDir -File -Filter "*.cer")
+if ($certificates.Count -gt 1) {
+    Write-Err "Multiple certificate files found. Extract the newest GoTweaks release to a new folder."
+    Exit-WithPause -ExitCode 1
+}
+$Certificate = $certificates[0]
+if ($Certificate) {
+    $cert = Get-PfxCertificate -FilePath $Certificate.FullName
+    if ($cert.Thumbprint -ne $signer.Thumbprint) {
+        Write-Err "$($Certificate.Name) does not match the package signer's thumbprint."
+        Write-Info "Extract the newest GoTweaks release to a new folder."
+        Exit-WithPause -ExitCode 1
+    }
+}
 
 # Check for existing installation
 $existingPkg = Get-AppxPackage -Name $PackageName -ErrorAction SilentlyContinue
@@ -367,19 +407,8 @@ Write-Success "Running as Administrator"
 # Phase 2: Locate package files
 Write-Step -Step 2 -Total 6 -Message "Locating package files..."
 
-if (-not $MainPackage) {
-    $MainPackage = Get-ChildItem -Path $ScriptDir -Filter "*.appx" -ErrorAction SilentlyContinue | Select-Object -First 1
-}
-
-if (-not $MainPackage) {
-    Write-Err "No package file found in $ScriptDir"
-    Write-Info "Expected: .msixbundle, .appxbundle, .msix, or .appx"
-    Exit-WithPause -ExitCode 1
-}
 Write-Success "Package: $($MainPackage.Name)"
 
-# Find certificate
-$Certificate = Get-ChildItem -Path $ScriptDir -Filter "*.cer" -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($Certificate) {
     Write-Success "Certificate: $($Certificate.Name)"
 }
@@ -520,13 +549,10 @@ elseif (-not $Certificate) {
     Write-Info "No certificate file to install"
 }
 else {
-    $signature = Get-AuthenticodeSignature -FilePath $MainPackage.FullName -ErrorAction SilentlyContinue
-
-    if ($signature -and $signature.Status -eq "Valid") {
+    if ($signature.Status -eq "Valid") {
         Write-Success "Package signature already trusted"
     }
     else {
-        $cert = Get-PfxCertificate -FilePath $Certificate.FullName
         $existingCert = Get-ChildItem -Path "Cert:\LocalMachine\TrustedPeople" -ErrorAction SilentlyContinue |
                         Where-Object { $_.Thumbprint -eq $cert.Thumbprint }
 
@@ -561,6 +587,12 @@ else {
 # Phase 6: Install package
 Write-Step -Step 6 -Total 6 -Message "Installing package..."
 
+$failureCauses = @{
+    "0x800B0101" = "The signing certificate expired. Download the newest GoTweaks release."
+    "0x800B0109" = "The signing certificate is untrusted. Run the full installer and allow certificate installation."
+    "0x80073CF3" = "A dependency is missing or incompatible. Extract the full installer including Dependencies."
+    "0x80073D02" = "The package is in use. Close Xbox Game Bar and GoTweaks, then try again."
+}
 $maxRetries = 2
 $retryCount = 0
 $installSuccess = $false
@@ -583,8 +615,21 @@ while ($retryCount -lt $maxRetries -and -not $installSuccess) {
         $retryCount++
         $errorMsg = $_.Exception.Message
 
-        # Check if it's a dependency error
-        if ($errorMsg -match "dependency" -and $depPackages.Count -gt 0) {
+        # AppX often embeds the deployment HRESULT in a wrapper exception.
+        $hresult = '0x{0:X8}' -f $_.Exception.HResult
+        $codes = [regex]::Matches("$errorMsg $($_.ErrorDetails.Message)", '(?i)\b0x[0-9a-f]{8}\b')
+        if ($codes.Count -gt 0 -and -not $failureCauses.ContainsKey($hresult)) {
+            $hresult = $codes[0].Value
+            foreach ($code in $codes) {
+                if ($failureCauses.ContainsKey($code.Value)) {
+                    $hresult = $code.Value
+                    break
+                }
+            }
+        }
+
+        if ($retryCount -lt $maxRetries -and $depPackages.Count -gt 0 -and
+            ($hresult -eq "0x80073CF3" -or $errorMsg -match "dependency")) {
             Write-Warn "Missing dependencies, attempting to install them..."
             foreach ($dep in $depPackages) {
                 try {
@@ -595,8 +640,6 @@ while ($retryCount -lt $maxRetries -and -not $installSuccess) {
                     Write-Warn "    Could not install (may already be present)"
                 }
             }
-            # Don't count this as a retry, try main package again
-            $retryCount--
             Start-Sleep -Seconds 1
             continue
         }
@@ -606,12 +649,11 @@ while ($retryCount -lt $maxRetries -and -not $installSuccess) {
             Start-Sleep -Seconds 2
         }
         else {
-            Write-Err "Installation failed: $errorMsg"
-            Write-Host ""
-            Write-Host "       Troubleshooting:" -ForegroundColor Yellow
-            Write-Host "       - Close Xbox Game Bar completely (Win+G, then X)" -ForegroundColor Gray
-            Write-Host "       - Restart your computer and try again" -ForegroundColor Gray
-            Write-Host "       - If issue persists, run: Install.exe -CleanInstall" -ForegroundColor Gray
+            Write-Err "Installation failed (HRESULT $hresult)"
+            if ($failureCauses.ContainsKey($hresult)) {
+                Write-Info $failureCauses[$hresult]
+            }
+            Write-Info $errorMsg
             Exit-WithPause -ExitCode 1
         }
     }

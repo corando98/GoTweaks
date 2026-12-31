@@ -377,6 +377,7 @@
     <Compile Include="Features\Navigation\GamingWidget.NavCustomization.cs">
       <DependentUpon>GamingWidget.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Features\Navigation\TriggerPress.cs" />
     <Compile Include="Features\Navigation\GamingWidget.Navigation.cs">
       <DependentUpon>GamingWidget.xaml</DependentUpon>
     </Compile>
