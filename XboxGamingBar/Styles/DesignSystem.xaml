@@ -401,7 +401,7 @@
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="MinWidth" Value="0"/>
         <Setter Property="MinHeight" Value="40"/>
-        <Setter Property="Padding" Value="7,5,7,5"/>
+        <Setter Property="Padding" Value="6,5,6,5"/>
         <Setter Property="Margin" Value="0"/>
         <Setter Property="BorderThickness" Value="0"/>
         <!-- System focus visuals OFF: the template draws its own rounded FocusBorder via the

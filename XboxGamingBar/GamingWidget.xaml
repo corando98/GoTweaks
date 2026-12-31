@@ -2240,6 +2240,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="Saved Profiles"
                                        Style="{StaticResource SectionHeaderStyle}"
+                                       Margin="0"
                                        VerticalAlignment="Center"/>
                             <!--
                                 Sort dropdown for the saved-profiles list. Selection is
