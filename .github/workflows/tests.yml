@@ -1,0 +1,35 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test tests/GoTweaks.Tests --nologo
+
+  scripts:
+    # The installer runs under Windows PowerShell 5.1, so check that it parses there.
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          $bad = 0
+          Get-ChildItem scripts, XboxGamingBarPackage -Recurse -Filter *.ps1 | ForEach-Object {
+            $errors = $null
+            [void][Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errors)
+            foreach ($e in $errors) { $bad++; Write-Host "$($_.Name):$($e.Extent.StartLineNumber) $($e.Message)" }
+          }
+          exit $bad
