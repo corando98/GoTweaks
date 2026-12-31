@@ -515,6 +515,7 @@
     <Compile Include="GoTweaksService.cs" />
     <Compile Include="Services\HelperDeploymentService.cs" />
     <Compile Include="Services\LenovoDriverCheckService.cs" />
+    <Compile Include="Services\GoTweaksUpdateRules.cs" />
     <Compile Include="Services\GoTweaksUpdateService.cs" />
     <Compile Include="Services\SetupHealthService.cs" />
     <Compile Include="Services\UninstallService.cs" />

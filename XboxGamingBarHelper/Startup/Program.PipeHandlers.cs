@@ -1324,7 +1324,9 @@ namespace XboxGamingBarHelper
                             string msixbundlePath;
 
                             // Check if this is a local msixbundle path (debug mode)
-                            if (updatePath.EndsWith(".msixbundle", StringComparison.OrdinalIgnoreCase) && File.Exists(updatePath))
+                            if (updatePath.EndsWith(".msixbundle", StringComparison.OrdinalIgnoreCase)
+                                && Uri.TryCreate(updatePath, UriKind.Absolute, out var localPath)
+                                && localPath.IsFile && !localPath.IsUnc && File.Exists(updatePath))
                             {
                                 // Direct path to local msixbundle - skip download/extract
                                 Logger.Info($"Pipe: [DEBUG] Using local msixbundle: {updatePath}");
@@ -1332,6 +1334,9 @@ namespace XboxGamingBarHelper
                             }
                             else
                             {
+                                if (!Services.GoTweaksUpdateRules.IsAllowedDownloadUrl(updatePath))
+                                    throw new WebException("Expected an HTTPS GitHub download URL.");
+
                                 // Download and extract from URL
                                 var tempFolder = Path.Combine(Path.GetTempPath(), "GoTweaks_Update");
                                 var zipPath = Path.Combine(tempFolder, "update.zip");
@@ -1341,15 +1346,8 @@ namespace XboxGamingBarHelper
                                     Directory.Delete(tempFolder, true);
                                 Directory.CreateDirectory(tempFolder);
 
-                                // Download the zip file. TimedWebClient (5 min — update
-                                // bundles are ~100 MB) so a blocked/stalled network errors
-                                // out instead of hanging the update forever (issue #91).
                                 Logger.Info($"Pipe: Downloading update from {updatePath}...");
-                                using (var client = new XboxGamingBarHelper.Core.TimedWebClient(TimeSpan.FromMinutes(5)))
-                                {
-                                    client.Headers.Add("User-Agent", "GoTweaks/1.0");
-                                    client.DownloadFile(updatePath, zipPath);
-                                }
+                                Services.GoTweaksUpdateService.DownloadAsset(updatePath, zipPath);
                                 Logger.Info($"Pipe: Downloaded to {zipPath}");
 
                                 // Extract the zip
@@ -1367,23 +1365,19 @@ namespace XboxGamingBarHelper
                                 }
 
                                 if (string.IsNullOrEmpty(msixbundlePath))
-                                {
-                                    Logger.Error("Pipe: No .msixbundle file found in the update package");
-                                    response.Add("UpdateStatus", "Error: No .msixbundle found in update");
-                                    // Send response and return early
-                                    if (pipeServer != null && pipeServer.IsConnected)
-                                    {
-                                        var errMsg = Shared.IPC.PipeMessage.FromValueSet(response);
-                                        errMsg.RequestId = request.RequestId;
-                                        pipeServer.SendMessage(errMsg.ToJson());
-                                    }
-                                    return;
-                                }
+                                    throw new InvalidDataException("No .msixbundle found in update");
                             }
 
-                            Logger.Info($"Pipe: Found msixbundle: {msixbundlePath}");
+                            if (!Services.GoTweaksUpdateService.HasTrustedSignature(msixbundlePath))
+                                throw new InvalidDataException(Services.GoTweaksUpdateService.SignatureError);
 
-                            // Send response before launching installer
+                            Logger.Info("Pipe: Launching msixbundle installer...");
+                            Process.Start(new ProcessStartInfo
+                            {
+                                FileName = msixbundlePath,
+                                UseShellExecute = true
+                            });
+
                             response.Add("UpdateStatus", "Installing");
                             if (pipeServer != null && pipeServer.IsConnected)
                             {
@@ -1391,16 +1385,6 @@ namespace XboxGamingBarHelper
                                 successMsg.RequestId = request.RequestId;
                                 pipeServer.SendMessage(successMsg.ToJson());
                             }
-
-                            // Launch the msixbundle installer
-                            var startInfo = new ProcessStartInfo
-                            {
-                                FileName = msixbundlePath,
-                                UseShellExecute = true
-                            };
-
-                            Logger.Info("Pipe: Launching msixbundle installer...");
-                            var installerProcess = Process.Start(startInfo);
 
                             // Wait for installer to fully load the package before exiting
                             Logger.Info("Pipe: Waiting for installer to load package...");
@@ -1430,7 +1414,7 @@ namespace XboxGamingBarHelper
                         catch (Exception ex)
                         {
                             Logger.Error($"Pipe: Failed to install update: {ex.Message}");
-                            response.Add("UpdateStatus", $"Error: {ex.Message}");
+                            response["UpdateStatus"] = $"Error: {ex.Message}";
                         }
                     }
                 }

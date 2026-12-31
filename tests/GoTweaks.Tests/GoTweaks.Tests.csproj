@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <Compile Include="..\..\Shared\**\*.cs" Exclude="..\..\Shared\bin\**;..\..\Shared\obj\**" LinkBase="Shared" />
+    <Compile Include="..\..\XboxGamingBarHelper\Services\GoTweaksUpdateRules.cs" LinkBase="Helper" />
     <Compile Include="..\..\XboxGamingBarHelper\Power\AwakeIdleTracker.cs" LinkBase="Helper" />
   </ItemGroup>
 

@@ -164,6 +164,9 @@ namespace XboxGamingBar
             return "";
         }
 
+        // Allow five minutes for the download plus extraction and signature verification.
+        private const int UpdateInstallTimeoutMs = 360000;
+
         private async void QuickGoTweaksUpdateTile_Click(object sender, RoutedEventArgs e)
         {
             await TriggerGoTweaksInstallAsync();
@@ -197,8 +200,8 @@ namespace XboxGamingBar
                 }
                 var request = new ValueSet();
                 request.Add("InstallGoTweaksUpdate", _goTweaksDownloadUrl);
-                var response = await App.SendMessageAsync(request);
-                string message = "Install started.";
+                var response = await App.SendMessageAsync(request, UpdateInstallTimeoutMs);
+                string message = "No installation status received from helper.";
                 if (response != null && response.TryGetValue("GoTweaksUpdateInstallResult", out var payloadObj)
                     && payloadObj is string payload)
                 {

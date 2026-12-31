@@ -86,6 +86,8 @@ namespace XboxGamingBar
                 if (message.TryGetValue("HelperExiting", out object exitReason))
                 {
                     _helperIntentionalExitUtc = DateTime.UtcNow;
+                    if (exitReason as string == "UpdateInstall")
+                        _ = RecoverAfterUpdateAsync(_helperIntentionalExitUtc);
                     Logger.Info($"Helper signaled intentional exit ({exitReason}) — suppressing auto-relaunch on the imminent disconnect.");
                     return;
                 }
@@ -287,6 +289,21 @@ namespace XboxGamingBar
                 Logger.Error($"Error parsing pipe message JSON: {ex.Message}");
                 return null;
             }
+        }
+
+        private async Task RecoverAfterUpdateAsync(DateTime exitUtc)
+        {
+            // A successful install replaces this widget. Give App Installer time
+            // to finish before recovering from a cancelled or failed install.
+            await Task.Delay(TimeSpan.FromMinutes(2));
+            TryRunOnDispatcher(() =>
+            {
+                if (_helperIntentionalExitUtc != exitUtc || isUnloading
+                    || App.GetActiveGamingWidget() != this || App.IsConnected)
+                    return;
+
+                _ = LaunchHelperWithGuardsAsync("Still disconnected after update");
+            }, nameof(RecoverAfterUpdateAsync));
         }
 
         /// <summary>

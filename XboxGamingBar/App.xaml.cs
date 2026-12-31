@@ -196,11 +196,11 @@ namespace XboxGamingBar
         /// <summary>
         /// Sends a message and waits for a response via Named Pipe.
         /// </summary>
-        public static async Task<ValueSet> SendMessageAsync(ValueSet message)
+        public static async Task<ValueSet> SendMessageAsync(ValueSet message, int timeoutMs = 10000)
         {
             if (PipeClient?.IsConnected == true)
             {
-                return await PipeClient.SendRequestAsync(message);
+                return await PipeClient.SendRequestAsync(message, timeoutMs);
             }
 
             Logger.Warn("Cannot send message - pipe not connected");

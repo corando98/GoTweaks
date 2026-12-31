@@ -720,7 +720,7 @@ namespace XboxGamingBar
                     message.Add("Command", (int)Shared.Enums.Command.Set);
                     message.Add("Function", (int)Shared.Enums.Function.InstallUpdate);
                     message.Add("Content", _pendingUpdateZipUrl);
-                    var result = await App.SendMessageAsync(message);
+                    var result = await App.SendMessageAsync(message, UpdateInstallTimeoutMs);
 
                     if (result != null)
                     {
@@ -983,7 +983,7 @@ namespace XboxGamingBar
                     message.Add("Command", (int)Shared.Enums.Command.Set);
                     message.Add("Function", (int)Shared.Enums.Function.InstallUpdate);
                     message.Add("Content", _pendingUpdateZipUrl);
-                    var result = await App.SendMessageAsync(message);
+                    var result = await App.SendMessageAsync(message, UpdateInstallTimeoutMs);
 
                     if (result != null && result.TryGetValue("UpdateStatus", out object status))
                     {
@@ -996,8 +996,7 @@ namespace XboxGamingBar
                         else if (statusStr.StartsWith("Error"))
                         {
                             Logger.Error($"Update failed: {statusStr}");
-                            UpdateBannerButton.Content = "Failed";
-                            await Task.Delay(2000);
+                            UpdateAvailableText.Text = statusStr;
                             UpdateBannerButton.Content = "Update";
                             UpdateBannerButton.IsEnabled = true;
                         }
