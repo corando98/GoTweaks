@@ -500,6 +500,7 @@
     <Compile Include="Features\Labs\GamingWidget.Labs.cs">
       <DependentUpon>GamingWidget.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Features\Performance\AutoTDPStartup.cs" />
     <Compile Include="Features\Performance\GamingWidget.AutoTDP.cs">
       <DependentUpon>GamingWidget.xaml</DependentUpon>
     </Compile>
