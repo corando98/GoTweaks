@@ -707,6 +707,7 @@ namespace XboxGamingBarHelper
                     if (!systemManager.RunningGame.Value.IsValid())
                     {
                         Logger.Info("Ignoring PerGameProfile=true - no valid game running (stale message)");
+                        profileManager.PerGameProfile.SetValueNow(false); // the toggle shows the real state
                         return;
                     }
 
@@ -794,6 +795,7 @@ namespace XboxGamingBarHelper
                                 if (secondsSinceSwitch < 2)
                                 {
                                     Logger.Info($"Ignoring stale PerGameProfile=false - game '{runningGameName}' still running, recent switch {secondsSinceSwitch:F1}s ago");
+                                    profileManager.PerGameProfile.SetValueNow(true); // the toggle shows the real state
                                     return;
                                 }
                                 Logger.Info($"Honoring PerGameProfile=false while game '{runningGameName}' is running (user toggle, {secondsSinceSwitch:F1}s since last switch)");
@@ -989,6 +991,10 @@ namespace XboxGamingBarHelper
 
                             performanceManager.TDP.SetProfileValue(runningGameProfile.TDP);
                             performanceManager.TDPBoostEnabled.SetValueNow(runningGameProfile.TDPBoostEnabled);
+                            performanceManager.TDPBoostSPPT.SetValueNow(runningGameProfile.TDPBoostSPPT);
+                            performanceManager.TDPBoostFPPT.SetValueNow(runningGameProfile.TDPBoostFPPT);
+                            // Same TDP with a different boost still has to reach the hardware.
+                            performanceManager.SetTDP(performanceManager.TDP.Value);
                             powerManager.CPUBoost.SetValueNow(runningGameProfile.CPUBoost);
                             powerManager.CPUEPP.SetValueNow(runningGameProfile.CPUEPP);
 
