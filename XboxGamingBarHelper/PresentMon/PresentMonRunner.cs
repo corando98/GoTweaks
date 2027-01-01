@@ -83,7 +83,9 @@ namespace XboxGamingBarHelper.PresentMon
         private int _colGpuBusy     = -1;
         private int _colMsRenderPresentLatency = -1;
         private int _colMsUntilDisplayed = -1;
-        private bool _headerLogged;
+        private volatile bool _headerLogged;
+        private int _preHeaderLines;
+        private int _heartbeatsWithoutHeader;
 
         public PresentMonRunner(string exePath, PresentMonMetrics metrics)
         {
@@ -164,6 +166,8 @@ namespace XboxGamingBarHelper.PresentMon
             _colApplication = _colProcessId = _colFrameType = _colMsBetween = -1;
             _colCpuBusy = _colGpuBusy = _colMsRenderPresentLatency = _colMsUntilDisplayed = -1;
             _headerLogged = false;
+            _preHeaderLines = 0;
+            _heartbeatsWithoutHeader = 0;
         }
 
         private void SpawnUnlocked()
@@ -188,25 +192,10 @@ namespace XboxGamingBarHelper.PresentMon
                 int lsfgPid = FindLosslessScalingPid(out string lsfgExe);
                 _lsfgPid = lsfgPid;
 
-                string targetClause;
                 if (lsfgPid > 0 && !string.IsNullOrEmpty(_targetExe))
-                {
-                    targetClause = $"--process_name {_targetExe} --process_name {lsfgExe}";
                     Logger.Info($"PresentMonRunner: LSFG detected (pid={lsfgPid}, exe='{lsfgExe}'); capturing both '{_targetExe}' and '{lsfgExe}' via --process_name");
-                }
-                else
-                {
-                    targetClause = $"--process_id {_targetPid}";
-                }
 
-                var args =
-                    $"--session_name {sessionName} " +
-                    "--stop_existing_session " +
-                    "--output_stdout " +
-                    "--no_console_stats " +
-                    "--track_frame_type " +
-                    "--terminate_on_proc_exit " +
-                    targetClause;
+                string args = PresentMonCli.BuildArguments(sessionName, _targetPid, _targetExe, lsfgExe);
 
                 Logger.Info($"PresentMonRunner: spawning for '{_targetExe}' (pid={_targetPid}), restart#{_restartCount}, session={sessionName}");
 
@@ -236,7 +225,7 @@ namespace XboxGamingBarHelper.PresentMon
                 p.BeginErrorReadLine();
                 p.EnableRaisingEvents = true;
                 _flushTimer = new Timer(_ => { try { _metrics.FlushPerSecond(); } catch { } }, null, 1000, 1000);
-                _heartbeatTimer = new Timer(_ => OnHeartbeat(p), null, 5000, 5000);
+                _heartbeatTimer = new Timer(_ => OnHeartbeat(p, sessionName), null, 5000, 5000);
             }
             catch (Exception ex)
             {
@@ -247,7 +236,7 @@ namespace XboxGamingBarHelper.PresentMon
 
         private void OnStdoutLine(object sender, DataReceivedEventArgs e)
         {
-            if (string.IsNullOrEmpty(e.Data)) return;
+            if (!ReferenceEquals(sender, _process) || string.IsNullOrEmpty(e.Data)) return;
             try
             {
                 if (_colFrameType < 0 && _colApplication < 0)
@@ -261,7 +250,8 @@ namespace XboxGamingBarHelper.PresentMon
                         }
                         return;
                     }
-                    Logger.Debug($"PresentMonRunner: non-header pre-data line: {e.Data}");
+                    if (Interlocked.Increment(ref _preHeaderLines) == 1)
+                        Logger.Info($"PresentMonRunner: first non-header stdout: {e.Data.Substring(0, Math.Min(200, e.Data.Length))}");
                     return;
                 }
                 ParseDataLine(e.Data);
@@ -350,12 +340,27 @@ namespace XboxGamingBarHelper.PresentMon
             }
         }
 
-        private void OnHeartbeat(Process expected)
+        private void OnHeartbeat(Process expected, string sessionName)
         {
             lock (_lifecycleLock)
             {
                 if (!_active || !ReferenceEquals(expected, _process)) return;
                 OnHeartbeatUnlocked();
+                if (!ReferenceEquals(expected, _process) || _headerLogged || ++_heartbeatsWithoutHeader != 3) return;
+            }
+
+            // Keep the bounded, read-only logman query outside the lifecycle lock.
+            string etw = Program.DescribePresentMonSession(sessionName);
+            lock (_lifecycleLock)
+            {
+                if (!ReferenceEquals(expected, _process) || _headerLogged) return;
+                string child;
+                try
+                {
+                    child = expected.HasExited ? "exited" : $"alive cpuMs={expected.TotalProcessorTime.TotalMilliseconds:F0}";
+                }
+                catch (Exception ex) { child = $"unknown ({ex.Message})"; }
+                Logger.Warn($"PresentMonRunner: no CSV header after 15s, childPid={expected.Id} {child}, targetPid={_targetPid} targetAlive={IsProcessAlive(_targetPid)}, nonHeaderLines={Volatile.Read(ref _preHeaderLines)}, session={sessionName} {etw}");
             }
         }
 

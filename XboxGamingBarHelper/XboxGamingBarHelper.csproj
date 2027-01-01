@@ -609,6 +609,7 @@
     <Compile Include="Settings\ProfileCustomGamePathProperty.cs" />
     <Compile Include="Settings\ProfileGamesOnlyProperty.cs" />
     <Compile Include="Settings\ProfileBlacklistPathsProperty.cs" />
+    <Compile Include="PresentMon\PresentMonCli.cs" />
     <Compile Include="PresentMon\PresentMonMetrics.cs" />
     <Compile Include="PresentMon\PresentMonRunner.cs" />
     <Compile Include="PresentMon\VrrProbe.cs" />

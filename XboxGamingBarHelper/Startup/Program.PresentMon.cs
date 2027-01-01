@@ -69,6 +69,49 @@ namespace XboxGamingBarHelper
             }
         }
 
+        private static string QueryEtwSessions()
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "logman.exe",
+                Arguments = "query -ets",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            using (var p = System.Diagnostics.Process.Start(psi))
+            {
+                p.BeginErrorReadLine();
+                var readTask = p.StandardOutput.ReadToEndAsync();
+                if (!p.WaitForExit(5000))
+                {
+                    try { p.Kill(); } catch { }
+                    throw new TimeoutException("logman query -ets timed out");
+                }
+                if (p.ExitCode != 0) throw new IOException($"logman query -ets exit={p.ExitCode}");
+                if (!readTask.Wait(1000)) throw new TimeoutException("logman query output timed out");
+                if (string.IsNullOrWhiteSpace(readTask.Result)) throw new IOException("logman query returned no output");
+                return readTask.Result;
+            }
+        }
+
+        internal static string DescribePresentMonSession(string sessionName)
+        {
+            try
+            {
+                bool found = false;
+                int count = 0;
+                foreach (string name in PresentMonCli.ParseSessionNames(QueryEtwSessions()))
+                {
+                    count++;
+                    if (name.Equals(sessionName, StringComparison.OrdinalIgnoreCase)) found = true;
+                }
+                return $"etwPresent={found} goTweaksSessions={count}";
+            }
+            catch (Exception ex) { return $"etwPresent=unknown ({ex.Message})"; }
+        }
+
         /// <summary>
         /// Shell logman.exe to enumerate realtime ETW sessions and stop any
         /// whose name starts with "GoTweaks_PMon_". These leak when PresentMon
@@ -78,34 +121,9 @@ namespace XboxGamingBarHelper
         {
             try
             {
-                var psi = new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = "logman.exe",
-                    Arguments = "query -ets",
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                };
-                string output;
-                using (var p = System.Diagnostics.Process.Start(psi))
-                {
-                    p.BeginErrorReadLine();
-                    var readTask = p.StandardOutput.ReadToEndAsync();
-                    if (!p.WaitForExit(5000))
-                    {
-                        try { p.Kill(); } catch { }
-                    }
-                    output = readTask.Wait(1000) ? readTask.Result : string.Empty;
-                }
                 int stopped = 0;
-                foreach (var rawLine in output.Split('\n'))
+                foreach (string name in PresentMonCli.ParseSessionNames(QueryEtwSessions()))
                 {
-                    string line = rawLine.Trim();
-                    if (!line.StartsWith("GoTweaks_PMon_", StringComparison.OrdinalIgnoreCase)) continue;
-                    // Line shape: "GoTweaks_PMon_<pid>_<ticks>          Trace                       Running"
-                    int sp = line.IndexOf(' ');
-                    string name = sp > 0 ? line.Substring(0, sp) : line;
                     try
                     {
                         var stopPsi = new System.Diagnostics.ProcessStartInfo
@@ -125,7 +143,7 @@ namespace XboxGamingBarHelper
                             if (!stoppedExited)
                             {
                                 try { sp2.Kill(); } catch { }
-                                Logger.Debug($"PresentMon: logman stop {name} timed out");
+                                Logger.Warn($"PresentMon: logman stop {name} timed out");
                             }
                             else if (sp2.ExitCode == 0)
                             {
@@ -134,17 +152,17 @@ namespace XboxGamingBarHelper
                             }
                             else
                             {
-                                Logger.Debug($"PresentMon: logman stop {name} exit={sp2.ExitCode}");
+                                Logger.Warn($"PresentMon: logman stop {name} exit={sp2.ExitCode}");
                             }
                         }
                     }
-                    catch (Exception ex) { Logger.Debug($"PresentMon: stop {name} threw {ex.Message}"); }
+                    catch (Exception ex) { Logger.Warn($"PresentMon: stop {name} threw {ex.Message}"); }
                 }
                 if (stopped > 0) Logger.Info($"PresentMon: cleaned {stopped} orphan ETW session(s)");
             }
             catch (Exception ex)
             {
-                Logger.Debug($"PresentMon: ETW session cleanup threw {ex.GetType().Name}: {ex.Message}");
+                Logger.Warn($"PresentMon: ETW session cleanup threw {ex.GetType().Name}: {ex.Message}");
             }
         }
 
