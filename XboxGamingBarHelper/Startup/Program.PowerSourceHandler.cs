@@ -118,7 +118,11 @@ namespace XboxGamingBarHelper
 
                 var activeProfile = profileManager?.CurrentProfile;
                 bool gameProfileActive = activeProfile != null && !activeProfile.IsGlobalProfile && activeProfile.Use;
-                PowerSourceValues values = powerSourceSet.For(gameProfileActive ? activeProfile.GameId.Name ?? "" : null);
+                PowerSourceSet set = powerSourceSet;
+                // A setting that is not saved per game follows the global profile, in a game too.
+                // Its new value is saved there as well (RouteProfileSave).
+                PowerSourceValues For(bool savedPerGame) =>
+                    set.For(gameProfileActive && savedPerGame ? activeProfile.GameId.Name ?? "" : null);
 
                 // 2-pre) Per-state AutoTDP (#94 item 3). MUST run before the
                 // IsAutoTDPActive gate below: when AutoTDP is currently running and
@@ -132,10 +136,10 @@ namespace XboxGamingBarHelper
                 //    write;
                 //  - ForceSetValue so the widget's toggle gets the pipe push even if
                 //    a stale widget-side value matches.
-                bool? perStateAutoTdp = isOnAC ? values.AcAutoTdp : values.DcAutoTdp;
+                bool? perStateAutoTdp = isOnAC ? For(ProfileSaveFlagsState.AutoTDP).AcAutoTdp : For(ProfileSaveFlagsState.AutoTDP).DcAutoTdp;
                 if (perStateAutoTdp.HasValue && autoTDPManager != null)
                 {
-                    int? perStateAutoTdpFps = isOnAC ? values.AcAutoTdpFps : values.DcAutoTdpFps;
+                    int? perStateAutoTdpFps = isOnAC ? For(ProfileSaveFlagsState.AutoTDP).AcAutoTdpFps : For(ProfileSaveFlagsState.AutoTDP).DcAutoTdpFps;
                     if (perStateAutoTdp.Value && perStateAutoTdpFps.HasValue && perStateAutoTdpFps.Value > 0
                         && autoTDPManager.TargetFPS != null
                         && perStateAutoTdpFps.Value != autoTDPManager.TargetFPS.Value)
@@ -179,7 +183,7 @@ namespace XboxGamingBarHelper
                     // has configured one via PowerSourceProfileValues. Falls back to the
                     // helper's current cached TDP so behavior matches the pre-AC/DC-values
                     // build for users who haven't configured per-state values.
-                    int? perStateTdp = isOnAC ? values.AcTdp : values.DcTdp;
+                    int? perStateTdp = isOnAC ? For(ProfileSaveFlagsState.TDP).AcTdp : For(ProfileSaveFlagsState.TDP).DcTdp;
                     int targetTdp = perStateTdp ?? performanceManager.TDP.Value;
                     if (targetTdp > 0)
                     {
@@ -199,7 +203,7 @@ namespace XboxGamingBarHelper
                     // Apply per-state TDP Boost too. SetValue triggers the property's
                     // PropertyChanged handler which calls SetTDP again — that's fine, the
                     // debounce in PerformanceManager.SetTDP coalesces the calls.
-                    bool? perStateBoost = isOnAC ? values.AcTdpBoost : values.DcTdpBoost;
+                    bool? perStateBoost = isOnAC ? For(ProfileSaveFlagsState.TDP).AcTdpBoost : For(ProfileSaveFlagsState.TDP).DcTdpBoost;
                     if (perStateBoost.HasValue && performanceManager.TDPBoostEnabled != null)
                     {
                         if (perStateBoost.Value != performanceManager.TDPBoostEnabled.Value)
@@ -219,7 +223,7 @@ namespace XboxGamingBarHelper
                 // each SetValue mirrors the TDP block above.
                 string state = isOnAC ? "AC" : "DC";
 
-                bool? perStateCpuBoost = isOnAC ? values.AcCpuBoost : values.DcCpuBoost;
+                bool? perStateCpuBoost = isOnAC ? For(ProfileSaveFlagsState.CPUBoost).AcCpuBoost : For(ProfileSaveFlagsState.CPUBoost).DcCpuBoost;
                 if (perStateCpuBoost.HasValue && powerManager?.CPUBoost != null
                     && perStateCpuBoost.Value != powerManager.CPUBoost.Value)
                 {
@@ -227,7 +231,7 @@ namespace XboxGamingBarHelper
                     powerManager.CPUBoost.SetValueNow(perStateCpuBoost.Value);
                 }
 
-                int? perStateCpuEpp = isOnAC ? values.AcCpuEpp : values.DcCpuEpp;
+                int? perStateCpuEpp = isOnAC ? For(ProfileSaveFlagsState.CPUEPP).AcCpuEpp : For(ProfileSaveFlagsState.CPUEPP).DcCpuEpp;
                 if (perStateCpuEpp.HasValue && powerManager?.CPUEPP != null
                     && perStateCpuEpp.Value != powerManager.CPUEPP.Value)
                 {
@@ -235,7 +239,7 @@ namespace XboxGamingBarHelper
                     powerManager.CPUEPP.SetValueNow(perStateCpuEpp.Value);
                 }
 
-                int? perStateOsMode = isOnAC ? values.AcOsPowerMode : values.DcOsPowerMode;
+                int? perStateOsMode = isOnAC ? For(ProfileSaveFlagsState.OSPowerMode).AcOsPowerMode : For(ProfileSaveFlagsState.OSPowerMode).DcOsPowerMode;
                 if (perStateOsMode.HasValue && powerManager?.OSPowerMode != null
                     && perStateOsMode.Value != powerManager.OSPowerMode.Value)
                 {
@@ -243,7 +247,7 @@ namespace XboxGamingBarHelper
                     powerManager.OSPowerMode.SetValue(perStateOsMode.Value);
                 }
 
-                int? perStateFpsLimit = isOnAC ? values.AcFpsLimit : values.DcFpsLimit;
+                int? perStateFpsLimit = isOnAC ? For(ProfileSaveFlagsState.FPSLimit).AcFpsLimit : For(ProfileSaveFlagsState.FPSLimit).DcFpsLimit;
                 if (perStateFpsLimit.HasValue && rtssManager?.FPSLimit != null
                     && perStateFpsLimit.Value != rtssManager.FPSLimit.Value)
                 {

@@ -63,9 +63,13 @@ namespace XboxGamingBar
                     //    Saving now would capture global values and corrupt the game profile.
                     // 2. TO a game profile (game open): helper sends game values (Mode=Custom, AutoTDP=true)
                     //    BEFORE the profile switch. Saving now would capture game values and corrupt Global.
+                    // 3. Between AC and DC: the helper may have applied the new state's values
+                    //    already, and saving would store them in the old state's profile.
                     // Individual toggle/slider handlers already save user changes immediately,
                     // so skipping here is safe — the profile is always up-to-date.
-                    if (!currentProfileName.StartsWith("Game_") && !targetProfile.StartsWith("Game_"))
+                    bool chargerChange = (currentProfileName == "AC" && targetProfile == "DC")
+                        || (currentProfileName == "DC" && targetProfile == "AC");
+                    if (!chargerChange && !currentProfileName.StartsWith("Game_") && !targetProfile.StartsWith("Game_"))
                     {
                         SaveCurrentSettingsToProfile(currentProfileName);
                     }

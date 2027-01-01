@@ -1283,17 +1283,18 @@ namespace Shared.Data
         private static void FlushPendingWrite(object state)
         {
             var path = (string)state;
-            if (!PendingWrites.TryRemove(path, out var profile))
-            {
-                return;
-            }
-            if (PendingTimers.TryRemove(path, out var timer))
-            {
-                timer.Dispose();
-            }
-
+            // Taken out and written under one lock, so FlushAllPendingWrites waits for a write
+            // that is already on its way instead of finding nothing to do.
             lock (ProfileLock)
             {
+                if (!PendingWrites.TryRemove(path, out var profile))
+                {
+                    return;
+                }
+                if (PendingTimers.TryRemove(path, out var timer))
+                {
+                    timer.Dispose();
+                }
                 XmlHelper.ToXMLFile(profile, path);
             }
         }
@@ -1303,9 +1304,12 @@ namespace Shared.Data
         /// </summary>
         public static void FlushAllPendingWrites()
         {
-            foreach (var path in PendingWrites.Keys)
+            lock (ProfileLock)
             {
-                FlushPendingWrite(path);
+                foreach (var path in PendingWrites.Keys)
+                {
+                    FlushPendingWrite(path);
+                }
             }
         }
     }
