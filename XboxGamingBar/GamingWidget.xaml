@@ -46,6 +46,7 @@
         <Grid x:Name="MainNavContainer">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
@@ -121,8 +122,103 @@
                 </StackPanel>
             </Grid>
 
+            <!-- Messages have their own row, so they never cover a card. -->
+            <!-- Visible by default with Loading... so user sees immediate feedback before code runs -->
+            <StackPanel Grid.Row="1">
+                <Border x:Name="ConnectionStatusBanner"
+                        Style="{StaticResource BannerStyle}"
+                        Visibility="Visible">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="ConnectionStatusText"
+                                   Text="Loading..." TextWrapping="Wrap"
+                                   Style="{StaticResource BodyTextStyle}"
+                                   VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        <Button x:Name="RetryHelperButton" Grid.Column="1" Content="Retry"
+                                Visibility="Collapsed" Click="RetryHelper_Click"
+                                Style="{StaticResource ModernButtonStyle}"/>
+                    </Grid>
+                </Border>
+
+                <!-- Update Available Banner - appears below connection banner when update is found -->
+                <Border x:Name="UpdateAvailableBanner"
+                        Style="{StaticResource BannerStyle}"
+                        Visibility="Collapsed">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="UpdateAvailableText"
+                                   TextWrapping="Wrap"
+                                   Text="Update Available: v0.0.0"
+                                   Style="{StaticResource BodyTextStyle}"
+                                   VerticalAlignment="Center"
+                                   Grid.Column="0"
+                                   Margin="8,0,0,0"/>
+                        <Button x:Name="UpdateBannerButton"
+                                Content="Update"
+                                Grid.Column="1"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                Margin="8,0,0,0"
+                                Click="UpdateBannerButton_Click"/>
+                        <Button x:Name="DismissUpdateBannerButton"
+                                Content="&#xE711;"
+                                FontFamily="Segoe MDL2 Assets"
+                                Grid.Column="2"
+                                Style="{StaticResource SubtleButtonStyle}"
+                                FontSize="12"
+                                Margin="4,0,4,0"
+                                Click="DismissUpdateBannerButton_Click"/>
+                    </Grid>
+                </Border>
+
+                <!-- Setup Warnings Banner - environment problems that make GoTweaks look
+                     broken (Legion Space conflict, missing PawnIO). Stacks below the
+                     other banners. -->
+                <Border x:Name="SetupWarningsBanner"
+                        Style="{StaticResource BannerStyle}"
+                        Background="{StaticResource WarningSubtleBrush}"
+                        BorderBrush="{StaticResource WarningBrush}"
+                        Visibility="Collapsed">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="SetupWarningsText"
+                                   Text=""
+                                   Style="{StaticResource BodyTextStyle}"
+                                   TextWrapping="Wrap"
+                                   VerticalAlignment="Center"
+                                   Grid.Column="0"
+                                   Margin="8,0,0,0"/>
+                        <Button x:Name="SetupWarningsActionButton"
+                                Content="Install"
+                                Grid.Column="1"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                Margin="8,0,0,0"
+                                Visibility="Collapsed"
+                                Click="SetupWarningsActionButton_Click"/>
+                        <Button x:Name="DismissSetupWarningsButton"
+                                Content="&#xE711;"
+                                FontFamily="Segoe MDL2 Assets"
+                                Grid.Column="2"
+                                Style="{StaticResource SubtleButtonStyle}"
+                                FontSize="12"
+                                Margin="4,0,4,0"
+                                Click="DismissSetupWarningsButton_Click"/>
+                    </Grid>
+                </Border>
+            </StackPanel>
+
             <!-- Content Area -->
-            <Grid Grid.Row="1">
+            <Grid Grid.Row="2">
             <!-- QUICK SETTINGS TAB -->
             <Grid>
                 <!-- Setup tab content: first-run tool status + install actions -->
@@ -9896,104 +9992,8 @@
 
                     </StackPanel>
                 </ScrollViewer>
-
-                <!-- Connection Status Banner - placed last for z-order (renders on top) -->
-                <!-- Visible by default with Loading... so user sees immediate feedback before code runs -->
-                <StackPanel VerticalAlignment="Top">
-                    <Border x:Name="ConnectionStatusBanner"
-                            Style="{StaticResource BannerStyle}"
-                            Visibility="Visible">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="ConnectionStatusText"
-                                       Text="Loading..." TextWrapping="Wrap"
-                                       Style="{StaticResource BodyTextStyle}"
-                                       VerticalAlignment="Center" HorizontalAlignment="Center"/>
-                            <Button x:Name="RetryHelperButton" Grid.Column="1" Content="Retry"
-                                    Visibility="Collapsed" Click="RetryHelper_Click"
-                                    Style="{StaticResource ModernButtonStyle}"/>
-                        </Grid>
-                    </Border>
-
-                    <!-- Update Available Banner - appears below connection banner when update is found -->
-                    <Border x:Name="UpdateAvailableBanner"
-                            Style="{StaticResource BannerStyle}"
-                            Visibility="Collapsed">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="UpdateAvailableText"
-                                       TextWrapping="Wrap"
-                                       Text="Update Available: v0.0.0"
-                                       Style="{StaticResource BodyTextStyle}"
-                                       VerticalAlignment="Center"
-                                       Grid.Column="0"
-                                       Margin="8,0,0,0"/>
-                            <Button x:Name="UpdateBannerButton"
-                                    Content="Update"
-                                    Grid.Column="1"
-                                    Style="{StaticResource PrimaryButtonStyle}"
-                                    Margin="8,0,0,0"
-                                    Click="UpdateBannerButton_Click"/>
-                            <Button x:Name="DismissUpdateBannerButton"
-                                    Content="&#xE711;"
-                                    FontFamily="Segoe MDL2 Assets"
-                                    Grid.Column="2"
-                                    Style="{StaticResource SubtleButtonStyle}"
-                                    FontSize="12"
-                                    Margin="4,0,4,0"
-                                    Click="DismissUpdateBannerButton_Click"/>
-                        </Grid>
-                    </Border>
-
-                    <!-- Setup Warnings Banner - environment problems that make GoTweaks look
-                         broken (Legion Space conflict, missing PawnIO). Stacks below the
-                         other banners. -->
-                    <Border x:Name="SetupWarningsBanner"
-                            Style="{StaticResource BannerStyle}"
-                            Background="{StaticResource WarningSubtleBrush}"
-                            BorderBrush="{StaticResource WarningBrush}"
-                            Visibility="Collapsed">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="SetupWarningsText"
-                                       Text=""
-                                       Style="{StaticResource BodyTextStyle}"
-                                       TextWrapping="Wrap"
-                                       VerticalAlignment="Center"
-                                       Grid.Column="0"
-                                       Margin="8,0,0,0"/>
-                            <Button x:Name="SetupWarningsActionButton"
-                                    Content="Install"
-                                    Grid.Column="1"
-                                    Style="{StaticResource PrimaryButtonStyle}"
-                                    Margin="8,0,0,0"
-                                    Visibility="Collapsed"
-                                    Click="SetupWarningsActionButton_Click"/>
-                            <Button x:Name="DismissSetupWarningsButton"
-                                    Content="&#xE711;"
-                                    FontFamily="Segoe MDL2 Assets"
-                                    Grid.Column="2"
-                                    Style="{StaticResource SubtleButtonStyle}"
-                                    FontSize="12"
-                                    Margin="4,0,4,0"
-                                    Click="DismissSetupWarningsButton_Click"/>
-                        </Grid>
-                    </Border>
-                </StackPanel>
-
             </Grid>
-            </Grid> <!-- End Content Area Grid.Row="1" -->
+            </Grid> <!-- End Content Area Grid.Row="2" -->
         </Grid> <!-- End MainNavContainer -->
     </Grid>
 </Page>
