@@ -778,6 +778,7 @@ namespace XboxGamingBarHelper
                     // doesn't auto-relaunch us mid-shutdown (which raced the dying helper and
                     // spawned two instances contending for the pipe — issue #81). The widget
                     // owns relaunch timing after an intentional exit.
+                    StartExitDeadline(); // before the pipe writes below, which can block
                     NotifyWidgetHelperExiting("ExitHelper");
                     LogManager.Flush(); // Ensure log is written before we start shutdown
                     SendPipeAck(pipeMsg.RequestId);
@@ -788,9 +789,7 @@ namespace XboxGamingBarHelper
                     _ = Task.Run(async () =>
                     {
                         await Task.Delay(500);
-                        Logger.Info("ExitHelper: forcing process exit");
-                        LogManager.Flush();
-                        Environment.Exit(0);
+                        ExitNow("ExitHelper");
                     });
                     return;
                 }
@@ -812,18 +811,15 @@ namespace XboxGamingBarHelper
 
                         _isShuttingDown = true;
 
+                        StartExitDeadline();
                         // Schedule a forced exit
                         _ = Task.Run(async () =>
                         {
                             await Task.Delay(2000); // Give main loop time to exit gracefully
                             if (_isShuttingDown)
                             {
-                                Logger.Info("Forcing exit for upgrade");
-                                LogManager.Flush(); // Ensure log is written before exit
-
                                 // The main thread owns the mutex. Process exit releases it.
-
-                                Environment.Exit(0);
+                                ExitNow("UpgradeHelper");
                             }
                         });
                     }
@@ -1389,12 +1385,10 @@ namespace XboxGamingBarHelper
 
                             // Exit helper so installer can replace files
                             Logger.Info("Pipe: Exiting helper for update installation...");
+                            StartExitDeadline();
                             NotifyWidgetHelperExiting("UpdateInstall");
-                            LogManager.Flush(); // Ensure log is written before exit
-
                             // The main thread owns the mutex. Process exit releases it.
-
-                            Environment.Exit(0);
+                            ExitNow("update installation");
                             return; // Won't reach this but for clarity
                         }
                         catch (WebException ex)

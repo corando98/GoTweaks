@@ -516,6 +516,7 @@
     <Compile Include="ElevationBootstrapper.cs" />
     <Compile Include="GoTweaksService.cs" />
     <Compile Include="Services\HelperStartupRules.cs" />
+    <Compile Include="Services\LauncherMarker.cs" />
     <Compile Include="Services\HelperDeploymentService.cs" />
     <Compile Include="Services\LenovoDriverCheckService.cs" />
     <Compile Include="Services\GoTweaksUpdateRules.cs" />
@@ -526,6 +527,7 @@
     <Compile Include="Services\SystemRestoreService.cs" />
     <Compile Include="IPC\NamedPipeServer.cs" />
     <Compile Include="Program.cs" />
+    <Compile Include="Startup\Program.Exit.cs" />
     <Compile Include="Startup\Program.PackageLifecycle.cs" />
     <Compile Include="Startup\Program.TrayAndSidebar.cs" />
     <Compile Include="Startup\Program.ProfileHandlers.cs" />

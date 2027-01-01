@@ -37,6 +37,8 @@ namespace XboxGamingBarHelper
         // starts the helper before the widget ever gets here.
         private const string RelaunchInProgressMutexName = "Global\\GoTweaks_SetupInProgress";
         private static Mutex relaunchInProgressMutex;
+        // Held by one launcher until it ends, so two never replace the helper files at once.
+        private static Mutex launcherTurn;
 
         // Zombie-setup guard (2026-07-29 field wedge): an elevated --setup launched from
         // the WindowsApps path spun at 100% CPU before ever reaching Main — it never
@@ -130,6 +132,16 @@ namespace XboxGamingBarHelper
                 // elevate the freshly-DEPLOYED exe instead of the WindowsApps one — the
                 // elevated-from-WindowsApps launch is the combination that spun pre-Main
                 // at 100% CPU and wedged the "Initial setup" banner.
+                launcherTurn = new Mutex(false, "Local\\GoTweaks_LauncherTurn");
+                bool myTurn;
+                try { myTurn = launcherTurn.WaitOne(0); }
+                catch (AbandonedMutexException) { myTurn = true; } // its owner has ended
+                if (!myTurn)
+                {
+                    Logger.Info("Another launcher is already starting the helper. Exiting.");
+                    return false;
+                }
+
                 if (deploymentNeeded)
                 {
                     Logger.Info("Deploying helper files from bootstrap (no elevation - target is user-writable)...");
@@ -203,7 +215,7 @@ namespace XboxGamingBarHelper
                     {
                         try
                         {
-                            if (p.Id != selfPid && !p.HasExited && p.SessionId == selfSession)
+                            if (p.Id != selfPid && !p.HasExited && p.SessionId == selfSession && !LauncherMarker.IsLauncher(p.Id))
                             {
                                 foundPids.Add(p.Id);
                             }

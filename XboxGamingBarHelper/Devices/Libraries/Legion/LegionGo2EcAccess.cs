@@ -58,6 +58,11 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
         private PawnIOWrapper _pawnIO = new PawnIOWrapper();
         private bool _slotSelected = false;
         private bool _disposed = false;
+        private bool _wasReady = false;
+
+        // Static, because an exit can come while the manager that owns this is still loading.
+        private static volatile bool _fanReleased = false;
+        private static volatile LegionGo2EcAccess _current;
 
         public bool IsAvailable { get; private set; }
 
@@ -114,7 +119,10 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
             }
 
             _slotSelected = true;
+            _wasReady = true;
+            _current = this;
             IsAvailable = true;
+            if (_fanReleased) WriteWord(EC_REG_TARGET_RPM_OVERRIDE, 0); // rebuilt during an exit
             Logger.Info("LegionGo2EcAccess: ready (LpcIO module loaded, slot 0x4e/0x4f selected)");
             return true;
         }
@@ -179,7 +187,38 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
         /// Bypasses Lenovo's firmware curve. The EC firmware's thermal failsafe
         /// at ~4800 RPM (0x12C0) still engages above 101°C regardless.
         /// </summary>
-        public bool SetTargetFanRpm(ushort rpm) => WriteWord(EC_REG_TARGET_RPM_OVERRIDE, rpm);
+        public bool SetTargetFanRpm(ushort rpm)
+        {
+            lock (_txLock)
+            {
+                // The helper is exiting: a late write would fix the fan speed until reboot.
+                if (_fanReleased) return true;
+                return WriteWord(EC_REG_TARGET_RPM_OVERRIDE, rpm);
+            }
+        }
+
+        /// <summary>
+        /// Returns the fan to the firmware for good; later speeds are ignored. Retries for
+        /// about a second, because the access path may be in the middle of a rebuild.
+        /// </summary>
+        public static bool ReleaseFanForExit()
+        {
+            _fanReleased = true;
+            return _current?.ReleaseFan() == true;
+        }
+
+        private bool ReleaseFan()
+        {
+            for (int i = 0; _wasReady && i < 6; i++)
+            {
+                if (i > 0) System.Threading.Thread.Sleep(200);
+                lock (_txLock)
+                {
+                    if (WriteWord(EC_REG_TARGET_RPM_OVERRIDE, 0)) return true;
+                }
+            }
+            return false;
+        }
 
         // --- Internal mailbox plumbing ---
 

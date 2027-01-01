@@ -12,6 +12,15 @@ namespace GoTweaks.Tests
         private const string Deployed = @"C:\Users\Jordi\AppData\Local\Packages\PlayandBuildCustom.10365195AA1EC_8edemd50ez3gg\LocalCache\GoTweaks\Helper\XboxGamingBarHelper.exe";
         private const string Packaged = @"C:\Program Files\WindowsApps\PlayandBuildCustom.10365195AA1EC_0.3.2556.0_x64__8edemd50ez3gg\XboxGamingBarHelper\XboxGamingBarHelper.exe";
 
+        [Fact]
+        public void OnlyAMarkedProcessCountsAsLauncher()
+        {
+            Assert.False(LauncherMarker.IsLauncher(4000001));
+            LauncherMarker.Set(4000001);
+            Assert.True(LauncherMarker.IsLauncher(4000001));
+            Assert.False(LauncherMarker.IsLauncher(4000002));
+        }
+
         [Theory]
         [InlineData(null)]
         [InlineData("")]

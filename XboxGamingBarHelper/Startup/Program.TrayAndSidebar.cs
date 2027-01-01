@@ -207,6 +207,7 @@ namespace XboxGamingBarHelper
 
             Logger.Info("Tray: Exit requested");
             _isShuttingDown = true;
+            StartExitDeadline();
             LogManager.Flush();
         }
 
@@ -244,9 +245,7 @@ namespace XboxGamingBarHelper
                 await Task.Delay(3000);
                 if (_restartInProgress)
                 {
-                    Logger.Info("Tray restart: forcing helper process exit");
-                    LogManager.Flush();
-                    Environment.Exit(0);
+                    ExitNow("tray restart");
                 }
             });
         }

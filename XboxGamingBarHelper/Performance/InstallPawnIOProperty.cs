@@ -142,7 +142,7 @@ namespace XboxGamingBarHelper.Performance
                     // Give time for the status to be sent to widget
                     System.Threading.Thread.Sleep(1000);
                     // Exit helper - widget will detect disconnection and relaunch
-                    Environment.Exit(0);
+                    Program.ExitNow("PawnIO installed");
                 }
             }
         }

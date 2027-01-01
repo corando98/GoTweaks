@@ -161,11 +161,8 @@ namespace XboxGamingBarHelper
                 }
 
                 // Exit the helper
-                _isShuttingDown = true;
-
                 // The main thread owns the mutex. Process exit releases it.
-
-                Environment.Exit(0);
+                ExitNow("package uninstalled");
             }
         }
 

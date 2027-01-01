@@ -2473,32 +2473,23 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
         }
 
         /// <summary>
-        /// Best-effort cleanup for process exit (graceful or unhandled exception).
-        /// Writes 0xC6C8=0 to release the EC fan override and re-applies the WMI
-        /// curve so firmware retakes control. Safe to call even if the EC loop was
-        /// never running. Idempotent.
+        /// Exit cleanup: lets the firmware use its curve right away, after
+        /// LegionGo2EcAccess.ReleaseFanForExit. Separate, because WMI calls can take long.
         /// </summary>
-        public void EmergencyReleaseFanOverride()
+        public void RestoreFirmwareCurveForExit()
         {
             if (!isLegionGoDetected) return;
             try
             {
-                if (legionEcAccess != null)
-                {
-                    legionEcAccess.SetTargetFanRpm(0);
-                    Logger.Warn("EmergencyReleaseFanOverride: wrote 0xC6C8=0 to release fan override");
-                }
                 if (wmiService != null && fanCurve != null && fanCurve.Length == 10)
                 {
                     wmiService.SetFanCurve(fanCurve);
-                    Logger.Warn("EmergencyReleaseFanOverride: re-applied WMI fan curve");
+                    Logger.Warn("Exit: re-applied WMI fan curve");
                 }
             }
             catch (Exception ex)
             {
-                // Last-ditch: log to the system event log too, since we may be exiting
-                // and the file logger could be torn down.
-                try { Logger.Error($"EmergencyReleaseFanOverride failed: {ex}"); } catch { }
+                try { Logger.Error($"RestoreFirmwareCurveForExit failed: {ex}"); } catch { }
             }
         }
 

@@ -325,6 +325,9 @@ namespace XboxGamingBarHelper
                 args.Contains("--export-profiles") ||
                 args.Contains("--setup") ||
                 args.Contains("--uninstall"));
+            if (!isOneShotMode && Environment.UserInteractive && !ElevationBootstrapper.IsRunningAsAdmin())
+                Services.LauncherMarker.Set(Process.GetCurrentProcess().Id);
+
             long recoveryCutoff = 0;
             if (!isOneShotMode && AnotherHelperIsAlive())
             {
@@ -332,10 +335,11 @@ namespace XboxGamingBarHelper
                 // instance mid-shutdown after a kill/update/restart (we should wait for it to go,
                 // then take over). The widget relaunches on pipe-disconnect, so this path is hit
                 // during the dying helper's shutdown window — exiting immediately there left the
-                // user with no helper; racing it spawned two. Wait up to ~5s for the peer to exit,
+                // user with no helper; racing it spawned two. Wait for the peer to exit, longer
+                // than an exit may take (ExitDeadlineMs): its pipe can answer until the end,
                 // re-checking, before giving up. (issue #81 — two helpers racing for the pipe.)
                 bool peerGone = false;
-                for (int i = 0; i < 10; i++)
+                for (int i = 0; i < ExitDeadlineMs / 500 + 4; i++)
                 {
                     System.Threading.Thread.Sleep(500);
                     if (!AnotherHelperIsAlive()) { peerGone = true; break; }
@@ -348,13 +352,31 @@ namespace XboxGamingBarHelper
                     // the widget permanently disconnected, and exiting here would make
                     // every future launch die at this gate until Task Manager.
                     bool wedged = !IsSetupInProgress() && !IncumbentPipeResponds(2000);
-                    if (!wedged)
+
+                    // Taking over costs the user a UAC prompt, so give a helper that is only
+                    // slow to exit more time first (seen: over 20 s during an update).
+                    if (wedged && !ElevationBootstrapper.IsRunningAsAdmin())
+                    {
+                        Logger.Info("Peer helper does not answer. Waiting up to 30 s for it to exit.");
+                        for (int i = 0; i < 60 && !peerGone; i++)
+                        {
+                            System.Threading.Thread.Sleep(500);
+                            peerGone = !AnotherHelperIsAlive(log: false);
+                        }
+                        wedged = !peerGone && !IsSetupInProgress() && !IncumbentPipeResponds(2000);
+                    }
+
+                    if (peerGone)
+                    {
+                        Logger.Info("Peer helper exited during the longer wait - proceeding with startup.");
+                    }
+                    else if (!wedged)
                     {
                         Logger.Warn("Another XboxGamingBarHelper.exe is still running after wait. Exiting to prevent duplicate.");
                         LogManager.Flush();
                         return;
                     }
-                    if (ElevationBootstrapper.IsRunningAsAdmin())
+                    else if (ElevationBootstrapper.IsRunningAsAdmin())
                     {
                         Logger.Warn("Peer helper is alive but its pipe is unreachable - assuming wedged; killing it and taking over.");
                         if (!TryKillWedgedIncumbent())
@@ -377,59 +399,13 @@ namespace XboxGamingBarHelper
                 }
             }
 
-            // Process-exit + unhandled-exception cleanup. Two shared concerns:
-            //
-            //   1. EC fan override: 0xC6C8 keeps the last RPM we wrote until
-            //      reboot. Release it so the fan returns to firmware control.
-            //
-            //   2. HidHide suppression: BlockedInstanceIds live in HidHide's
-            //      driver registry and persist across helper death. If we
-            //      leave the Legion hidden, games can't see it until the
-            //      next helper boot reapplies state — and if the helper
-            //      stays dead, the user has no controller. Clear it here so
-            //      the user's pad is always visible when the helper isn't.
-            //      The next graceful start re-applies the right state.
-            //
-            // ProcessExit covers normal shutdowns and most crashes that
-            // unwind through the runtime; UnhandledException covers the rest.
-            // Neither fires on TerminateProcess (hard kill) — the only
-            // remaining gap, which the helper recovers from on next start
-            // (ApplySuppressionInner diffs against current state).
-            AppDomain.CurrentDomain.ProcessExit += (s, e) =>
+            // Ordinary exits and most crashes get the same cleanup. Neither event fires when
+            // the process is killed; the next start recovers from that.
+            AppDomain.CurrentDomain.ProcessExit += (sender, e) => CleanUpForExit("process exit");
+            AppDomain.CurrentDomain.UnhandledException += (sender, e) =>
             {
-                try
-                {
-                    Logger.Warn("ProcessExit fired - releasing EC fan + HidHide suppression + VIIPER bus before shutdown");
-                    // Flush any pending debounced GameProfile writes (global.xml etc, 250ms debounce
-                    // in Shared/Data/GameProfile.cs) - without this a TDP change made just before an
-                    // update/exit-triggered Environment.Exit(0) is silently lost and the profile
-                    // reverts to whatever was last flushed.
-                    try { Shared.Data.GameProfile.FlushAllPendingWrites(); }
-                    catch (Exception ex) { Logger.Warn($"ProcessExit FlushAllPendingWrites threw: {ex.Message}"); }
-                    legionManager?.EmergencyReleaseFanOverride();
-                    try { controllerEmulationManager?.SuppressionManager?.Disable(); }
-                    catch (Exception ex) { Logger.Warn($"ProcessExit HidHide.Disable threw: {ex.Message}"); }
-                    try { viiperEmulationManager?.Dispose(); }
-                    catch (Exception ex) { Logger.Warn($"ProcessExit VIIPER.Dispose threw: {ex.Message}"); }
-                    LogManager.Flush();
-                }
-                catch { }
-            };
-            AppDomain.CurrentDomain.UnhandledException += (s, e) =>
-            {
-                try
-                {
-                    Logger.Error($"UnhandledException - releasing EC fan + HidHide suppression + VIIPER bus. Exception: {e.ExceptionObject}");
-                    try { Shared.Data.GameProfile.FlushAllPendingWrites(); }
-                    catch (Exception ex) { Logger.Warn($"UnhandledException FlushAllPendingWrites threw: {ex.Message}"); }
-                    legionManager?.EmergencyReleaseFanOverride();
-                    try { controllerEmulationManager?.SuppressionManager?.Disable(); }
-                    catch (Exception ex) { Logger.Warn($"UnhandledException HidHide.Disable threw: {ex.Message}"); }
-                    try { viiperEmulationManager?.Dispose(); }
-                    catch (Exception ex) { Logger.Warn($"UnhandledException VIIPER.Dispose threw: {ex.Message}"); }
-                    LogManager.Flush();
-                }
-                catch { }
+                ExitStep("log", () => Logger.Error($"UnhandledException: {e.ExceptionObject}"));
+                CleanUpForExit("unhandled exception");
             };
 
             // Check for export-profiles mode - exports registry game profiles to bundled JSON
@@ -702,6 +678,7 @@ namespace XboxGamingBarHelper
                     try
                     {
                         if (p.Id == selfPid || p.HasExited || p.SessionId != selfSession) continue;
+                        if (Services.LauncherMarker.IsLauncher(p.Id)) continue;
                         // Keep the process handle open across the probe so a reused PID
                         // cannot redirect Kill to a different process.
                         _ = p.Handle;
@@ -754,7 +731,7 @@ namespace XboxGamingBarHelper
         ///     (mandatory integrity policy denies Medium-IL OpenExisting against
         ///     High-IL kernel objects).
         /// </summary>
-        private static bool AnotherHelperIsAlive()
+        private static bool AnotherHelperIsAlive(bool log = true)
         {
             try
             {
@@ -774,6 +751,7 @@ namespace XboxGamingBarHelper
                         // Same-session peers only — different sessions would belong to
                         // a different user and the named pipe would not collide.
                         if (p.SessionId != selfSession) continue;
+                        if (Services.LauncherMarker.IsLauncher(p.Id)) continue;
                         found = true;
                         foundPids.Add(p.Id);
                     }
@@ -797,7 +775,7 @@ namespace XboxGamingBarHelper
                     return false;
                 }
 
-                Logger.Info($"Existing helper PIDs in session {selfSession}: {string.Join(", ", foundPids)}");
+                if (log) Logger.Info($"Existing helper PIDs in session {selfSession}: {string.Join(", ", foundPids)}");
                 return true;
             }
             catch (Exception ex)
@@ -2311,6 +2289,7 @@ namespace XboxGamingBarHelper
             DeleteHeartbeatFile();
 
             Logger.Info("Main loop exited");
+            if (!_isRunningAsService) ExitNow("main loop ended");
         }
 
         /// <summary>
