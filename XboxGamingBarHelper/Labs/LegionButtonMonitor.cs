@@ -356,6 +356,8 @@ namespace XboxGamingBarHelper.Labs
         // closes the HID handle after prolonged read silence, which UNBLOCKS the wedged call so the
         // read loop errors out and reconnects at its top.
         private long _lastReadTicks;
+        // What the read loop is doing, so the log can say which call it was stuck in.
+        private volatile string _readStep = "starting";
         private Thread _watchdogThread;
         private const int WatchdogSilenceMs = 4000;   // no reads this long => force-recover
         private const int OUTPUT_REPORT_IGNORE_MS = 100;  // Ignore button reads for 100ms after output
@@ -1911,7 +1913,7 @@ namespace XboxGamingBarHelper.Labs
                     return false;
                 }
 
-                Logger.Info("LegionButtonMonitor: Registered for Raw Input mouse events");
+                Logger.Debug("LegionButtonMonitor: Registered for Raw Input mouse events");
                 return true;
             }
             catch (Exception ex)
@@ -2023,7 +2025,7 @@ namespace XboxGamingBarHelper.Labs
                             Logger.Debug($"LegionButtonMonitor: Re-registering Raw Input (no scroll input for {timeSinceLastInput:F1}s)");
                             if (InitializeScrollWheelRawInput(scrollWheelWindowHandle))
                             {
-                                Logger.Info("LegionButtonMonitor: Raw Input re-registration successful");
+                                Logger.Debug("LegionButtonMonitor: Raw Input re-registration successful");
                                 lastScrollInputReceived = now; // Reset timer after re-registration
                             }
                             else
@@ -2974,7 +2976,10 @@ namespace XboxGamingBarHelper.Labs
             {
                 try
                 {
+                    long slept = DateTime.UtcNow.Ticks;
                     Thread.Sleep(1000);
+                    // Well over 1000 ms means this thread was held up too, not only the controller.
+                    long sleptMs = (DateTime.UtcNow.Ticks - slept) / TimeSpan.TicksPerMillisecond;
                     if (!isRunning) break;
                     var handle = hidHandle;
                     // Only act once a handle exists (the loop is supposed to be reading). If reads
@@ -2986,7 +2991,7 @@ namespace XboxGamingBarHelper.Labs
                         long silentMs = (DateTime.UtcNow.Ticks - _lastReadTicks) / TimeSpan.TicksPerMillisecond;
                         if (silentMs >= WatchdogSilenceMs)
                         {
-                            Logger.Warn($"LegionButtonMonitor: watchdog - no HID reads for {silentMs}ms, read loop wedged (device yanked? USBPcap detach?). Closing handle to force reconnect.");
+                            Logger.Warn($"LegionButtonMonitor: watchdog - no HID reads for {silentMs}ms, read loop wedged in '{_readStep}' (watchdog slept {sleptMs}ms). Closing handle to force reconnect.");
                             _lastReadTicks = DateTime.UtcNow.Ticks; // avoid re-firing every second while it recovers
                             try { CancelIoEx(handle, IntPtr.Zero); } catch { }
                             try { handle.Close(); } catch { }
@@ -3073,6 +3078,7 @@ namespace XboxGamingBarHelper.Labs
                         if (hidHandle == null || hidHandle.IsInvalid || hidHandle.IsClosed)
                         {
                             if (hidHandle != null) { hidHandle = null; }
+                            _readStep = "reconnect";
                             if (TryReconnect())
                             {
                                 consecutiveFailures = 0;
@@ -3131,6 +3137,7 @@ namespace XboxGamingBarHelper.Labs
                         // We keep heartbeats active for both 0xA1 and 0x74 headers to avoid controller IMU timeout.
                         if (_hasWriteAccess && (DateTime.Now - lastHeartbeat).TotalMilliseconds >= HEARTBEAT_INTERVAL_MS)
                         {
+                            _readStep = "keep-alive";
                             if (InitializeController(hidHandle))
                             {
                                 lastHeartbeat = DateTime.Now;
@@ -3139,6 +3146,7 @@ namespace XboxGamingBarHelper.Labs
 
                         // Read HID report with overlapped I/O and timeout
                         // Reset the event before starting a new overlapped operation
+                        _readStep = "read";
                         ResetEvent(eventHandle);
                         var overlapped = new NativeOverlapped { EventHandle = eventHandle };
                         bool readResult = ReadFile(hidHandle, buffer, (uint)buffer.Length, out uint bytesRead, ref overlapped);
@@ -3152,6 +3160,7 @@ namespace XboxGamingBarHelper.Labs
                             if (waitResult == WAIT_TIMEOUT)
                             {
                                 // Timeout - cancel the pending read.
+                                _readStep = "cancel read";
                                 CancelIo(hidHandle);
 
                                 // Prolonged read starvation: the handle still looks valid but
@@ -3225,6 +3234,7 @@ namespace XboxGamingBarHelper.Labs
                             consecutiveFailures = 0; // Reset on successful read
                             consecutiveReadTimeouts = 0; // reports flowing again — clear the starvation counter
                             _lastReadTicks = DateTime.UtcNow.Ticks; // watchdog liveness marker
+                            _readStep = "handle report";
 
                             // Diagnostic: measure actual HID report arrival rate.
                             // Counts every successful ReadFile completion and emits
@@ -4199,6 +4209,8 @@ namespace XboxGamingBarHelper.Labs
         private const double GYRO_SPIKE_THRESHOLD_RAW = 200.0; // raw int16 ~= 12 deg/s
         private static long _lastSpikeLogLeftTicks;
         private static long _lastSpikeLogRightTicks;
+        private static int _spikesLeft;
+        private static int _spikesRight;
 
         // Torn-read filter state. The Legion firmware occasionally publishes a non-atomic gyro
         // register read in the HID report (low/high byte updated independently inside the
@@ -4257,8 +4269,13 @@ namespace XboxGamingBarHelper.Labs
             if (worst < GYRO_SPIKE_THRESHOLD_RAW) return;
             long now = DateTime.UtcNow.Ticks;
             ref long last = ref (sideTag == "L" ? ref _lastSpikeLogLeftTicks : ref _lastSpikeLogRightTicks);
-            if (now - last < TimeSpan.TicksPerSecond * 5) return;
+            ref int count = ref (sideTag == "L" ? ref _spikesLeft : ref _spikesRight);
+            count++;
+            // These are filtered out and happen all the time: one example with a count is enough.
+            if (now - last < TimeSpan.TicksPerMinute * 10) return;
             last = now;
+            int seen = count;
+            count = 0;
             int end = Math.Min(buffer.Length, baseOffset + 13);
             var sb = new System.Text.StringBuilder(96);
             for (int i = baseOffset; i < end; i++)
@@ -4273,7 +4290,7 @@ namespace XboxGamingBarHelper.Labs
                 if (i > pre) preSb.Append(' ');
                 preSb.Append(buffer[i].ToString("X2"));
             }
-            Logger.Info($"GyroSpike[{sideTag}] base={baseOffset} gX={gX} gY={gY} gZ={gZ} | pre[{pre}..{baseOffset - 1}]={preSb} block[{baseOffset}..{end - 1}]={sb}");
+            Logger.Info($"GyroSpike[{sideTag}] {seen} since the last line, base={baseOffset} gX={gX} gY={gY} gZ={gZ} | pre[{pre}..{baseOffset - 1}]={preSb} block[{baseOffset}..{end - 1}]={sb}");
         }
 
         private static bool HasHighQualityImuSample(byte[] buffer, int baseOffset)
