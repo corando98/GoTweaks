@@ -14,17 +14,21 @@ namespace XboxGamingBarHelper.Performance.Sensors
     {
         private const int QueryAdapterPerfData = 62; // KMTQAITYPE_ADAPTERPERFDATA
         private const int MaxMisses = 10;
+        private const int RetryMs = 60000;
         private static int misses;
+        private static int lastTry;
 
         /// <summary>Degrees Celsius, or -1 when Windows has no value.</summary>
         public static float Read()
         {
-            // Some drivers never report one: stop asking after a few tries.
-            if (misses >= MaxMisses) return -1;
+            // Some drivers never report one: then ask once a minute, as a driver reset ends again.
+            int now = Environment.TickCount;
+            if (misses >= MaxMisses && unchecked(now - lastTry) < RetryMs) return -1;
+            lastTry = now;
             float value = -1;
             try { value = Pick(ReadAll()); }
             catch (Exception ex) when (ex is EntryPointNotFoundException || ex is DllNotFoundException) { misses = MaxMisses; }
-            if (value > 0) misses = 0; else misses++;
+            if (value > 0) misses = 0; else if (misses < MaxMisses) misses++;
             return value;
         }
 

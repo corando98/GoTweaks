@@ -1065,6 +1065,10 @@ namespace XboxGamingBarHelper.Performance
                 pendingValues[hardwareSensor] = hardwareSensor.Value;
             }
 
+            // Also when no GPU is listed at all, for example after resume: otherwise the last
+            // values would stay forever and the fallbacks below would never be asked.
+            if (slowTick) ResetSensorsForHardwareType(pendingValues, HardwareType.GpuAmd);
+
             foreach (IHardware hardware in computer.Hardware)
             {
                 if (!ShouldRefreshHardwareThisTick(hardware.HardwareType, slowTick))
