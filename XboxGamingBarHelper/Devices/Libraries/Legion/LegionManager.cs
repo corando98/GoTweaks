@@ -1649,6 +1649,8 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                 {
                     // Mode was already set optimistically, just log success
                     Logger.Info($"Performance mode set to {tdpMode}");
+                    if (mode == 255)
+                        performanceManager?.ReapplyTDPAfterCustomMode();
 
                     // NOTE: We do NOT reset the fan curve when switching to preset modes.
                     // The hardware's preset modes (Quiet, Balanced, Performance) have their own

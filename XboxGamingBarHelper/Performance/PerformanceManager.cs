@@ -1316,6 +1316,21 @@ namespace XboxGamingBarHelper.Performance
         }
 
         /// <summary>
+        /// The firmware loads its own Custom limits up to a second after the mode call returns and
+        /// then replaces a PawnIO write made right after it. Write the TDP again once it is done.
+        /// </summary>
+        public void ReapplyTDPAfterCustomMode()
+        {
+            if (SettingsManager.GetInstance()?.TdpMethod?.Method != TdpMethod.PawnIO) return;
+            System.Threading.Tasks.Task.Run(async () =>
+            {
+                await System.Threading.Tasks.Task.Delay(1500);
+                if (legionManager?.CurrentPerformanceMode == 255 && !IsAutoTDPActive)
+                    SetTDP(TDP.Value);
+            });
+        }
+
+        /// <summary>
         /// Called by the debounce timer to apply the pending TDP value.
         /// </summary>
         private void ApplyPendingTDP()
