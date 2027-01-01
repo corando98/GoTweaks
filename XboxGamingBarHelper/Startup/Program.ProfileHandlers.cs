@@ -597,6 +597,36 @@ namespace XboxGamingBarHelper
             }
         }
 
+        /// <summary>
+        /// Applies TDP, boost and EPP of the current profile. A setting whose "save in profile"
+        /// option is off is never stored for a game, so it comes from the global profile; the
+        /// game profile may still hold an old value.
+        /// Must be called within isApplyingProfile = true context, after the AutoTDP settings.
+        /// </summary>
+        private static void ApplyPowerSettingsFromProfile()
+        {
+            Shared.Data.GameProfile current = profileManager.CurrentProfile.Value;
+            Shared.Data.GameProfile global = current;
+            if (!current.IsGlobalProfile
+                && !(ProfileSaveFlagsState.TDP && ProfileSaveFlagsState.CPUBoost && ProfileSaveFlagsState.CPUEPP))
+            {
+                profileManager.RefreshGlobalProfile();
+                global = profileManager.GlobalProfile;
+            }
+
+            Shared.Data.GameProfile tdp = ProfileSaveFlagsState.TDP ? current : global;
+            // SetProfileValue: the profile's TDP wins over widget messages still on their way.
+            performanceManager.TDP.SetProfileValue(tdp.TDP);
+            performanceManager.TDPBoostEnabled.SetValueNow(tdp.TDPBoostEnabled);
+            performanceManager.TDPBoostSPPT.SetValueNow(tdp.TDPBoostSPPT);
+            performanceManager.TDPBoostFPPT.SetValueNow(tdp.TDPBoostFPPT);
+            // Same TDP with a different boost still has to reach the hardware
+            // (see RestoreGlobalProfileSettings).
+            performanceManager.SetTDP(performanceManager.TDP.Value);
+            powerManager.CPUBoost.SetValueNow((ProfileSaveFlagsState.CPUBoost ? current : global).CPUBoost);
+            powerManager.CPUEPP.SetValueNow((ProfileSaveFlagsState.CPUEPP ? current : global).CPUEPP);
+        }
+
         private static void CurrentProfile_PropertyChanged(object sender, PropertyChangedEventArgs e)
         {
             // Use lock to ensure atomic profile application and prevent interleaved settings
@@ -657,15 +687,7 @@ namespace XboxGamingBarHelper
 
                         // Use SetProfileValue to ensure profile TDP takes precedence over in-flight widget messages
                         // All settings applied atomically under lock to prevent cross-contamination
-                        performanceManager.TDP.SetProfileValue(profileManager.CurrentProfile.TDP);
-                        performanceManager.TDPBoostEnabled.SetValueNow(profileManager.CurrentProfile.TDPBoostEnabled);
-                        performanceManager.TDPBoostSPPT.SetValueNow(profileManager.CurrentProfile.TDPBoostSPPT);
-                        performanceManager.TDPBoostFPPT.SetValueNow(profileManager.CurrentProfile.TDPBoostFPPT);
-                        // Unconditional re-apply — closes the equal-TDP/different-boost
-                        // stale-SPPT/FPPT window (see RestoreGlobalProfileSettings).
-                        performanceManager.SetTDP(performanceManager.TDP.Value);
-                        powerManager.CPUBoost.SetValueNow(profileManager.CurrentProfile.CPUBoost);
-                        powerManager.CPUEPP.SetValueNow(profileManager.CurrentProfile.CPUEPP);
+                        ApplyPowerSettingsFromProfile();
                         profileManager.PerGameProfile.SetValueNow(profileManager.CurrentProfile.Use);
 
                         // Apply Legion controller settings from profile (both global and per-game)
@@ -757,15 +779,7 @@ namespace XboxGamingBarHelper
                     ApplyAutoTDPSettingsFromProfile();
                     performanceManager.IsAutoTDPActive = false;
 
-                    performanceManager.TDP.SetProfileValue(gameProfile.TDP);
-                    performanceManager.TDPBoostEnabled.SetValueNow(gameProfile.TDPBoostEnabled);
-                    performanceManager.TDPBoostSPPT.SetValueNow(gameProfile.TDPBoostSPPT);
-                    performanceManager.TDPBoostFPPT.SetValueNow(gameProfile.TDPBoostFPPT);
-                    // Unconditional re-apply — closes the equal-TDP/different-boost
-                    // stale-SPPT/FPPT window (see RestoreGlobalProfileSettings).
-                    performanceManager.SetTDP(performanceManager.TDP.Value);
-                    powerManager.CPUBoost.SetValueNow(gameProfile.CPUBoost);
-                    powerManager.CPUEPP.SetValueNow(gameProfile.CPUEPP);
+                    ApplyPowerSettingsFromProfile();
                 }
                 else
                 {
@@ -989,14 +1003,7 @@ namespace XboxGamingBarHelper
                             ApplyAutoTDPSettingsFromProfile();
                             performanceManager.IsAutoTDPActive = false;
 
-                            performanceManager.TDP.SetProfileValue(runningGameProfile.TDP);
-                            performanceManager.TDPBoostEnabled.SetValueNow(runningGameProfile.TDPBoostEnabled);
-                            performanceManager.TDPBoostSPPT.SetValueNow(runningGameProfile.TDPBoostSPPT);
-                            performanceManager.TDPBoostFPPT.SetValueNow(runningGameProfile.TDPBoostFPPT);
-                            // Same TDP with a different boost still has to reach the hardware.
-                            performanceManager.SetTDP(performanceManager.TDP.Value);
-                            powerManager.CPUBoost.SetValueNow(runningGameProfile.CPUBoost);
-                            powerManager.CPUEPP.SetValueNow(runningGameProfile.CPUEPP);
+                            ApplyPowerSettingsFromProfile();
 
                             if (legionManager != null)
                             {
