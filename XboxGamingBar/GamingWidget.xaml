@@ -68,27 +68,34 @@
 
                 <!-- Navigation Tabs - StackPanel for proper horizontal XY navigation -->
                 <!-- XYFocusKeyboardNavigation="Disabled" prevents vertical nav within, allows left/right -->
-                <StackPanel x:Name="MainNavPanel"
-                            Grid.Column="1"
-                            Orientation="Horizontal"
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center"
-                            XYFocusKeyboardNavigation="Disabled">
-                    <!-- Setup tab: only shown while first-time setup is incomplete (helper
-                         reports a required tool missing). Availability driven from
-                         UpdateSetupTabStatus via the tab-settings device layer. -->
-                    <RadioButton x:Name="SetupNavItem" Content="Setup" Tag="Setup" Style="{StaticResource NavRadioButtonStyle}" GroupName="MainNav" Visibility="Collapsed" Checked="NavRadioButton_Checked"/>
-                    <RadioButton x:Name="QuickNavItem" Content="Quick" Tag="Quick" Style="{StaticResource NavRadioButtonStyle}" GroupName="MainNav" Checked="NavRadioButton_Checked"/>
-                    <!-- Content "Power" (short label to decompress the strip); Tag stays
-                         "Performance" — all nav logic is keyed on the Tag. -->
-                    <RadioButton x:Name="PerformanceNavItem" Content="Power" Tag="Performance" Style="{StaticResource NavRadioButtonStyle}" GroupName="MainNav" Checked="NavRadioButton_Checked"/>
-                    <RadioButton x:Name="ProfilesNavItem" Content="Profiles" Tag="Game" Style="{StaticResource NavRadioButtonStyle}" GroupName="MainNav" Checked="NavRadioButton_Checked"/>
-                    <RadioButton x:Name="GraphicsNavItem" Content="Display" Tag="AMD" Style="{StaticResource NavRadioButtonStyle}" GroupName="MainNav" Checked="NavRadioButton_Checked"/>
-                    <RadioButton x:Name="ScalingNavItem" Content="Scale" Tag="Scaling" Style="{StaticResource NavRadioButtonStyle}" GroupName="MainNav" Checked="NavRadioButton_Checked"/>
-                    <RadioButton x:Name="LegionNavItem" Content="Legion" Tag="Legion" Style="{StaticResource NavRadioButtonStyle}" GroupName="MainNav" Visibility="Collapsed" Checked="NavRadioButton_Checked"/>
-                    <RadioButton x:Name="GPDNavItem" Content="GPD" Tag="GPD" Style="{StaticResource NavRadioButtonStyle}" GroupName="MainNav" Visibility="Collapsed" Checked="NavRadioButton_Checked"/>
-                    <RadioButton x:Name="SystemNavItem" Content="System" Tag="System" Style="{StaticResource NavRadioButtonStyle}" GroupName="MainNav" Checked="NavRadioButton_Checked"/>
-                </StackPanel>
+                <ScrollViewer Grid.Column="1"
+                              HorizontalScrollMode="Enabled"
+                              HorizontalScrollBarVisibility="Hidden"
+                              VerticalScrollMode="Disabled"
+                              VerticalScrollBarVisibility="Disabled"
+                              HorizontalContentAlignment="Center"
+                              IsTabStop="False">
+                    <StackPanel x:Name="MainNavPanel"
+                                Orientation="Horizontal"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                XYFocusKeyboardNavigation="Disabled">
+                        <!-- Setup tab: only shown while first-time setup is incomplete (helper
+                             reports a required tool missing). Availability driven from
+                             UpdateSetupTabStatus via the tab-settings device layer. -->
+                        <RadioButton x:Name="SetupNavItem" Content="Setup" Tag="Setup" Style="{StaticResource NavRadioButtonStyle}" GroupName="MainNav" Visibility="Collapsed" Checked="NavRadioButton_Checked"/>
+                        <RadioButton x:Name="QuickNavItem" Content="Quick" Tag="Quick" Style="{StaticResource NavRadioButtonStyle}" GroupName="MainNav" Checked="NavRadioButton_Checked"/>
+                        <!-- Content "Power" (short label to decompress the strip); Tag stays
+                             "Performance" because navigation uses the Tag. -->
+                        <RadioButton x:Name="PerformanceNavItem" Content="Power" Tag="Performance" Style="{StaticResource NavRadioButtonStyle}" GroupName="MainNav" Checked="NavRadioButton_Checked"/>
+                        <RadioButton x:Name="ProfilesNavItem" Content="Profiles" Tag="Game" Style="{StaticResource NavRadioButtonStyle}" GroupName="MainNav" Checked="NavRadioButton_Checked"/>
+                        <RadioButton x:Name="GraphicsNavItem" Content="Display" Tag="AMD" Style="{StaticResource NavRadioButtonStyle}" GroupName="MainNav" Checked="NavRadioButton_Checked"/>
+                        <RadioButton x:Name="ScalingNavItem" Content="Scale" Tag="Scaling" Style="{StaticResource NavRadioButtonStyle}" GroupName="MainNav" Checked="NavRadioButton_Checked"/>
+                        <RadioButton x:Name="LegionNavItem" Content="Legion" Tag="Legion" Style="{StaticResource NavRadioButtonStyle}" GroupName="MainNav" Visibility="Collapsed" Checked="NavRadioButton_Checked"/>
+                        <RadioButton x:Name="GPDNavItem" Content="GPD" Tag="GPD" Style="{StaticResource NavRadioButtonStyle}" GroupName="MainNav" Visibility="Collapsed" Checked="NavRadioButton_Checked"/>
+                        <RadioButton x:Name="SystemNavItem" Content="System" Tag="System" Style="{StaticResource NavRadioButtonStyle}" GroupName="MainNav" Checked="NavRadioButton_Checked"/>
+                    </StackPanel>
+                </ScrollViewer>
 
                 <!-- Status dot then RT indicator (dot sits LEFT of RT) -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Spacing="4">
@@ -698,7 +705,7 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock x:Name="SelectedTileText"
                                                    Style="{StaticResource CaptionTextStyle}"
-                                                   Foreground="{StaticResource SystemAccentBrush}"
+                                                   Foreground="{StaticResource TextPrimaryBrush}"
                                                    TextWrapping="Wrap"
                                                    VerticalAlignment="Center"/>
                                         <Button x:Name="DeleteSelectedTileButton"
@@ -9362,11 +9369,11 @@
                                                 Visibility="Collapsed"
                                                 Style="{StaticResource ModernButtonStyle}"
                                                 Click="DriverUpdatesUpdateAllButton_Click"/>
-                                        <Button x:Name="DriverUpdatesOpenPageButton"
-                                                Content="Open Lenovo driver page"
-                                                Style="{StaticResource ModernButtonStyle}"
-                                                Click="DriverUpdatesOpenPageButton_Click"/>
                                     </StackPanel>
+                                    <Button x:Name="DriverUpdatesOpenPageButton"
+                                            Content="Open Lenovo driver page"
+                                            Style="{StaticResource ModernButtonStyle}"
+                                            Click="DriverUpdatesOpenPageButton_Click"/>
 
                                     <TextBlock x:Name="DriverUpdatesStatusText"
                                                Text="Click Check for updates to query Lenovo."

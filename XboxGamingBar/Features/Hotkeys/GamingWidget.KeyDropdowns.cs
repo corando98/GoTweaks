@@ -127,7 +127,10 @@ namespace XboxGamingBar
             };
             removeButton.Click += (s, e) => onRemove();
 
-            var panel = new StackPanel { Orientation = Orientation.Horizontal };
+            var panel = new Grid();
+            panel.ColumnDefinitions.Add(new ColumnDefinition());
+            panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(removeButton, 1);
             panel.Children.Add(content);
             panel.Children.Add(removeButton);
 
@@ -144,6 +147,7 @@ namespace XboxGamingBar
         private Border CreateTag(string text, Action onRemove) => CreateTag(new TextBlock
         {
             Text = text,
+            TextTrimming = TextTrimming.CharacterEllipsis,
             Style = ThemeStyle("CaptionTextStyle"),
             Foreground = ThemeBrush("TextPrimaryBrush"),
             VerticalAlignment = VerticalAlignment.Center

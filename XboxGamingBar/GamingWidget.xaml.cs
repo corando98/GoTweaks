@@ -2981,6 +2981,12 @@ namespace XboxGamingBar
             if (LegionGamepadButtonSelectorPicker != null)
                 LegionGamepadButtonSelectorPicker.Visibility = Visibility.Collapsed;
 
+            LegionAllRemappedTags.SizeChanged += (s, e) =>
+            {
+                if (e.NewSize.Width > 0 && e.NewSize.Width != e.PreviousSize.Width)
+                    RefreshLegionRemapSummary();
+            };
+
             // Any mapping change refreshes the summary tags.
             foreach (var gpCombo in new[] { LegionGamepadTypeComboBox, LegionGamepadActionComboBox, LegionGamepadMouseComboBox })
             {
@@ -3084,11 +3090,13 @@ namespace XboxGamingBar
         private static void FillWrapRows(Panel host, System.Collections.Generic.List<FrameworkElement> items, double maxWidth)
         {
             host.Children.Clear();
-            if (maxWidth < 60) maxWidth = 340;
+            if (maxWidth <= 0) maxWidth = 340;
             StackPanel line = null; double used = 0;
             foreach (var el in items)
             {
-                el.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+                // Horizontal rows measure children with unlimited width.
+                el.MaxWidth = Math.Max(0, maxWidth - el.Margin.Left - el.Margin.Right);
+                el.Measure(new Windows.Foundation.Size(maxWidth, double.PositiveInfinity));
                 double w = el.DesiredSize.Width;
                 if (line == null || (used > 0 && used + w > maxWidth))
                 {
@@ -3118,8 +3126,11 @@ namespace XboxGamingBar
 
         private void AddRemapChip(string buttonLabel, string desc, int selectIdx, Action onDelete)
         {
-            var content = new StackPanel { Orientation = Orientation.Horizontal };
-            UIElement Part(string label)
+            var content = new Grid();
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            content.ColumnDefinitions.Add(new ColumnDefinition());
+            FrameworkElement Part(string label)
             {
                 if (RemapGlyphMap.TryGetValue(label, out var asset))
                 {
@@ -3133,20 +3144,25 @@ namespace XboxGamingBar
                 return new TextBlock
                 {
                     Text = label,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
                     Style = ThemeStyle("CaptionTextStyle"),
                     Foreground = ThemeBrush("TextPrimaryBrush"),
                     VerticalAlignment = VerticalAlignment.Center,
                 };
             }
             content.Children.Add(Part(buttonLabel));
-            content.Children.Add(new TextBlock
+            var arrow = new TextBlock
             {
                 Text = "\u2192",
                 Style = ThemeStyle("CaptionTextStyle"),
                 Margin = new Thickness(4, 0, 4, 0),
                 VerticalAlignment = VerticalAlignment.Center,
-            });
-            content.Children.Add(Part(desc));
+            };
+            Grid.SetColumn(arrow, 1);
+            content.Children.Add(arrow);
+            var description = Part(desc);
+            Grid.SetColumn(description, 2);
+            content.Children.Add(description);
 
             var tag = CreateTag(content, () =>
             {
@@ -3375,6 +3391,8 @@ namespace XboxGamingBar
             combo.IsTabStop = false;
             combo.IsHitTestVisible = false;
 
+            face.Padding = new Thickness(6, 8, 6, 8);
+            face.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             face.Visibility = combo.Visibility;
             combo.RegisterPropertyChangedCallback(VisibilityProperty,
                 (dp, o) => face.Visibility = combo.Visibility);
@@ -3382,37 +3400,38 @@ namespace XboxGamingBar
             void RefreshFace()
             {
                 int i = combo.SelectedIndex;
-                var row = new StackPanel { Orientation = Orientation.Horizontal };
-                if (i >= 0 && i < labels.Count)
+                var row = new Grid();
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition());
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                bool hasSelection = i >= 0 && i < labels.Count;
+                if (hasSelection && useGlyphs && RemapGlyphMap.TryGetValue(labels[i], out var asset))
                 {
-                    if (useGlyphs && RemapGlyphMap.TryGetValue(labels[i], out var asset))
+                    row.Children.Add(new Windows.UI.Xaml.Controls.Image
                     {
-                        row.Children.Add(new Windows.UI.Xaml.Controls.Image
-                        {
-                            Width = 18, Height = 18,
-                            Margin = new Thickness(0, 0, 6, 0),
-                            VerticalAlignment = VerticalAlignment.Center,
-                            Source = CreateGlyphSource(asset, 36),
-                        });
-                    }
-                    row.Children.Add(new TextBlock
-                    {
-                        Text = labels[i], FontSize = 12,
+                        Width = 18, Height = 18,
+                        Margin = new Thickness(0, 0, 6, 0),
                         VerticalAlignment = VerticalAlignment.Center,
-                        TextTrimming = TextTrimming.CharacterEllipsis,
+                        Source = CreateGlyphSource(asset, 36),
                     });
                 }
-                else
+                var label = new TextBlock
                 {
-                    row.Children.Add(new TextBlock { Text = "-", FontSize = 12 });
-                }
-                row.Children.Add(new FontIcon
+                    Text = hasSelection ? labels[i] : "-", FontSize = 12,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                };
+                Grid.SetColumn(label, 1);
+                row.Children.Add(label);
+                var chevron = new FontIcon
                 {
                     Glyph = "\uE70D", FontSize = 12,
                     Margin = new Thickness(8, 2, 0, 0),
                     VerticalAlignment = VerticalAlignment.Center,
                     Foreground = ThemeBrush("TextSecondaryBrush"),
-                });
+                };
+                Grid.SetColumn(chevron, 2);
+                row.Children.Add(chevron);
                 face.Content = row;
             }
             int lastFaceIndex = int.MinValue;

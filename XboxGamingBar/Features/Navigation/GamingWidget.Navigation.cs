@@ -197,6 +197,7 @@ namespace XboxGamingBar
                     return;
                 }
                 lastUserNavTag = tag;
+                selectedItem.StartBringIntoView();
 
                 // One line per REAL tab switch (drift-reverts return above). Cheap,
                 // and the only way to attribute "how did I end up on tab X" reports
