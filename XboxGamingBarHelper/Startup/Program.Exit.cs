@@ -2,6 +2,7 @@ using NLog;
 using System;
 using System.Runtime.InteropServices;
 using System.Threading;
+using XboxGamingBarHelper.ControllerEmulation.Viiper;
 using XboxGamingBarHelper.Devices.Libraries.Legion;
 
 namespace XboxGamingBarHelper
@@ -42,6 +43,7 @@ namespace XboxGamingBarHelper
         private static void StartExitDeadline()
         {
             if (Interlocked.Exchange(ref exitDeadlineStarted, 1) != 0) return;
+            ViiperService.Closing = true;
             new Thread(() =>
             {
                 Thread.Sleep(CleanupDeadlineMs);

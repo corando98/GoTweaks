@@ -713,7 +713,7 @@ namespace XboxGamingBarHelper.Services
                 try
                 {
                     Logger.Info("Uninstall: Stopping VIIPER emulation...");
-                    viiperManager.Stop();
+                    viiperManager.StopForGood();
                     results.AppendLine("✓ VIIPER emulation stopped");
                 }
                 catch (Exception ex)

@@ -14,6 +14,9 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
         private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
 
         private bool _initialized;
+        /// <summary>Set when the helper starts to exit: no new virtual controller from then on.</summary>
+        internal static volatile bool Closing;
+
         private readonly object _lock = new object();
 
         // Keep a reference to each delegate to prevent GC from collecting it while the
@@ -73,7 +76,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                 }
                 _initialized = true;
                 Logger.Info($"VIIPER USBIP server started on {listenAddr}");
-                UsbipCli.NoteServerStarted(); // imports predating this server are zombies - sweep on first attach
+                UsbipCli.NoteServerStarted(); // imports predating this server are zombies - detached before the first add
                 return true;
             }
         }
@@ -120,6 +123,13 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
         /// </summary>
         public ViiperAddDeviceResult AddDevice(uint busId, string typeName, ushort vid = 0, ushort pid = 0)
         {
+            UsbipCli.DetachStaleImports();
+            if (Closing) // after the sweep, which can take long
+            {
+                Logger.Info($"VIIPER device {typeName} not added: the helper is closing");
+                return new ViiperAddDeviceResult(false, 0);
+            }
+
             int result;
             uint deviceId;
             if (vid != 0 || pid != 0)
@@ -145,6 +155,8 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                 return new ViiperAddDeviceResult(false, 0);
             }
             Logger.Info($"VIIPER device added: {typeName} (bus={busId}, dev={deviceId}, vid=0x{vid:X4}, pid=0x{pid:X4})");
+
+            UsbipCli.NoteAttached(); // libviiper may have attached it already
 
             // libviiper's viiper_device_add is *supposed* to auto-attach the device to the
             // local UDE bus, but on some usbip-win2 UDE installs that internal attach silently

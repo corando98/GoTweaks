@@ -62,10 +62,44 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
         // that predates the server is a ZOMBIE: it belongs to a dead helper's server
         // (helper killed/upgraded without DetachAll), shows up as a working pad in
         // XInput, but receives no data - guide presses vanished into it (field report
-        // 2026-07-23 after the 2723 upgrade's triple helper restart). The first attach
-        // pass after server start detaches such imports and re-attaches fresh.
+        // 2026-07-23 after the 2723 upgrade's triple helper restart). They are detached
+        // right before the first device is added. Never later: libviiper attaches a new
+        // device by itself where it can, and detaching that one while Windows was still
+        // setting it up is a likely cause of a blue screen (udecx, 2026-12-31).
         private static bool _staleSweepPending;
         public static void NoteServerStarted() { lock (AttachSync) { _staleSweepPending = true; } }
+
+        // Windows needs a moment to set up a new controller. Nothing is detached before that.
+        private const int SettleMs = 2000;
+        private static readonly System.Diagnostics.Stopwatch SinceAttach = new System.Diagnostics.Stopwatch();
+
+        /// <summary>Call after libviiper or we attached a device.</summary>
+        public static void NoteAttached() { lock (SinceAttach) { SinceAttach.Restart(); } }
+
+        private static void WaitUntilSettled()
+        {
+            long wait;
+            lock (SinceAttach) { wait = SinceAttach.IsRunning ? SettleMs - SinceAttach.ElapsedMilliseconds : 0; }
+            if (wait > 0) System.Threading.Thread.Sleep((int)wait);
+        }
+
+        private static void Detach(string exe, string port, string why)
+        {
+            WaitUntilSettled();
+            string o = Run(exe, $"detach -p {port}");
+            Logger.Info($"usbip detach {why}-p {port} -> {(o ?? string.Empty).Trim()}");
+        }
+
+        /// <summary>Call before adding a device. Detaches what a previous helper left behind.</summary>
+        public static void DetachStaleImports()
+        {
+            lock (AttachSync)
+            {
+                if (!_staleSweepPending) return;
+                _staleSweepPending = false;
+                DetachAll();
+            }
+        }
 
         /// <summary>
         /// Attaches every device libviiper is exporting on its loopback USBIP server that
@@ -96,20 +130,8 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
 
                     var attachedPorts = ListAttachedPortsByBusId(exe);
                     int attachedNow = 0;
-                    bool sweepStale = _staleSweepPending;
-                    _staleSweepPending = false;
                     foreach (var busId in exported)
                     {
-                        if (sweepStale && attachedPorts.TryGetValue(busId, out var stalePorts) && stalePorts.Count > 0)
-                        {
-                            Logger.Info($"usbip: detaching {stalePorts.Count} stale import(s) of {busId} from a previous server session");
-                            foreach (var stalePort in stalePorts)
-                            {
-                                string o = Run(exe, $"detach -p {stalePort}");
-                                Logger.Info($"usbip detach stale -p {stalePort} -> {(o ?? string.Empty).Trim()}");
-                            }
-                            attachedPorts.Remove(busId);
-                        }
                         if (attachedPorts.TryGetValue(busId, out var ports) && ports.Count > 0)
                         {
                             // Already imported. If it's imported MORE than once (a past race,
@@ -119,8 +141,9 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                             DetachDuplicatePorts(exe, busId, ports);
                             continue;
                         }
-                        if (Attach(exe, busId))
+                        if (!ViiperService.Closing && Attach(exe, busId))
                         {
+                            NoteAttached();
                             attachedNow++;
                             WaitForPortListing(exe, busId);
                         }
@@ -159,8 +182,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
             Logger.Warn($"usbip: {busId} is imported {ports.Count} times (duplicate virtual pads) - detaching extras.");
             for (int i = 1; i < ports.Count; i++)
             {
-                string o = Run(exe, $"detach -p {ports[i]}");
-                Logger.Info($"usbip detach duplicate -p {ports[i]} -> {(o ?? string.Empty).Trim()}");
+                Detach(exe, ports[i], "duplicate ");
             }
         }
 
@@ -194,6 +216,10 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
         /// loopback spelling), including duplicates. Best-effort.</summary>
         public static void DetachAll()
         {
+            // First of all: a new import takes a moment to be listed, and the caller removes
+            // the device right after this, whether we find a port or not.
+            WaitUntilSettled();
+
             string exe = ResolveExe();
             if (exe == null) return;
 
@@ -220,8 +246,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
 
             foreach (var p in ports)
             {
-                string o = Run(exe, $"detach -p {p}");
-                Logger.Info($"usbip detach -p {p} -> {(o ?? string.Empty).Trim()}");
+                Detach(exe, p, "");
             }
         }
 
