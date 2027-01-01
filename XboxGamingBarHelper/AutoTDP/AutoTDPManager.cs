@@ -85,9 +85,10 @@ namespace XboxGamingBarHelper.AutoTDP
         private DateTime lastUpdateTime = DateTime.MinValue;
         private int lastAppliedTDP = 15;
         private int consecutiveStableReadings = 0;
-        private const int NoFpsReleaseSeconds = 5;
+        private const int NoFpsReleaseSeconds = 3; // after FrameClock noticed it
         private DateTime noFpsSince = DateTime.MinValue;
         private bool releasedWithoutFrames = false;
+        private readonly FrameClock frameClock = new FrameClock();
         private bool wasActivelyManaging = false; // Track if we were actively managing TDP
 
         // PID Tuning - conservative increase, aggressive decrease
@@ -1125,7 +1126,8 @@ namespace XboxGamingBarHelper.AutoTDP
                 var entry = appEntries?.FirstOrDefault(e => e.ProcessId == processId);
                 if (entry != null)
                 {
-                    return (int)entry.InstantaneousFrames;
+                    return frameClock.IsStale(processId, DateTime.Now - entry.InstantaneousTimeEnd, DateTime.UtcNow)
+                        ? 0 : (int)entry.InstantaneousFrames;
                 }
             }
             catch (Exception ex)

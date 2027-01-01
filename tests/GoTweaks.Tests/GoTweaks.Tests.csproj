@@ -26,6 +26,7 @@
     <Compile Include="..\..\XboxGamingBarHelper\Power\AwakeIdleTracker.cs" LinkBase="Helper" />
     <Compile Include="..\..\XboxGamingBarHelper\Power\PowerSourceValues.cs" LinkBase="Helper" />
     <Compile Include="..\..\XboxGamingBarHelper\IPC\OutgoingQueue.cs" LinkBase="Helper" />
+    <Compile Include="..\..\XboxGamingBarHelper\AutoTDP\FrameClock.cs" LinkBase="Helper" />
     <Compile Include="..\..\XboxGamingBar\Data\Base\HelperSync.cs" LinkBase="Widget" />
     <Compile Include="..\..\XboxGamingBar\Features\Performance\AutoTDPStartup.cs" LinkBase="Widget" />
   </ItemGroup>

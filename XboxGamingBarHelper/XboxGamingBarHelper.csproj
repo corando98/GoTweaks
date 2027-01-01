@@ -624,6 +624,7 @@
     <Compile Include="PawnIO\PawnIOWrapper.cs" />
     <Compile Include="PawnIO\RyzenSmuService.cs" />
     <Compile Include="AutoTDP\AutoTDPManager.cs" />
+    <Compile Include="AutoTDP\FrameClock.cs" />
     <Compile Include="AutoTDP\AutoTDPProperties.cs" />
     <Compile Include="AutoTDP\QLearningController.cs" />
     <Compile Include="AutoTDP\SARSAController.cs" />
