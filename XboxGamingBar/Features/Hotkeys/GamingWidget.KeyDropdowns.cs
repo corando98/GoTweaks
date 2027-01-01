@@ -41,6 +41,43 @@ using Shared.Enums;
 
 namespace XboxGamingBar
 {
+    // Wrap variable-width key tags without rebuilding or reordering their focusable buttons.
+    public sealed class KeyTagPanel : Panel
+    {
+        protected override Size MeasureOverride(Size availableSize)
+        {
+            foreach (UIElement child in Children)
+                child.Measure(availableSize);
+            return LayoutTags(availableSize.Width, false);
+        }
+
+        protected override Size ArrangeOverride(Size finalSize)
+        {
+            LayoutTags(finalSize.Width, true);
+            return finalSize;
+        }
+
+        private Size LayoutTags(double width, bool arrange)
+        {
+            double x = 0, y = 0, rowHeight = 0, usedWidth = 0;
+            foreach (UIElement child in Children)
+            {
+                var size = child.DesiredSize;
+                if (x > 0 && x + size.Width > width)
+                {
+                    y += rowHeight;
+                    x = rowHeight = 0;
+                }
+                if (arrange)
+                    child.Arrange(new Rect(x, y, size.Width, size.Height));
+                x += size.Width;
+                usedWidth = Math.Max(usedWidth, x);
+                rowHeight = Math.Max(rowHeight, size.Height);
+            }
+            return new Size(usedWidth, y + rowHeight);
+        }
+    }
+
     public sealed partial class GamingWidget
     {
         // Storage for selected keys (used for hotkeys, Legion buttons, scroll wheel, custom shortcuts)

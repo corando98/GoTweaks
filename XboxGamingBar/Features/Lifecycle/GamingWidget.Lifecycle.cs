@@ -48,6 +48,7 @@ namespace XboxGamingBar
         {
             // Set flag immediately to prevent any pending async operations from updating UI
             isUnloading = true;
+            themeSettings.ColorValuesChanged -= ThemeSettings_ColorValuesChanged;
 
             Logger.Info($"GamingWidget_Unloaded called. Widget is null: {widget == null}, WidgetActivity is null: {widgetActivity == null}, Pipe connected: {App.IsConnected}");
 

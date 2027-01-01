@@ -20,6 +20,7 @@ using Windows.Data.Json;
 using Windows.Foundation;
 using Windows.Foundation.Metadata;
 using Windows.UI.Core;
+using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Controls.Primitives;
@@ -58,7 +59,17 @@ namespace XboxGamingBar
             }
         }
 
+        private readonly UISettings themeSettings = new UISettings();
         private bool isThemeInitialized = false;
+
+        private async void ThemeSettings_ColorValuesChanged(UISettings sender, object args)
+        {
+            await Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
+            {
+                if (!isUnloading && WidgetThemes.TryGetValue(currentThemeName, out var theme) && !theme.AccentColor.HasValue)
+                    ApplyTheme(currentThemeName);
+            });
+        }
 
         private void ThemeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
@@ -91,7 +102,7 @@ namespace XboxGamingBar
                 var white = Windows.UI.Colors.White;
                 var black = Windows.UI.Colors.Black;
                 var accent = theme.AccentColor
-                    ?? (Windows.UI.Color)Application.Current.Resources["SystemAccentColorLight2"];
+                    ?? themeSettings.GetColorValue(UIColorType.AccentLight2);
 
                 SetBrushColor("PageBackgroundBrush", theme.PageBackground);
                 SetBrushColor("CardBackgroundBrush", theme.CardBackground);
@@ -125,7 +136,6 @@ namespace XboxGamingBar
         private void SetBrushColor(string key, Windows.UI.Color color)
         {
             var brush = ThemeBrush(key);
-            // Only when different: setting it drops the link to the live Windows accent.
             if (brush.Color != color) brush.Color = color;
         }
 
