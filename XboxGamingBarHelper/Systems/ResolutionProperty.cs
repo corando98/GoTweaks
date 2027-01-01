@@ -14,9 +14,20 @@ namespace XboxGamingBarHelper.Systems
         {
         }
 
+        private bool isSampledUpdate;
+
+        /// <summary>Report the resolution the display already has, without setting it again.</summary>
+        public void SetSampledValue(string current)
+        {
+            isSampledUpdate = true;
+            try { SetValue(current); }
+            finally { isSampledUpdate = false; }
+        }
+
         protected override void NotifyPropertyChanged(string propertyName = "")
         {
             base.NotifyPropertyChanged(propertyName);
+            if (isSampledUpdate) return;
 
             LastApplySucceeded = User32.SetResolutionTo(Value);
             LastApplyFailureReason = LastApplySucceeded ? null : $"Resolution {Value} could not be applied.";

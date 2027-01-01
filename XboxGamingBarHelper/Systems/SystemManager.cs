@@ -566,6 +566,9 @@ namespace XboxGamingBarHelper.Systems
         {
             try
             {
+                // Another screen can be the main one now while the old one still answers (#47).
+                User32.ForgetPrimaryDisplay();
+
                 // Refresh built-in panel brightness availability + value. Dock/undock changes
                 // whether the internal panel is in the active display config, so the optional
                 // brightness slider must enable/disable to match without reopening GoTweaks.
@@ -625,7 +628,7 @@ namespace XboxGamingBarHelper.Systems
                 if (!string.IsNullOrEmpty(currentRes))
                 {
                     Logger.Info($"Current resolution: {currentRes}");
-                    resolution.SetValue(currentRes);
+                    resolution.SetSampledValue(currentRes);
                 }
 
                 // Refresh HDR status

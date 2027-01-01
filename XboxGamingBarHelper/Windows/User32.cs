@@ -319,6 +319,8 @@ namespace XboxGamingBarHelper.Windows
         // refresh and display topology rarely changes, so re-resolve on failure.
         private static string _primaryDisplayDeviceName;
 
+        public static void ForgetPrimaryDisplay() => _primaryDisplayDeviceName = null;
+
         private static string GetPrimaryDisplayDeviceName()
         {
             try

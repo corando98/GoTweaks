@@ -1671,6 +1671,9 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                     return;
                 }
 
+                // A repeat that still waits would put the previous values back over these.
+                CancelTDPReapply();
+
                 // If there's a pending Custom mode change waiting on debounce, apply it immediately
                 // This ensures the hardware is in Custom mode before we try to set TDP values
                 bool flushedModeChange = false;
@@ -1814,20 +1817,18 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
             pendingTdpFast = fast;
             pendingTdpPeak = peak;
 
-            // Cancel any existing timer
-            if (tdpReapplyTimer != null)
-            {
-                tdpReapplyTimer.Stop();
-                tdpReapplyTimer.Dispose();
-            }
+            CancelTDPReapply();
 
             // Create new timer for 5 seconds
-            tdpReapplyTimer = new System.Timers.Timer(5000);
-            tdpReapplyTimer.AutoReset = false;
-            tdpReapplyTimer.Elapsed += (sender, e) =>
+            var timer = new System.Timers.Timer(5000);
+            tdpReapplyTimer = timer;
+            timer.AutoReset = false;
+            timer.Elapsed += (sender, e) =>
             {
                 try
                 {
+                    // Replaced by newer values, or the mode has its own limits again.
+                    if (tdpReapplyTimer != timer || performanceMode != 255) return;
                     Logger.Info($"Reapplying TDP after mode change: SPL={pendingTdpSlow}W, SPPL={pendingTdpFast}W, FPPT={pendingTdpPeak}W");
                     ApplyTDPValues(pendingTdpSlow, pendingTdpFast, pendingTdpPeak);
                 }
@@ -1837,13 +1838,15 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                 }
                 finally
                 {
-                    tdpReapplyTimer?.Dispose();
-                    tdpReapplyTimer = null;
+                    timer.Dispose();
+                    System.Threading.Interlocked.CompareExchange(ref tdpReapplyTimer, null, timer);
                 }
             };
-            tdpReapplyTimer.Start();
+            timer.Start();
             Logger.Info("Scheduled TDP reapply in 5 seconds");
         }
+
+        private void CancelTDPReapply() => System.Threading.Interlocked.Exchange(ref tdpReapplyTimer, null)?.Dispose();
 
         /// <summary>
         /// Apply individual Slow TDP (SPL) value
@@ -3371,13 +3374,8 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                         LegionFanSensorTemp.UpdateTemp(fanSensorResult.Result.Value);
                     }
 
-                    // Also send CPU temp for reference (VRM temp with fallback to CPU temp)
-                    if (performanceManager?.VRMTemperature != null && performanceManager.VRMTemperature.Value > 0)
-                    {
-                        int vrmTemp = (int)performanceManager.VRMTemperature.Value;
-                        LegionCPUCurrentTemp.UpdateTemp(vrmTemp);
-                    }
-                    else if (performanceManager?.CPUTemperature != null)
+                    // Also send the CPU temp, the one the fan override follows
+                    if (performanceManager?.CPUTemperature != null)
                     {
                         int cpuTemp = (int)performanceManager.CPUTemperature.Value;
                         LegionCPUCurrentTemp.UpdateTemp(cpuTemp);
@@ -3410,13 +3408,8 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                     LegionFanSensorTemp.UpdateTemp(fanSensorResult.Value.Result.Value);
                 }
 
-                // Also push CPU temp for reference (VRM temp with fallback to CPU temp)
-                if (performanceManager?.VRMTemperature != null && performanceManager.VRMTemperature.Value > 0)
-                {
-                    int vrmTemp = (int)performanceManager.VRMTemperature.Value;
-                    LegionCPUCurrentTemp.UpdateTemp(vrmTemp);
-                }
-                else if (performanceManager?.CPUTemperature != null)
+                // Also push the CPU temp, the one the fan override follows
+                if (performanceManager?.CPUTemperature != null)
                 {
                     int cpuTemp = (int)performanceManager.CPUTemperature.Value;
                     LegionCPUCurrentTemp.UpdateTemp(cpuTemp);
