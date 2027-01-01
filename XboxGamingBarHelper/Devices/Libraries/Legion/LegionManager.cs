@@ -1,6 +1,7 @@
 ﻿using NLog;
 using Shared.Data;
 using Shared.Enums;
+using Shared.Utilities;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -121,7 +122,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
         private LegionGo2EcAccess legionEcAccess; // lazily initialized when fanCurveUnlocked first toggled on
         private System.Threading.Timer ecFanCurveTimer; // 3s tick that re-applies the curve via direct EC write
         private const int EC_FAN_TICK_MS = 3000;
-        private const int EC_FAN_MAX_RPM = 7000; // empirical Legion Go 2 fan ceiling — 100% on the curve maps to this
+        private const int EC_FAN_MAX_RPM = LegionFanSpeed.MaxRpm; // empirical Legion Go 2 fan ceiling — 100% on the curve maps to this
         private static readonly int[] LegionFanCurveTemps = { 10, 20, 30, 40, 50, 60, 70, 80, 90, 100 };
 
         // Anchor-point hysteresis state (Rodpad LeGo2-Fan-Control pattern). The fan target
@@ -2594,13 +2595,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                 if (anchorMoved)
                 {
                     int percent = InterpolateFanCurvePercent(tempC);
-                    int targetRpm = (int)Math.Round(percent * EC_FAN_MAX_RPM / 100.0);
-
-                    // EC reg 0xC6C8 treats value 0 as "no override — fall back to firmware
-                    // curve". To honor a user-configured 0% point we have to write 1
-                    // (Rodpad's pattern); the EC then drives fan to its hardware minimum.
-                    if (targetRpm < 1) targetRpm = 1;
-                    if (targetRpm > 65535) targetRpm = 65535;
+                    int targetRpm = LegionFanSpeed.TargetRpm(percent);
 
                     if (targetRpm != ecCurrentTargetRpm)
                     {

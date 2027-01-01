@@ -9824,6 +9824,13 @@
                                                       StrokeDashArray="4,2"
                                                       Opacity="0.7"/>
 
+                                            <!-- Lowest speed the fan can run (only with the override) -->
+                                            <Polyline x:Name="FanLowestSpeedLine"
+                                                      Stroke="#C0C8D0"
+                                                      StrokeThickness="1.5"
+                                                      StrokeDashArray="2,2"
+                                                      Visibility="Collapsed"/>
+
                                             <!-- The curve line -->
                                             <Polyline x:Name="FanCurvePolyline"
                                                       Stroke="#00AAFF"
@@ -9899,6 +9906,10 @@
                                         <TextBlock x:Name="CurrentTempPrefixLabel" Text="Fan Sensor Temp: " FontSize="12" Foreground="#999999"/>
                                         <TextBlock x:Name="CurrentTempLabel" Text="--°C" FontSize="12" Foreground="#FF8800" FontWeight="SemiBold"/>
                                     </StackPanel>
+
+                                    <TextBlock x:Name="FanLowestSpeedText" FontSize="11" Foreground="#A0A0A0"
+                                               TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"
+                                               Text="Dotted line: lowest fan speed, about 1,500 RPM. Points from 11% up to the line run at that speed. Below 11% the fan is off."/>
 
                                     <!-- EC Floor legend — only meaningful when firmware drives the
                                          fan, so collapse it when the EC override loop is active. -->

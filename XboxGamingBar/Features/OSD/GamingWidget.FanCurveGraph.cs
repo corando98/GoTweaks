@@ -330,6 +330,12 @@ namespace XboxGamingBar
 
             // Draw EC floor line after grid lines
             DrawECFloorLine();
+
+            double lowest = height - LegionFanSpeed.MinPercent / 100.0 * height;
+            FanLowestSpeedLine.Points = new Windows.UI.Xaml.Media.PointCollection
+            {
+                new Windows.Foundation.Point(0, lowest), new Windows.Foundation.Point(width, lowest)
+            };
         }
 
         private void DrawECFloorLine()
@@ -504,9 +510,8 @@ namespace XboxGamingBar
 
             if (width <= 0 || height <= 0) return;
 
-            // Convert RPM to percentage (max 7500 RPM for Legion Go EC scale)
-            const int MAX_RPM = 7500;
-            double percent = Math.Max(0, Math.Min(100, (double)rpm / MAX_RPM * 100));
+            // Same scale as the curve, so the line meets it
+            double percent = Math.Max(0, Math.Min(100, (double)rpm / LegionFanSpeed.MaxRpm * 100));
 
             // Calculate Y position (inverted - 0% at bottom, 100% at top)
             double y = height - (percent / 100.0 * height);
@@ -563,6 +568,10 @@ namespace XboxGamingBar
             bool activeUnlocked = IsFanCurveOverrideUnlocked();
             bool selectedUnlocked = unlockCache.TryGetValue(selectedFanCurveMode, out bool su) && su;
             bool viewingActive = IsViewingActiveFanCurveMode();
+
+            // Only the override drives the fan by this curve directly.
+            FanLowestSpeedLine.Visibility = FanLowestSpeedText.Visibility =
+                LegionUnlockFanCurveToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
 
             if (CurrentTempPrefixLabel != null)
                 CurrentTempPrefixLabel.Text = activeUnlocked ? "CPU Temp: " : "Fan Sensor Temp: ";
