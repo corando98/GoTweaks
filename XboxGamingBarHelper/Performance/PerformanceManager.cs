@@ -1102,6 +1102,7 @@ namespace XboxGamingBarHelper.Performance
             {
                 if (IsPmOwnedSensor(kvp.Key)) continue;
                 kvp.Key.Value = kvp.Value;
+                if (ReferenceEquals(kvp.Key, CPUTemperature) && kvp.Value > 0) CPUTemperatureReadUtc = DateTime.UtcNow;
             }
 
             // Override battery level with Windows API value
@@ -1568,6 +1569,10 @@ namespace XboxGamingBarHelper.Performance
         // True once a PM-table read has succeeded: PM becomes the SOLE writer for
         // the sensors it covers, so the LHM walk cannot overwrite them.
         private bool pmSensorsActive;
+        private DateTime pmSensorsReadUtc;
+
+        /// <summary>When the CPU temperature was last really read.</summary>
+        public DateTime CPUTemperatureReadUtc { get; private set; }
         public bool PmSensorsActive => pmSensorsActive;
 
         private void TryApplyPmSensorOverrides()
@@ -1590,7 +1595,8 @@ namespace XboxGamingBarHelper.Performance
                 float cpuTemp = PmFloat(q, 0x44);
                 bool any = false;
                 if (apuPower > 0 && apuPower < 200) { CPUWattage.Value = apuPower; any = true; }
-                if (cpuTemp > 5 && cpuTemp < 115) { CPUTemperature.Value = cpuTemp; any = true; }
+                if (cpuTemp > 5 && cpuTemp < 115) { CPUTemperature.Value = cpuTemp; CPUTemperatureReadUtc = DateTime.UtcNow; any = true; }
+                if (any) pmSensorsReadUtc = DateTime.UtcNow;
                 if (any && !pmSensorsActive)
                 {
                     pmSensorsActive = true;
@@ -1608,7 +1614,8 @@ namespace XboxGamingBarHelper.Performance
         /// values won intermittently).</summary>
         private bool IsPmOwnedSensor(HardwareSensor sensor)
         {
-            if (!pmSensorsActive) return false;
+            // When the table can't be read any more, the other source takes over again.
+            if (!pmSensorsActive || (DateTime.UtcNow - pmSensorsReadUtc).TotalSeconds > 10) return false;
             return ReferenceEquals(sensor, CPUWattage)
                 || ReferenceEquals(sensor, CPUTemperature);
         }

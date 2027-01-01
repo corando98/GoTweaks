@@ -14,7 +14,8 @@ namespace XboxGamingBarHelper.Systems
         {
         }
 
-        private bool isSampledUpdate;
+        // Per thread, so a request that arrives meanwhile is still applied.
+        [System.ThreadStatic] private static bool isSampledUpdate;
 
         /// <summary>Report the resolution the display already has, without setting it again.</summary>
         public void SetSampledValue(string current)
