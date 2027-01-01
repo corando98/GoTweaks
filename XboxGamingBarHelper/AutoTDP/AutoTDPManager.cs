@@ -85,6 +85,9 @@ namespace XboxGamingBarHelper.AutoTDP
         private DateTime lastUpdateTime = DateTime.MinValue;
         private int lastAppliedTDP = 15;
         private int consecutiveStableReadings = 0;
+        private const int NoFpsReleaseSeconds = 5;
+        private DateTime noFpsSince = DateTime.MinValue;
+        private bool releasedWithoutFrames = false;
         private bool wasActivelyManaging = false; // Track if we were actively managing TDP
 
         // PID Tuning - conservative increase, aggressive decrease
@@ -644,7 +647,7 @@ namespace XboxGamingBarHelper.AutoTDP
             }
 
             // Now we're actively managing TDP - block widget changes
-            performanceManager.IsAutoTDPActive = true;
+            performanceManager.IsAutoTDPActive = !releasedWithoutFrames;
             if (!wasActivelyManaging && performanceManager.TDP != null && !hasAppliedLearnedTDP)
             {
                 // Seed lastAppliedTDP from the actual current TDP when first starting.
@@ -679,7 +682,25 @@ namespace XboxGamingBarHelper.AutoTDP
             if (measuredFPS <= 0)
             {
                 StatusText = "No FPS data";
+                if (noFpsSince == DateTime.MinValue) noFpsSince = now;
+                if (!releasedWithoutFrames && (now - noFpsSince).TotalSeconds >= NoFpsReleaseSeconds)
+                {
+                    // Nothing to control by: give the wattage back, the slider works again.
+                    releasedWithoutFrames = true;
+                    performanceManager.IsAutoTDPActive = false;
+                    if (currentFPS.Value != 0) currentFPS.SetValue(0);
+                    Logger.Info($"AutoTDP: No frames for {NoFpsReleaseSeconds} s - restoring profile TDP: {performanceManager.TDP?.Value}W");
+                    if (performanceManager.TDP != null) performanceManager.SetTDP(performanceManager.TDP.Value);
+                }
                 return;
+            }
+            noFpsSince = DateTime.MinValue;
+            if (releasedWithoutFrames)
+            {
+                // Frames again: go on from the wattage that is set now.
+                releasedWithoutFrames = false;
+                performanceManager.IsAutoTDPActive = true;
+                if (performanceManager.TDP != null) lastAppliedTDP = performanceManager.TDP.Value;
             }
 
             // Update the current FPS property for UI
@@ -1604,6 +1625,8 @@ namespace XboxGamingBarHelper.AutoTDP
 
         private void ResetState()
         {
+            noFpsSince = DateTime.MinValue;
+            releasedWithoutFrames = false;
             integral = 0;
             previousError = 0;
             fpsHistoryCount = 0;

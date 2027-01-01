@@ -433,7 +433,7 @@ namespace XboxGamingBarHelper.Windows
             {
                 bool isFrameHost = TryGetProcessInfo(pid, out _, out string fgName)
                     && string.Equals(fgName, "ApplicationFrameHost", StringComparison.OrdinalIgnoreCase);
-                if (isFrameHost && TryResolveUwpAppFromFrameHostCached(fg, out int realPid, out string realPath, out string realProcessName))
+                if (isFrameHost && TryResolveUwpAppFromFrameHost(fg, out int realPid, out string realPath, out string realProcessName))
                 {
                     // Don't surface GoTweaks itself as the foreground "game" — our widget is also
                     // a packaged UWP app and would otherwise be returned here. (#87)
@@ -474,15 +474,18 @@ namespace XboxGamingBarHelper.Windows
         private static int processCacheSweep;
         private const int ProcessCacheEvictSweeps = 30; // not seen for ~30 scans -> release handle
 
-        // ApplicationFrameHost child resolution (#87) is itself an EnumChildWindows
-        // + GetClassName walk per frame window per tick; cache per frame hWnd,
-        // validated by the resolved app still being alive.
-        private sealed class CachedFrameHostApp { public int Pid; public string Path; public string Name; }
-        private static readonly Dictionary<IntPtr, CachedFrameHostApp> frameHostCache = new Dictionary<IntPtr, CachedFrameHostApp>();
-
         [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
-        private const uint WAIT_TIMEOUT_CODE = 0x102;
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetExitCodeProcess(IntPtr hProcess, out uint lpExitCode);
+        private const uint STILL_ACTIVE = 259;
+
+        /// <summary>
+        /// Works with PROCESS_QUERY_LIMITED_INFORMATION, which also opens protected games.
+        /// WaitForSingleObject needs SYNCHRONIZE as well: without it every process looked
+        /// exited, so the caches and the "game still running" checks never worked.
+        /// </summary>
+        private static bool IsHandleAlive(IntPtr process) =>
+            GetExitCodeProcess(process, out uint code) && code == STILL_ACTIVE;
         private const int ERROR_ACCESS_DENIED = 5;
 
         /// <summary>
@@ -501,7 +504,7 @@ namespace XboxGamingBarHelper.Windows
             {
                 if (processInfoCache.TryGetValue(pid, out var cached))
                 {
-                    if (WaitForSingleObject(cached.Handle, 0) == WAIT_TIMEOUT_CODE)
+                    if (IsHandleAlive(cached.Handle))
                     {
                         cached.LastSeenSweep = processCacheSweep;
                         path = cached.Path;
@@ -549,12 +552,12 @@ namespace XboxGamingBarHelper.Windows
             lock (processCacheLock)
             {
                 if (processInfoCache.TryGetValue(pid, out var cached))
-                    return WaitForSingleObject(cached.Handle, 0) == WAIT_TIMEOUT_CODE;
+                    return IsHandleAlive(cached.Handle);
             }
             IntPtr hProc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)pid);
             if (hProc == IntPtr.Zero)
                 return Marshal.GetLastWin32Error() == ERROR_ACCESS_DENIED;
-            try { return WaitForSingleObject(hProc, 0) == WAIT_TIMEOUT_CODE; }
+            try { return IsHandleAlive(hProc); }
             finally { CloseHandle(hProc); }
         }
 
@@ -578,44 +581,7 @@ namespace XboxGamingBarHelper.Windows
                         processInfoCache.Remove(pid);
                     }
                 }
-
-                List<IntPtr> evictWnds = null;
-                foreach (var kvp in frameHostCache)
-                {
-                    bool alive = processInfoCache.TryGetValue(kvp.Value.Pid, out var c)
-                        && WaitForSingleObject(c.Handle, 0) == WAIT_TIMEOUT_CODE;
-                    if (!alive)
-                        (evictWnds ?? (evictWnds = new List<IntPtr>())).Add(kvp.Key);
-                }
-                if (evictWnds != null)
-                    foreach (var wnd in evictWnds) frameHostCache.Remove(wnd);
             }
-        }
-
-        /// <summary>Cached wrapper around TryResolveUwpAppFromFrameHost (#87).</summary>
-        private static bool TryResolveUwpAppFromFrameHostCached(IntPtr hWnd, out int realPid, out string realPath, out string realProcessName)
-        {
-            lock (processCacheLock)
-            {
-                if (frameHostCache.TryGetValue(hWnd, out var cached))
-                {
-                    if (IsProcessAlive(cached.Pid))
-                    {
-                        realPid = cached.Pid;
-                        realPath = cached.Path;
-                        realProcessName = cached.Name;
-                        return true;
-                    }
-                    frameHostCache.Remove(hWnd);
-                }
-            }
-            if (!TryResolveUwpAppFromFrameHost(hWnd, out realPid, out realPath, out realProcessName))
-                return false;
-            lock (processCacheLock)
-            {
-                frameHostCache[hWnd] = new CachedFrameHostApp { Pid = realPid, Path = realPath, Name = realProcessName };
-            }
-            return true;
         }
 
         public static void GetOpenWindows(IDictionary<int, ProcessWindow> windows)
@@ -673,7 +639,7 @@ namespace XboxGamingBarHelper.Windows
                     bool isFrameHost =
                         string.Equals(processName, "ApplicationFrameHost", StringComparison.OrdinalIgnoreCase) ||
                         processPath.EndsWith("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase);
-                    if (isFrameHost && TryResolveUwpAppFromFrameHostCached(hWnd, out int realPid, out string realPath, out string realProcessName))
+                    if (isFrameHost && TryResolveUwpAppFromFrameHost(hWnd, out int realPid, out string realPath, out string realProcessName))
                     {
                         bool isOwnPackage =
                             (realPath != null && realPath.IndexOf("PlayandBuildCustom", StringComparison.OrdinalIgnoreCase) >= 0) ||
@@ -689,6 +655,10 @@ namespace XboxGamingBarHelper.Windows
                     // Track focus by exact window handle - only the window with keyboard focus is marked as foreground
                     // This allows different windows from the same app to have different profiles
                     bool hasFocus = (hWnd == focusedWindowHandle);
+
+                    // One entry per process: a second window, like an emulator's console, must
+                    // not replace the one in front.
+                    if (!hasFocus && windows.TryGetValue(processId, out var known) && known.IsForeground) return true;
 
                     windows[processId] = new ProcessWindow(processId, hWnd, windowTitle, processName, processPath, hasFocus);
                 }

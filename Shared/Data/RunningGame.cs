@@ -42,7 +42,8 @@
             if (ReferenceEquals(g1, null) || ReferenceEquals(g2, null))
                 return false;
 
-            return g1.GameId == g2.GameId && g1.IsForeground == g2.IsForeground;
+            // The process too: a game that restarts quickly has the same name and path.
+            return g1.ProcessId == g2.ProcessId && g1.GameId == g2.GameId && g1.IsForeground == g2.IsForeground;
         }
 
         public static bool operator !=(RunningGame g1, RunningGame g2)
@@ -61,7 +62,7 @@
 
         public override int GetHashCode()
         {
-            return GameId.GetHashCode() ^ IsForeground.GetHashCode();
+            return ProcessId ^ GameId.GetHashCode() ^ IsForeground.GetHashCode();
         }
 
         // Export to xml string.

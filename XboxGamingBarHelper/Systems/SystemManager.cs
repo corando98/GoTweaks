@@ -677,6 +677,18 @@ namespace XboxGamingBarHelper.Systems
         // the game's process exits.
         private int ticksSinceFullScan;
         private const int FullScanEveryTicks = 10;
+
+        // A program that is only assumed to be a game (it drew frames, or Game Bar had it as
+        // its target) is let go after this long without any sign of it. A browser that played
+        // a video would otherwise stay "the game" until it is closed.
+        private const int HoldUnconfirmedGameSeconds = 60;
+        private DateTime noGameFoundSince = DateTime.MinValue;
+
+        /// <summary>The user has a profile or a custom path for it, or it is a known emulator.</summary>
+        private bool IsConfirmedGame(RunningGame game) =>
+            Profiles.Keys.Any(id => string.Equals(id.Path, game.GameId.Path, StringComparison.OrdinalIgnoreCase)) // titles change
+            || GameProcesses.Contains((Path.GetFileName(game.GameId.Path) ?? "").ToLowerInvariant())
+            || SettingsManager.GetInstance()?.ProfileCustomGamePath?.ContainsPath(game.GameId.Path) == true;
         private string lastScanTrackedSnapshot = "";
         private DateTime lastGapBridgeLogTime = DateTime.MinValue;
 
@@ -1240,12 +1252,13 @@ namespace XboxGamingBarHelper.Systems
 
             RunningGame currentRunningGame;
             ticksSinceFullScan++;
-            if (prevAlive && trackedSnapshot == lastScanTrackedSnapshot && ticksSinceFullScan < FullScanEveryTicks)
+            if (prevAlive && trackedSnapshot == lastScanTrackedSnapshot && ticksSinceFullScan < FullScanEveryTicks
+                && User32.GetForegroundProcessId() == previousRunningGame.ProcessId)
             {
-                // Fast path: hold the game's identity, refresh only foreground.
+                // Fast path while the game is in front. Otherwise scan, so that another game
+                // is noticed within a second.
                 currentRunningGame = previousRunningGame;
-                currentRunningGame.IsForeground =
-                    User32.GetForegroundProcessId() == previousRunningGame.ProcessId;
+                currentRunningGame.IsForeground = true;
             }
             else
             {
@@ -1260,7 +1273,17 @@ namespace XboxGamingBarHelper.Systems
                 // foreground window: keep the game so its profile (incl. Default
                 // Game Profile TDP) stays applied. Cleared naturally when the
                 // process exits.
-                if (!currentRunningGame.IsValid() && prevAlive)
+                // The name comes from the window title. In the background another window of the
+                // same program can be listed, which must not look like a different game.
+                if (prevAlive && currentRunningGame.ProcessId == previousRunningGame.ProcessId && !currentRunningGame.IsForeground)
+                    currentRunningGame.GameId = previousRunningGame.GameId;
+
+                if (currentRunningGame.IsValid()) noGameFoundSince = DateTime.MinValue;
+                else if (noGameFoundSince == DateTime.MinValue) noGameFoundSince = DateTime.UtcNow;
+
+                if (!currentRunningGame.IsValid() && prevAlive
+                    && (IsConfirmedGame(previousRunningGame)
+                        || (DateTime.UtcNow - noGameFoundSince).TotalSeconds < HoldUnconfirmedGameSeconds))
                 {
                     currentRunningGame = previousRunningGame;
                     currentRunningGame.IsForeground =
@@ -1273,7 +1296,7 @@ namespace XboxGamingBarHelper.Systems
                 }
             }
 
-            // RunningGame equality now compares both GameId and IsForeground
+            // RunningGame equality compares the process, GameId and IsForeground
             if (previousRunningGame != currentRunningGame)
             {
                 Logger.Info($"[GameDetection] State change: prev={previousRunningGame.GameId.Name ?? "none"} -> curr={currentRunningGame.GameId.Name ?? "none"}");
@@ -1336,9 +1359,12 @@ namespace XboxGamingBarHelper.Systems
                         Logger.Info($"Running game {previousRunningGame.GameId.Name} stopped.");
                     }
                 }
-                else if (foregroundChanged)
+                else
                 {
-                    Logger.Info($"Game {currentRunningGame.GameId.Name} foreground status changed to {currentRunningGame.IsForeground}.");
+                    if (foregroundChanged)
+                        Logger.Info($"Game {currentRunningGame.GameId.Name} foreground status changed to {currentRunningGame.IsForeground}.");
+                    else
+                        Logger.Info($"Game {currentRunningGame.GameId.Name} was restarted, process {previousRunningGame.ProcessId} -> {currentRunningGame.ProcessId}.");
 
                     // Preserve the IconPath from the previous RunningGame since GetRunningGame() doesn't include it
                     if (!string.IsNullOrEmpty(previousRunningGame.GameId.IconPath))
