@@ -2,6 +2,7 @@
 using Shared.Enums;
 using System;
 using System.Collections.Generic;
+using XboxGamingBarHelper.Power;
 
 namespace XboxGamingBarHelper
 {
@@ -15,37 +16,8 @@ namespace XboxGamingBarHelper
     /// </summary>
     internal partial class Program
     {
-        private static class PowerSourceProfileState
-        {
-            // Per-state TDP / TDPBoost values. Populated via PowerSourceProfileValues pipe
-            // message from the widget. null = no override for that field (helper falls back
-            // to whatever the active profile / current property already holds).
-            public static int? AcTdp = null;
-            public static int? DcTdp = null;
-            public static bool? AcTdpBoost = null;
-            public static bool? DcTdpBoost = null;
-
-            // Extended per-state values (build 2080+). Same null-means-no-override
-            // convention. Covers the full set the widget previously sent piecemeal via
-            // per-property pipes — now the helper can reapply all of them on AC/DC
-            // transitions independent of widget lifecycle (FSE-only-helper scenarios).
-            public static bool? AcCpuBoost = null;
-            public static bool? DcCpuBoost = null;
-            public static int? AcCpuEpp = null;
-            public static int? DcCpuEpp = null;
-            public static int? AcOsPowerMode = null;
-            public static int? DcOsPowerMode = null;
-            // FPSLimit: 0 means "disabled", non-zero is the cap. Widget's profile splits
-            // these into FPSLimitEnabled+FPSLimitValue; we collapse on the wire.
-            public static int? AcFpsLimit = null;
-            public static int? DcFpsLimit = null;
-
-            // AutoTDP per-state (#94 item 3).
-            public static bool? AcAutoTdp = null;
-            public static bool? DcAutoTdp = null;
-            public static int? AcAutoTdpFps = null;
-            public static int? DcAutoTdpFps = null;
-        }
+        // Replaced as a whole by each PowerSourceProfileValues message from the widget.
+        private static volatile PowerSourceSet powerSourceSet = PowerSourceSet.Empty;
 
         // Tracks last observed isOnAC so we can skip the (relatively expensive) plan-switch
         // and TDP-reapply work when SystemManager fires PowerSourceChanged for a status
@@ -57,69 +29,37 @@ namespace XboxGamingBarHelper
         private static bool? _lastIsOnAC;
 
         /// <summary>
-        /// Cache the per-state TDP / TDPBoost values for the active profile so the helper
-        /// can apply them on AC/DC transitions. Widget should call this whenever the
-        /// active profile or its AC/DC sub-profile changes. JSON value of `null` for any
-        /// field means "no override" — helper leaves that property alone on transition.
+        /// Keeps the widget's per-state values, so a charger change works while it sleeps.
         /// </summary>
         internal static void ApplyPowerSourceProfileValues(string configJson)
         {
             try
             {
-                var cfg = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, System.Text.Json.JsonElement>>(configJson);
-                if (cfg == null) return;
-
-                int? ParseInt(string key)
+                using (var doc = System.Text.Json.JsonDocument.Parse(configJson))
                 {
-                    if (!cfg.TryGetValue(key, out var el)) return null;
-                    if (el.ValueKind == System.Text.Json.JsonValueKind.Null) return null;
-                    if (el.ValueKind == System.Text.Json.JsonValueKind.Number && el.TryGetInt32(out int v)) return v;
-                    return null;
+                    var root = doc.RootElement;
+                    string gameName = root.TryGetProperty("GameName", out var name)
+                        && name.ValueKind == System.Text.Json.JsonValueKind.String ? name.GetString() : null;
+                    powerSourceSet = new PowerSourceSet(
+                        ParsePowerSourceValues(root, "Global"), gameName, ParsePowerSourceValues(root, "Game"));
                 }
-                bool? ParseBool(string key)
-                {
-                    if (!cfg.TryGetValue(key, out var el)) return null;
-                    if (el.ValueKind == System.Text.Json.JsonValueKind.True) return true;
-                    if (el.ValueKind == System.Text.Json.JsonValueKind.False) return false;
-                    return null;
-                }
-
-                PowerSourceProfileState.AcTdp = ParseInt("AcTdp");
-                PowerSourceProfileState.DcTdp = ParseInt("DcTdp");
-                PowerSourceProfileState.AcTdpBoost = ParseBool("AcTdpBoost");
-                PowerSourceProfileState.DcTdpBoost = ParseBool("DcTdpBoost");
-
-                PowerSourceProfileState.AcCpuBoost = ParseBool("AcCpuBoost");
-                PowerSourceProfileState.DcCpuBoost = ParseBool("DcCpuBoost");
-                PowerSourceProfileState.AcCpuEpp = ParseInt("AcCpuEpp");
-                PowerSourceProfileState.DcCpuEpp = ParseInt("DcCpuEpp");
-                PowerSourceProfileState.AcOsPowerMode = ParseInt("AcOsPowerMode");
-                PowerSourceProfileState.DcOsPowerMode = ParseInt("DcOsPowerMode");
-                PowerSourceProfileState.AcFpsLimit = ParseInt("AcFpsLimit");
-                PowerSourceProfileState.DcFpsLimit = ParseInt("DcFpsLimit");
-                PowerSourceProfileState.AcAutoTdp = ParseBool("AcAutoTdp");
-                PowerSourceProfileState.DcAutoTdp = ParseBool("DcAutoTdp");
-                PowerSourceProfileState.AcAutoTdpFps = ParseInt("AcAutoTdpFps");
-                PowerSourceProfileState.DcAutoTdpFps = ParseInt("DcAutoTdpFps");
-
-                Logger.Info($"Applied PowerSourceProfileValues "
-                    + $"(AC: tdp={PowerSourceProfileState.AcTdp?.ToString() ?? "-"}W, "
-                    + $"boost={PowerSourceProfileState.AcTdpBoost?.ToString() ?? "-"}, "
-                    + $"cpuBoost={PowerSourceProfileState.AcCpuBoost?.ToString() ?? "-"}, "
-                    + $"epp={PowerSourceProfileState.AcCpuEpp?.ToString() ?? "-"}, "
-                    + $"osMode={PowerSourceProfileState.AcOsPowerMode?.ToString() ?? "-"}, "
-                    + $"fpsLimit={PowerSourceProfileState.AcFpsLimit?.ToString() ?? "-"}; "
-                    + $"DC: tdp={PowerSourceProfileState.DcTdp?.ToString() ?? "-"}W, "
-                    + $"boost={PowerSourceProfileState.DcTdpBoost?.ToString() ?? "-"}, "
-                    + $"cpuBoost={PowerSourceProfileState.DcCpuBoost?.ToString() ?? "-"}, "
-                    + $"epp={PowerSourceProfileState.DcCpuEpp?.ToString() ?? "-"}, "
-                    + $"osMode={PowerSourceProfileState.DcOsPowerMode?.ToString() ?? "-"}, "
-                    + $"fpsLimit={PowerSourceProfileState.DcFpsLimit?.ToString() ?? "-"})");
+                Logger.Info($"Applied PowerSourceProfileValues: {powerSourceSet}");
             }
             catch (Exception ex)
             {
                 Logger.Error($"ApplyPowerSourceProfileValues: {ex.Message}");
             }
+        }
+
+        private static PowerSourceValues ParsePowerSourceValues(System.Text.Json.JsonElement root, string key)
+        {
+            if (!root.TryGetProperty(key, out var values) || values.ValueKind != System.Text.Json.JsonValueKind.Object)
+                return null;
+            return new PowerSourceValues(
+                field => values.TryGetProperty(field, out var el) && el.ValueKind == System.Text.Json.JsonValueKind.Number
+                    && el.TryGetInt32(out int number) ? number : (int?)null,
+                field => values.TryGetProperty(field, out var el) && (el.ValueKind == System.Text.Json.JsonValueKind.True
+                    || el.ValueKind == System.Text.Json.JsonValueKind.False) ? el.GetBoolean() : (bool?)null);
         }
 
         private static void SystemManager_PowerSourceChanged(object sender, global::Windows.System.Power.PowerSupplyStatus newStatus)
@@ -176,6 +116,10 @@ namespace XboxGamingBarHelper
                     return;
                 }
 
+                var activeProfile = profileManager?.CurrentProfile;
+                bool gameProfileActive = activeProfile != null && !activeProfile.IsGlobalProfile && activeProfile.Use;
+                PowerSourceValues values = powerSourceSet.For(gameProfileActive ? activeProfile.GameId.Name ?? "" : null);
+
                 // 2-pre) Per-state AutoTDP (#94 item 3). MUST run before the
                 // IsAutoTDPActive gate below: when AutoTDP is currently running and
                 // the new power state wants it off, the old gate returned without
@@ -188,10 +132,10 @@ namespace XboxGamingBarHelper
                 //    write;
                 //  - ForceSetValue so the widget's toggle gets the pipe push even if
                 //    a stale widget-side value matches.
-                bool? perStateAutoTdp = isOnAC ? PowerSourceProfileState.AcAutoTdp : PowerSourceProfileState.DcAutoTdp;
+                bool? perStateAutoTdp = isOnAC ? values.AcAutoTdp : values.DcAutoTdp;
                 if (perStateAutoTdp.HasValue && autoTDPManager != null)
                 {
-                    int? perStateAutoTdpFps = isOnAC ? PowerSourceProfileState.AcAutoTdpFps : PowerSourceProfileState.DcAutoTdpFps;
+                    int? perStateAutoTdpFps = isOnAC ? values.AcAutoTdpFps : values.DcAutoTdpFps;
                     if (perStateAutoTdp.Value && perStateAutoTdpFps.HasValue && perStateAutoTdpFps.Value > 0
                         && autoTDPManager.TargetFPS != null
                         && perStateAutoTdpFps.Value != autoTDPManager.TargetFPS.Value)
@@ -235,7 +179,7 @@ namespace XboxGamingBarHelper
                     // has configured one via PowerSourceProfileValues. Falls back to the
                     // helper's current cached TDP so behavior matches the pre-AC/DC-values
                     // build for users who haven't configured per-state values.
-                    int? perStateTdp = isOnAC ? PowerSourceProfileState.AcTdp : PowerSourceProfileState.DcTdp;
+                    int? perStateTdp = isOnAC ? values.AcTdp : values.DcTdp;
                     int targetTdp = perStateTdp ?? performanceManager.TDP.Value;
                     if (targetTdp > 0)
                     {
@@ -255,7 +199,7 @@ namespace XboxGamingBarHelper
                     // Apply per-state TDP Boost too. SetValue triggers the property's
                     // PropertyChanged handler which calls SetTDP again — that's fine, the
                     // debounce in PerformanceManager.SetTDP coalesces the calls.
-                    bool? perStateBoost = isOnAC ? PowerSourceProfileState.AcTdpBoost : PowerSourceProfileState.DcTdpBoost;
+                    bool? perStateBoost = isOnAC ? values.AcTdpBoost : values.DcTdpBoost;
                     if (perStateBoost.HasValue && performanceManager.TDPBoostEnabled != null)
                     {
                         if (perStateBoost.Value != performanceManager.TDPBoostEnabled.Value)
@@ -275,7 +219,7 @@ namespace XboxGamingBarHelper
                 // each SetValue mirrors the TDP block above.
                 string state = isOnAC ? "AC" : "DC";
 
-                bool? perStateCpuBoost = isOnAC ? PowerSourceProfileState.AcCpuBoost : PowerSourceProfileState.DcCpuBoost;
+                bool? perStateCpuBoost = isOnAC ? values.AcCpuBoost : values.DcCpuBoost;
                 if (perStateCpuBoost.HasValue && powerManager?.CPUBoost != null
                     && perStateCpuBoost.Value != powerManager.CPUBoost.Value)
                 {
@@ -283,7 +227,7 @@ namespace XboxGamingBarHelper
                     powerManager.CPUBoost.SetValueNow(perStateCpuBoost.Value);
                 }
 
-                int? perStateCpuEpp = isOnAC ? PowerSourceProfileState.AcCpuEpp : PowerSourceProfileState.DcCpuEpp;
+                int? perStateCpuEpp = isOnAC ? values.AcCpuEpp : values.DcCpuEpp;
                 if (perStateCpuEpp.HasValue && powerManager?.CPUEPP != null
                     && perStateCpuEpp.Value != powerManager.CPUEPP.Value)
                 {
@@ -291,7 +235,7 @@ namespace XboxGamingBarHelper
                     powerManager.CPUEPP.SetValueNow(perStateCpuEpp.Value);
                 }
 
-                int? perStateOsMode = isOnAC ? PowerSourceProfileState.AcOsPowerMode : PowerSourceProfileState.DcOsPowerMode;
+                int? perStateOsMode = isOnAC ? values.AcOsPowerMode : values.DcOsPowerMode;
                 if (perStateOsMode.HasValue && powerManager?.OSPowerMode != null
                     && perStateOsMode.Value != powerManager.OSPowerMode.Value)
                 {
@@ -299,7 +243,7 @@ namespace XboxGamingBarHelper
                     powerManager.OSPowerMode.SetValue(perStateOsMode.Value);
                 }
 
-                int? perStateFpsLimit = isOnAC ? PowerSourceProfileState.AcFpsLimit : PowerSourceProfileState.DcFpsLimit;
+                int? perStateFpsLimit = isOnAC ? values.AcFpsLimit : values.DcFpsLimit;
                 if (perStateFpsLimit.HasValue && rtssManager?.FPSLimit != null
                     && perStateFpsLimit.Value != rtssManager.FPSLimit.Value)
                 {

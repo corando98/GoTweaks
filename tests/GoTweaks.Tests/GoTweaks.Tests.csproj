@@ -24,6 +24,7 @@
     <Compile Include="..\..\XboxGamingBarHelper\Core\VerifiedDownload.cs" LinkBase="Helper" />
     <Compile Include="..\..\XboxGamingBarHelper\Settings\UsbipVersions.cs" LinkBase="Helper" />
     <Compile Include="..\..\XboxGamingBarHelper\Power\AwakeIdleTracker.cs" LinkBase="Helper" />
+    <Compile Include="..\..\XboxGamingBarHelper\Power\PowerSourceValues.cs" LinkBase="Helper" />
     <Compile Include="..\..\XboxGamingBar\Data\Base\HelperSync.cs" LinkBase="Widget" />
     <Compile Include="..\..\XboxGamingBar\Features\Performance\AutoTDPStartup.cs" LinkBase="Widget" />
   </ItemGroup>

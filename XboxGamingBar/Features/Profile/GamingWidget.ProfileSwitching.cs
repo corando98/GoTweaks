@@ -75,6 +75,7 @@ namespace XboxGamingBar
 
                     // Load settings from new profile (explicit switch - apply HDR/Resolution)
                     LoadProfileSettings(currentProfileName, isExplicitSwitch: true);
+                    SendPowerSourceProfileValuesToHelper();
                 }
                 finally
                 {
