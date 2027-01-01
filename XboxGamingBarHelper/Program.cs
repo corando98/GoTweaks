@@ -1242,6 +1242,10 @@ namespace XboxGamingBarHelper
             }
             catch (Exception migEx) { Logger.Debug($"LegionCustomTDP cleanup migration threw: {migEx.Message}"); }
 
+            // Load before the pipe can deliver a newer snapshot.
+            powerSourceSet = PowerSourceSettings.LoadValues();
+            ApplyProfileSaveFlags(PowerSourceSettings.LoadFlags(), restoring: true);
+
             // START PIPE SERVER EARLY - Widget can connect while managers initialize
             // BatchGet requests will return "NotReady" until _managersReady is true
             var pipeTimer = System.Diagnostics.Stopwatch.StartNew();
@@ -1916,7 +1920,6 @@ namespace XboxGamingBarHelper
             systemManager.RunningGame.PropertyChanged += RunningGame_PropertyChanged;
             systemManager.ResumeFromSleep += SystemManager_ResumeFromSleep;
             systemManager.SuspendingToSleep += SystemManager_SuspendingToSleep;
-            systemManager.PowerSourceChanged += SystemManager_PowerSourceChanged;
 
             // Gate the HidHide post-cloak device restart on controller attach state:
             // cycling the receiver's USB port while a half is undocked drops its wireless
@@ -2188,6 +2191,8 @@ namespace XboxGamingBarHelper
                     try
                     {
                         RestoreGlobalProfileSettings();
+                        // Managers are initialized. Finish the restore before exposing values to BatchGet.
+                        StartPowerSourceHandling();
                     }
                     finally
                     {

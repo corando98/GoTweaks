@@ -1,8 +1,7 @@
 ﻿using NLog;
-using Shared.Enums;
 using System;
-using System.Collections.Generic;
 using XboxGamingBarHelper.Power;
+using XboxGamingBarHelper.Settings;
 
 namespace XboxGamingBarHelper
 {
@@ -24,8 +23,8 @@ namespace XboxGamingBarHelper
         // transition that doesn't actually cross the AC/DC boundary. Real-world example
         // (Diego's box, build 2068): a flaky or underspec USB-C charger produces a torrent
         // of Inadequate ↔ Adequate transitions — both map to isOnAC=true, so re-pushing
-        // TDP on each is wasted work and could fight the hardware. null on first call so
-        // the first real transition always fires (initial seeding is done in SystemManager).
+        // TDP on each is wasted work and could fight the hardware. The startup apply
+        // seeds this only when the global profile has separate values.
         private static bool? _lastIsOnAC;
 
         /// <summary>
@@ -35,14 +34,7 @@ namespace XboxGamingBarHelper
         {
             try
             {
-                using (var doc = System.Text.Json.JsonDocument.Parse(configJson))
-                {
-                    var root = doc.RootElement;
-                    string gameName = root.TryGetProperty("GameName", out var name)
-                        && name.ValueKind == System.Text.Json.JsonValueKind.String ? name.GetString() : null;
-                    powerSourceSet = new PowerSourceSet(
-                        ParsePowerSourceValues(root, "Global"), gameName, ParsePowerSourceValues(root, "Game"));
-                }
+                powerSourceSet = PowerSourceSettings.SaveValues(configJson);
                 Logger.Info($"Applied PowerSourceProfileValues: {powerSourceSet}");
             }
             catch (Exception ex)
@@ -51,18 +43,35 @@ namespace XboxGamingBarHelper
             }
         }
 
-        private static PowerSourceValues ParsePowerSourceValues(System.Text.Json.JsonElement root, string key)
+        private static readonly object powerSourceLock = new object();
+
+        private static void StartPowerSourceHandling()
         {
-            if (!root.TryGetProperty(key, out var values) || values.ValueKind != System.Text.Json.JsonValueKind.Object)
-                return null;
-            return new PowerSourceValues(
-                field => values.TryGetProperty(field, out var el) && el.ValueKind == System.Text.Json.JsonValueKind.Number
-                    && el.TryGetInt32(out int number) ? number : (int?)null,
-                field => values.TryGetProperty(field, out var el) && (el.ValueKind == System.Text.Json.JsonValueKind.True
-                    || el.ValueKind == System.Text.Json.JsonValueKind.False) ? el.GetBoolean() : (bool?)null);
+            lock (powerSourceLock)
+            {
+                systemManager.PowerSourceChanged += SystemManager_PowerSourceChanged;
+                // Without a global split the normal transition path would reapply cached TDP.
+                if (powerSourceSet.For(null) == PowerSourceValues.None) return;
+                try
+                {
+                    ApplyPowerSource(global::Windows.System.Power.PowerManager.PowerSupplyStatus);
+                }
+                catch (Exception ex)
+                {
+                    Logger.Warn($"Could not read startup power source: {ex.Message}");
+                }
+            }
         }
 
         private static void SystemManager_PowerSourceChanged(object sender, global::Windows.System.Power.PowerSupplyStatus newStatus)
+        {
+            lock (powerSourceLock)
+            {
+                ApplyPowerSource(newStatus);
+            }
+        }
+
+        private static void ApplyPowerSource(global::Windows.System.Power.PowerSupplyStatus newStatus)
         {
             // Match the widget's interpretation (GamingWidget.PowerSourceEvents.cs:70 and
             // GamingWidget.xaml.cs:2742, :2777): "Inadequate" means a charger is connected
