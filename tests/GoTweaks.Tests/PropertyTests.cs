@@ -54,6 +54,17 @@ namespace GoTweaks.Tests
         }
 
         [Fact]
+        public void ProfileValuesReplaceAnEarlierUserChange()
+        {
+            var property = new TestProperty<int>(3);
+            property.Apply(255, DateTime.Now.AddSeconds(1).Ticks);
+            Assert.False(property.SetValue((object)3));
+            Assert.True(property.SetValueNow(3));
+            Assert.Equal(3, property.Value);
+            Assert.Equal(2, property.Changes);
+        }
+
+        [Fact]
         public void ChangesStillApplyAfterTheClockIsSetBack()
         {
             var property = new TestProperty<int>(10);

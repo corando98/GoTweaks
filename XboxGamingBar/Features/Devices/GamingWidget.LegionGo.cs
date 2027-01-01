@@ -2207,7 +2207,7 @@ namespace XboxGamingBar
             // Balanced is the XAML default. Preserve synced AutoTDP without treating
             // the Custom selection as a user request to apply a fixed wattage.
             bool preserveAutoTDP = AutoTDPStartup.ShouldRestoreCustomMode(
-                isInitialSync, modeSelectionChanged, legionGoDetected?.Value, AutoTDPToggle?.IsOn);
+                isInitialSync, modeSelectionChanged, legionGoDetected?.Value, autoTDPEnabled?.Value);
             if (preserveAutoTDP && TDPModeComboBox != null)
             {
                 lastTDPModeIndex = GetCustomTdpModeIndex();

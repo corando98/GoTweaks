@@ -496,6 +496,15 @@ namespace Shared.Data
         }
 
         /// <summary>
+        /// Sets a value this process decided on, such as one from a profile. SetValue without a time
+        /// is ignored once the property has a real timestamp.
+        /// </summary>
+        public bool SetValueNow(ValueType newValue)
+        {
+            return SetValue((object)newValue, Math.Max(DateTime.Now.Ticks, UpdatedTime));
+        }
+
+        /// <summary>
         /// Forces the value to be set and sent to the other side, even if it equals the current value.
         /// Use this when loading profile values to ensure the hardware state is synchronized.
         /// </summary>

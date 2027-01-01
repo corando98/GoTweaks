@@ -247,7 +247,7 @@ namespace XboxGamingBarHelper
                         // reflects the new value.
                         if (perStateTdp.HasValue && perStateTdp.Value != performanceManager.TDP.Value)
                         {
-                            performanceManager.TDP.SetValue(targetTdp);
+                            performanceManager.TDP.SetValueNow(targetTdp);
                         }
                         performanceManager.SetTDP(targetTdp);
                     }
@@ -261,7 +261,7 @@ namespace XboxGamingBarHelper
                         if (perStateBoost.Value != performanceManager.TDPBoostEnabled.Value)
                         {
                             Logger.Info($"Helper-side AC/DC handler: applying TDPBoost={perStateBoost.Value} from per-state {(isOnAC ? "AC" : "DC")} profile");
-                            performanceManager.TDPBoostEnabled.SetValue(perStateBoost.Value);
+                            performanceManager.TDPBoostEnabled.SetValueNow(perStateBoost.Value);
                         }
                     }
                 }
@@ -280,7 +280,7 @@ namespace XboxGamingBarHelper
                     && perStateCpuBoost.Value != powerManager.CPUBoost.Value)
                 {
                     Logger.Info($"Helper-side AC/DC handler: applying CPUBoost={perStateCpuBoost.Value} from per-state {state} profile");
-                    powerManager.CPUBoost.SetValue(perStateCpuBoost.Value);
+                    powerManager.CPUBoost.SetValueNow(perStateCpuBoost.Value);
                 }
 
                 int? perStateCpuEpp = isOnAC ? PowerSourceProfileState.AcCpuEpp : PowerSourceProfileState.DcCpuEpp;
@@ -288,7 +288,7 @@ namespace XboxGamingBarHelper
                     && perStateCpuEpp.Value != powerManager.CPUEPP.Value)
                 {
                     Logger.Info($"Helper-side AC/DC handler: applying CPUEPP={perStateCpuEpp.Value} from per-state {state} profile");
-                    powerManager.CPUEPP.SetValue(perStateCpuEpp.Value);
+                    powerManager.CPUEPP.SetValueNow(perStateCpuEpp.Value);
                 }
 
                 int? perStateOsMode = isOnAC ? PowerSourceProfileState.AcOsPowerMode : PowerSourceProfileState.DcOsPowerMode;

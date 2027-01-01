@@ -565,19 +565,19 @@ namespace XboxGamingBarHelper
                     if (currentMode != savedMode.Value)
                     {
                         Logger.Info($"Restoring global profile performance mode ({savedMode.Value}) (was {currentMode})");
-                        legionManager.LegionPerformanceMode.SetValue(savedMode.Value);
+                        legionManager.LegionPerformanceMode.SetValueNow(savedMode.Value);
                     }
                 }
             }
 
             performanceManager.TDP.SetProfileValue(profileManager.GlobalProfile.TDP);
-            performanceManager.TDPBoostEnabled.SetValue(profileManager.GlobalProfile.TDPBoostEnabled);
+            performanceManager.TDPBoostEnabled.SetValueNow(profileManager.GlobalProfile.TDPBoostEnabled);
             // Per-profile boost deltas must come along on helper-side switches too —
             // previously only the widget pushed them, so with the widget closed the
             // previous profile's deltas stuck. Set BEFORE the SetTDP below (its
             // debounce-fire reads these properties).
-            performanceManager.TDPBoostSPPT.SetValue(profileManager.GlobalProfile.TDPBoostSPPT);
-            performanceManager.TDPBoostFPPT.SetValue(profileManager.GlobalProfile.TDPBoostFPPT);
+            performanceManager.TDPBoostSPPT.SetValueNow(profileManager.GlobalProfile.TDPBoostSPPT);
+            performanceManager.TDPBoostFPPT.SetValueNow(profileManager.GlobalProfile.TDPBoostFPPT);
             // Unconditional hardware re-apply: when the outgoing and incoming profiles
             // have EQUAL TDP but different boost, TDP.SetProfileValue equality-skips
             // (no SetTDP queued) and the boost property's own re-apply is suppressed
@@ -586,9 +586,9 @@ namespace XboxGamingBarHelper
             // time, so this single call closes the window; the 150ms debounce dedupes
             // against any apply already in flight.
             performanceManager.SetTDP(performanceManager.TDP.Value);
-            powerManager.CPUBoost.SetValue(profileManager.GlobalProfile.CPUBoost);
-            powerManager.CPUEPP.SetValue(profileManager.GlobalProfile.CPUEPP);
-            profileManager.PerGameProfile.SetValue(false);
+            powerManager.CPUBoost.SetValueNow(profileManager.GlobalProfile.CPUBoost);
+            powerManager.CPUEPP.SetValueNow(profileManager.GlobalProfile.CPUEPP);
+            profileManager.PerGameProfile.SetValueNow(false);
 
             // Apply Legion controller settings from global profile
             if (legionManager != null)
@@ -628,7 +628,7 @@ namespace XboxGamingBarHelper
                                 if (currentMode != savedMode.Value)
                                 {
                                     Logger.Info($"Switching to saved performance mode ({savedMode.Value}) for per-game profile (was {currentMode})");
-                                    legionManager.LegionPerformanceMode.SetValue(savedMode.Value);
+                                    legionManager.LegionPerformanceMode.SetValueNow(savedMode.Value);
                                 }
                             }
                             else
@@ -639,7 +639,7 @@ namespace XboxGamingBarHelper
                                 if (currentMode != 255)
                                 {
                                     Logger.Info($"Per-game profile has no saved LegionPerformanceMode, auto-switching to Custom mode (was {currentMode}) to enable TDP control");
-                                    legionManager.LegionPerformanceMode.SetValue(255);
+                                    legionManager.LegionPerformanceMode.SetValueNow(255);
                                 }
                                 else
                                 {
@@ -658,15 +658,15 @@ namespace XboxGamingBarHelper
                         // Use SetProfileValue to ensure profile TDP takes precedence over in-flight widget messages
                         // All settings applied atomically under lock to prevent cross-contamination
                         performanceManager.TDP.SetProfileValue(profileManager.CurrentProfile.TDP);
-                        performanceManager.TDPBoostEnabled.SetValue(profileManager.CurrentProfile.TDPBoostEnabled);
-                        performanceManager.TDPBoostSPPT.SetValue(profileManager.CurrentProfile.TDPBoostSPPT);
-                        performanceManager.TDPBoostFPPT.SetValue(profileManager.CurrentProfile.TDPBoostFPPT);
+                        performanceManager.TDPBoostEnabled.SetValueNow(profileManager.CurrentProfile.TDPBoostEnabled);
+                        performanceManager.TDPBoostSPPT.SetValueNow(profileManager.CurrentProfile.TDPBoostSPPT);
+                        performanceManager.TDPBoostFPPT.SetValueNow(profileManager.CurrentProfile.TDPBoostFPPT);
                         // Unconditional re-apply — closes the equal-TDP/different-boost
                         // stale-SPPT/FPPT window (see RestoreGlobalProfileSettings).
                         performanceManager.SetTDP(performanceManager.TDP.Value);
-                        powerManager.CPUBoost.SetValue(profileManager.CurrentProfile.CPUBoost);
-                        powerManager.CPUEPP.SetValue(profileManager.CurrentProfile.CPUEPP);
-                        profileManager.PerGameProfile.SetValue(profileManager.CurrentProfile.Use);
+                        powerManager.CPUBoost.SetValueNow(profileManager.CurrentProfile.CPUBoost);
+                        powerManager.CPUEPP.SetValueNow(profileManager.CurrentProfile.CPUEPP);
+                        profileManager.PerGameProfile.SetValueNow(profileManager.CurrentProfile.Use);
 
                         // Apply Legion controller settings from profile (both global and per-game)
                         if (legionManager != null)
@@ -734,7 +734,7 @@ namespace XboxGamingBarHelper
                             if (legionManager.LegionPerformanceMode.Value != savedMode.Value)
                             {
                                 Logger.Info($"Applying saved performance mode ({savedMode.Value}) for per-game profile '{systemManager.RunningGame.Value.GameId.Name}'");
-                                legionManager.LegionPerformanceMode.SetValue(savedMode.Value);
+                                legionManager.LegionPerformanceMode.SetValueNow(savedMode.Value);
                             }
                             else
                             {
@@ -744,7 +744,7 @@ namespace XboxGamingBarHelper
                         else if (legionManager.LegionPerformanceMode.Value != 255)
                         {
                             Logger.Info("Switching to Custom TDP mode for new per-game profile (no saved mode)");
-                            legionManager.LegionPerformanceMode.SetValue(255);
+                            legionManager.LegionPerformanceMode.SetValueNow(255);
                         }
                     }
 
@@ -757,14 +757,14 @@ namespace XboxGamingBarHelper
                     performanceManager.IsAutoTDPActive = false;
 
                     performanceManager.TDP.SetProfileValue(gameProfile.TDP);
-                    performanceManager.TDPBoostEnabled.SetValue(gameProfile.TDPBoostEnabled);
-                    performanceManager.TDPBoostSPPT.SetValue(gameProfile.TDPBoostSPPT);
-                    performanceManager.TDPBoostFPPT.SetValue(gameProfile.TDPBoostFPPT);
+                    performanceManager.TDPBoostEnabled.SetValueNow(gameProfile.TDPBoostEnabled);
+                    performanceManager.TDPBoostSPPT.SetValueNow(gameProfile.TDPBoostSPPT);
+                    performanceManager.TDPBoostFPPT.SetValueNow(gameProfile.TDPBoostFPPT);
                     // Unconditional re-apply — closes the equal-TDP/different-boost
                     // stale-SPPT/FPPT window (see RestoreGlobalProfileSettings).
                     performanceManager.SetTDP(performanceManager.TDP.Value);
-                    powerManager.CPUBoost.SetValue(gameProfile.CPUBoost);
-                    powerManager.CPUEPP.SetValue(gameProfile.CPUEPP);
+                    powerManager.CPUBoost.SetValueNow(gameProfile.CPUBoost);
+                    powerManager.CPUEPP.SetValueNow(gameProfile.CPUEPP);
                 }
                 else
                 {
@@ -974,13 +974,13 @@ namespace XboxGamingBarHelper
                                     if (legionManager.LegionPerformanceMode.Value != savedMode.Value)
                                     {
                                         Logger.Info($"Applying saved performance mode ({savedMode.Value}) for game '{systemManager.RunningGame.Value.GameId.Name}'");
-                                        legionManager.LegionPerformanceMode.SetValue(savedMode.Value);
+                                        legionManager.LegionPerformanceMode.SetValueNow(savedMode.Value);
                                     }
                                 }
                                 else if (legionManager.LegionPerformanceMode.Value != 255)
                                 {
                                     Logger.Info("Switching to Custom TDP mode for game profile (no saved mode)");
-                                    legionManager.LegionPerformanceMode.SetValue(255);
+                                    legionManager.LegionPerformanceMode.SetValueNow(255);
                                 }
                             }
 
@@ -988,9 +988,9 @@ namespace XboxGamingBarHelper
                             performanceManager.IsAutoTDPActive = false;
 
                             performanceManager.TDP.SetProfileValue(runningGameProfile.TDP);
-                            performanceManager.TDPBoostEnabled.SetValue(runningGameProfile.TDPBoostEnabled);
-                            powerManager.CPUBoost.SetValue(runningGameProfile.CPUBoost);
-                            powerManager.CPUEPP.SetValue(runningGameProfile.CPUEPP);
+                            performanceManager.TDPBoostEnabled.SetValueNow(runningGameProfile.TDPBoostEnabled);
+                            powerManager.CPUBoost.SetValueNow(runningGameProfile.CPUBoost);
+                            powerManager.CPUEPP.SetValueNow(runningGameProfile.CPUEPP);
 
                             if (legionManager != null)
                             {

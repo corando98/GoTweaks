@@ -53,7 +53,8 @@ namespace XboxGamingBarHelper.Performance
 
                 Logger.Info($"Force applying initial TDP value: {intValue}W");
                 // Apply TDP directly to hardware, bypassing the cache check
-                Manager.SetTDP(intValue);
+                if (!Manager.IsAutoTDPActive)
+                    Manager.SetTDP(intValue);
             }
 
             return base.SetValue(newValue, updatedTime);
