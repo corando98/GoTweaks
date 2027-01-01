@@ -9161,7 +9161,7 @@
 
                                             <!-- Lowest speed the fan can run (only with the override) -->
                                             <Polyline x:Name="FanLowestSpeedLine"
-                                                      Stroke="#C0C8D0"
+                                                      Stroke="{StaticResource TextSecondaryBrush}"
                                                       StrokeThickness="1.5"
                                                       StrokeDashArray="2,2"
                                                       Visibility="Collapsed"/>
@@ -9242,7 +9242,7 @@
                                         <TextBlock x:Name="CurrentTempLabel" Text="--°C" Style="{StaticResource CaptionStrongTextStyle}" Foreground="{StaticResource WarningBrush}"/>
                                     </StackPanel>
 
-                                    <TextBlock x:Name="FanLowestSpeedText" FontSize="11" Foreground="#A0A0A0"
+                                    <TextBlock x:Name="FanLowestSpeedText" Style="{StaticResource CaptionTextStyle}"
                                                TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"
                                                Text="Dotted line: lowest fan speed, about 1,500 RPM. Points from 11% up to the line run at that speed. Below 11% the fan is off."/>
 
