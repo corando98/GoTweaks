@@ -588,6 +588,7 @@ namespace XboxGamingBarHelper
             powerManager.CPUBoost.SetValueNow(profileManager.GlobalProfile.CPUBoost);
             powerManager.CPUEPP.SetValueNow(profileManager.GlobalProfile.CPUEPP);
             profileManager.PerGameProfile.SetValueNow(false);
+            ReapplyCurrentPowerSource();
 
             // Apply Legion controller settings from global profile
             if (legionManager != null)
@@ -687,6 +688,7 @@ namespace XboxGamingBarHelper
                         // Use SetProfileValue to ensure profile TDP takes precedence over in-flight widget messages
                         // All settings applied atomically under lock to prevent cross-contamination
                         ApplyPowerSettingsFromProfile();
+                        if (profileManager.CurrentProfile.IsGlobalProfile) ReapplyCurrentPowerSource();
                         profileManager.PerGameProfile.SetValueNow(profileManager.CurrentProfile.Use);
 
                         // Apply Legion controller settings from profile (both global and per-game)

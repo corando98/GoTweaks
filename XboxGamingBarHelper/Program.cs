@@ -2191,8 +2191,6 @@ namespace XboxGamingBarHelper
                     try
                     {
                         RestoreGlobalProfileSettings();
-                        // Managers are initialized. Finish the restore before exposing values to BatchGet.
-                        StartPowerSourceHandling();
                     }
                     finally
                     {

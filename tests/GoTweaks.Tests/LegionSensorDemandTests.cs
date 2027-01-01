@@ -37,6 +37,28 @@ namespace GoTweaks.Tests
         }
 
         [Fact]
+        public void FirstFrameRequiresOneCompleteReportAfterSubscription()
+        {
+            var demand = new LegionSensorDemand();
+            using var calibration = demand.Subscribe(false);
+            using (demand.Subscribe(true))
+            {
+                lock (demand)
+                {
+                    demand.ReportPublished(true, true, false);
+                    demand.ReportPublished(true, false, true);
+                    demand.ReportPublished(false, true, true);
+                    Assert.False(demand.WaitForFirstReport(0));
+                    demand.ReportPublished(true, true, true);
+                }
+                Assert.True(demand.WaitForFirstReport(0));
+            }
+
+            using var restarted = demand.Subscribe(true);
+            Assert.False(demand.WaitForFirstReport());
+        }
+
+        [Fact]
         public void RestartBetweenReportsDoesNotFilterFirstMotionAgainstOldHistory()
         {
             var demand = new LegionSensorDemand();

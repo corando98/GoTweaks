@@ -1747,6 +1747,8 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
             }
             else
             {
+                // Buttons may predate the sensor subscription. Wait once, bounded for silent devices.
+                LegionButtonMonitor.WaitForFirstSensorReport();
                 Logger.Info("VIIPER forwarder: LegionHid source is event-driven - leaving system timer resolution alone");
             }
             try

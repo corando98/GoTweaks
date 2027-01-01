@@ -469,6 +469,8 @@ namespace XboxGamingBarHelper.Labs
         private static bool ForwardingHid => _gyroSampleLock.Forwarding &&
             ControllerEmulation.Viiper.ViiperInputForwarder.ActiveInstance?.UsesLegionHid == true;
 
+        internal static void WaitForFirstSensorReport() => _gyroSampleLock.WaitForFirstReport();
+
         internal static IDisposable SubscribeSensors(bool forwarder = false)
         {
             lock (_gyroSampleLock)
@@ -3982,12 +3984,16 @@ namespace XboxGamingBarHelper.Labs
                         _hasRightGyroSample = true;
                     }
 
-                    if (hasRightTouchSample && ForwardingHid)
+                    if (ForwardingHid)
                     {
-                        _latestRightTouchpadSample = rightTouchSample;
-                        _hasRightTouchpadSample = true;
+                        if (hasRightTouchSample)
+                        {
+                            _latestRightTouchpadSample = rightTouchSample;
+                            _hasRightTouchpadSample = true;
+                        }
+                        _gyroSampleLock.ReportPublished(hasGamepadSample, hasLeftSample && hasRightSample, hasRightTouchSample);
+                        _newSampleEvent.Set();
                     }
-                    if (ForwardingHid) _newSampleEvent.Set();
                     else _hasRightTouchpadSample = false;
                 }
             }

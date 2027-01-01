@@ -23,7 +23,7 @@ namespace XboxGamingBarHelper.Settings
 
 namespace GoTweaks.Tests
 {
-    public class PowerSourceSettingsTests
+    public partial class PowerSourceSettingsTests
     {
         private const string Both = @"{""Global"":{""AcTdp"":28,""DcCpuBoost"":false,""DcFpsLimit"":0},
             ""GameName"":""Hollow Knight"",""Game"":{""AcTdp"":20,""DcAutoTdp"":true,""DcAutoTdpFps"":45}}";

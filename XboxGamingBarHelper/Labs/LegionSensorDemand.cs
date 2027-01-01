@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 
 namespace XboxGamingBarHelper.Labs
 {
@@ -11,6 +12,7 @@ namespace XboxGamingBarHelper.Labs
             internal GyroAxis LeftX, LeftY, LeftZ, RightX, RightY, RightZ;
         }
 
+        private bool firstReportReady;
         private int subscribers;
         private volatile int forwarders;
         internal volatile Session Current;
@@ -21,8 +23,29 @@ namespace XboxGamingBarHelper.Labs
             lock (this)
             {
                 if (subscribers++ == 0) Current = new Session();
-                if (forwarder) forwarders++;
+                if (forwarder)
+                {
+                    firstReportReady = false;
+                    forwarders++;
+                }
                 return new Subscription(this, forwarder);
+            }
+        }
+
+        // Called under the sample lock, after publishing all fields of the same report.
+        internal void ReportPublished(bool hasGamepad, bool hasMotion, bool hasTouch)
+        {
+            if (firstReportReady || !hasGamepad || !hasMotion || !hasTouch) return;
+            firstReportReady = true;
+            Monitor.PulseAll(this);
+        }
+
+        internal bool WaitForFirstReport(int timeoutMs = 50)
+        {
+            lock (this)
+            {
+                if (!firstReportReady) Monitor.Wait(this, timeoutMs);
+                return firstReportReady;
             }
         }
 

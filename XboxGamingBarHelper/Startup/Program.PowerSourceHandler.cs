@@ -16,15 +16,10 @@ namespace XboxGamingBarHelper
     internal partial class Program
     {
         // Replaced as a whole by each PowerSourceProfileValues message from the widget.
-        private static volatile PowerSourceSet powerSourceSet = PowerSourceSet.Empty;
+        private static PowerSourceSet powerSourceSet = PowerSourceSet.Empty;
 
-        // Tracks last observed isOnAC so we can skip the (relatively expensive) plan-switch
-        // and TDP-reapply work when SystemManager fires PowerSourceChanged for a status
-        // transition that doesn't actually cross the AC/DC boundary. Real-world example
-        // (Diego's box, build 2068): a flaky or underspec USB-C charger produces a torrent
-        // of Inadequate ↔ Adequate transitions — both map to isOnAC=true, so re-pushing
-        // TDP on each is wasted work and could fight the hardware. The startup apply
-        // seeds this only when the global profile has separate values.
+        // Only charger notifications are deduplicated. Restores and new snapshots
+        // may change the desired values even when the charger has not moved.
         private static bool? _lastIsOnAC;
 
         /// <summary>
@@ -34,8 +29,12 @@ namespace XboxGamingBarHelper
         {
             try
             {
-                powerSourceSet = PowerSourceSettings.SaveValues(configJson);
-                Logger.Info($"Applied PowerSourceProfileValues: {powerSourceSet}");
+                lock (powerSourceLock)
+                {
+                    powerSourceSet = PowerSourceSettings.SaveValues(configJson);
+                    Logger.Info($"Applied PowerSourceProfileValues: {powerSourceSet}");
+                    if (powerSourceStarted) ApplyPowerSource(refresh: true);
+                }
             }
             catch (Exception ex)
             {
@@ -44,22 +43,19 @@ namespace XboxGamingBarHelper
         }
 
         private static readonly object powerSourceLock = new object();
+        private static bool powerSourceStarted;
 
-        private static void StartPowerSourceHandling()
+        // The first global restore finishes startup. Earlier pipe messages only update the cache.
+        private static void ReapplyCurrentPowerSource()
         {
             lock (powerSourceLock)
             {
-                systemManager.PowerSourceChanged += SystemManager_PowerSourceChanged;
-                // Without a global split the normal transition path would reapply cached TDP.
-                if (powerSourceSet.For(null) == PowerSourceValues.None) return;
-                try
+                if (!powerSourceStarted)
                 {
-                    ApplyPowerSource(global::Windows.System.Power.PowerManager.PowerSupplyStatus);
+                    systemManager.PowerSourceChanged += SystemManager_PowerSourceChanged;
+                    powerSourceStarted = true;
                 }
-                catch (Exception ex)
-                {
-                    Logger.Warn($"Could not read startup power source: {ex.Message}");
-                }
+                ApplyPowerSource(refresh: true);
             }
         }
 
@@ -67,12 +63,17 @@ namespace XboxGamingBarHelper
         {
             lock (powerSourceLock)
             {
-                ApplyPowerSource(newStatus);
+                ApplyPowerSource(refresh: false);
             }
         }
 
-        private static void ApplyPowerSource(global::Windows.System.Power.PowerSupplyStatus newStatus)
+        // Called under powerSourceLock. Read the monitor's latest observation even for
+        // queued notifications, which can arrive out of order.
+        private static void ApplyPowerSource(bool refresh)
         {
+            var newStatus = systemManager.CurrentPowerSupplyStatus;
+            if (!newStatus.HasValue || (refresh && powerSourceSet == PowerSourceSet.Empty)) return;
+
             // Match the widget's interpretation (GamingWidget.PowerSourceEvents.cs:70 and
             // GamingWidget.xaml.cs:2742, :2777): "Inadequate" means a charger is connected
             // but can't keep up with current load — common with the Legion Go's stock
@@ -87,30 +88,13 @@ namespace XboxGamingBarHelper
             // TDP reapply — only depends on the AC/DC boolean. On a flaky charger
             // (Inadequate ↔ Adequate flapping) we'd otherwise re-push TDP dozens of
             // times in a few minutes for no behavioral change.
-            if (_lastIsOnAC == isOnAC)
+            if (!refresh && _lastIsOnAC == isOnAC)
             {
                 Logger.Debug($"Helper-side AC/DC handler: status {newStatus} but isOnAC unchanged ({isOnAC}); skipping plan/TDP work");
                 return;
             }
             _lastIsOnAC = isOnAC;
 
-            // Apply per-state values cached by the widget on AC/DC transitions.
-            //
-            // Layered gating, in order of how much they should restrict the work:
-            //   - performanceManager null / AutoTDP active → skip everything (no manager
-            //     to call, or AutoTDP overwrites TDP every tick anyway).
-            //   - DGP active → skip everything; DGP curates all per-game settings.
-            //   - TDP-specific gate (Legion Custom OR Power-Source-Profile auto-switch):
-            //     only blocks TDP/TDPBoost reapply. In Legion preset modes the system
-            //     manages TDP itself, so pushing our value would fight the preset.
-            //   - Extended fields (CPUBoost / CPUEPP / CPUState / OSPowerMode / FPSLimit)
-            //     are NOT gated by Legion mode — those settings work regardless of preset
-            //     mode, and the per-property equality check below ensures we no-op when
-            //     the user's AC and DC profiles are identical for a given field.
-            //
-            // Net effect: helper-side AC/DC apply does useful work whenever the user has
-            // configured ANY AC/DC differences for the active profile, whether or not
-            // they've also enabled the Power-Source-Profile power-plan auto-switch.
             try
             {
                 if (performanceManager == null)
@@ -154,7 +138,7 @@ namespace XboxGamingBarHelper
                         && perStateAutoTdpFps.Value != autoTDPManager.TargetFPS.Value)
                     {
                         Logger.Info($"Helper-side AC/DC handler: applying AutoTDP target FPS {perStateAutoTdpFps.Value} from per-state {(isOnAC ? "AC" : "DC")} profile");
-                        autoTDPManager.TargetFPS.SetValue(perStateAutoTdpFps.Value);
+                        autoTDPManager.TargetFPS.SetValueNow(perStateAutoTdpFps.Value);
                     }
 
                     if (autoTDPManager.Enabled != null && perStateAutoTdp.Value != autoTDPManager.Enabled.Value)
@@ -178,26 +162,17 @@ namespace XboxGamingBarHelper
                     return;
                 }
 
-                bool isLegionCustomMode = legionManager != null && legionManager.CurrentPerformanceMode == 255;
-
-                // TDP / TDPBoost — gated by Legion Custom mode; in Legion preset modes the
-                // system manages TDP itself, so pushing our value would fight the preset.
-                if (!isLegionCustomMode)
+                // Non-Legion devices have no presets. Legion firmware owns TDP outside Custom.
+                if (performanceManager.IsInCustomMode)
                 {
-                    Logger.Debug("Helper-side AC/DC handler: skipping TDP/TDPBoost reapply - not in Legion Custom mode (extended fields below still apply)");
-                }
-                else
-                {
-                    // Pick the per-state TDP value for the new power state, if the widget
-                    // has configured one via PowerSourceProfileValues. Falls back to the
-                    // helper's current cached TDP so behavior matches the pre-AC/DC-values
-                    // build for users who haven't configured per-state values.
                     int? perStateTdp = isOnAC ? For(ProfileSaveFlagsState.TDP).AcTdp : For(ProfileSaveFlagsState.TDP).DcTdp;
-                    int targetTdp = perStateTdp ?? performanceManager.TDP.Value;
+                    // Only real charger changes on Legion Custom need the legacy cached reapply.
+                    bool reapplyCached = !refresh && legionManager?.LegionGoDetected?.Value == true;
+                    int targetTdp = perStateTdp ?? (reapplyCached ? performanceManager.TDP.Value : 0);
                     if (targetTdp > 0)
                     {
                         string source = perStateTdp.HasValue ? $"per-state {(isOnAC ? "AC" : "DC")} profile" : "current cached value";
-                        Logger.Info($"Helper-side AC/DC handler: applying TDP {targetTdp}W from {source} (legionCustom={isLegionCustomMode})");
+                        Logger.Info($"Helper-side AC/DC handler: applying TDP {targetTdp}W from {source}");
                         // Update the helper's TDP property so the widget's slider stays
                         // in sync (the property change pipes back to the widget). Use
                         // SetValue rather than just calling SetTDP so the widget UI
@@ -253,7 +228,7 @@ namespace XboxGamingBarHelper
                     && perStateOsMode.Value != powerManager.OSPowerMode.Value)
                 {
                     Logger.Info($"Helper-side AC/DC handler: applying OSPowerMode={perStateOsMode.Value} from per-state {state} profile");
-                    powerManager.OSPowerMode.SetValue(perStateOsMode.Value);
+                    powerManager.OSPowerMode.SetValueNow(perStateOsMode.Value);
                 }
 
                 int? perStateFpsLimit = isOnAC ? For(ProfileSaveFlagsState.FPSLimit).AcFpsLimit : For(ProfileSaveFlagsState.FPSLimit).DcFpsLimit;
@@ -261,7 +236,7 @@ namespace XboxGamingBarHelper
                     && perStateFpsLimit.Value != rtssManager.FPSLimit.Value)
                 {
                     Logger.Info($"Helper-side AC/DC handler: applying FPSLimit={perStateFpsLimit.Value} from per-state {state} profile");
-                    rtssManager.FPSLimit.SetValue(perStateFpsLimit.Value);
+                    rtssManager.FPSLimit.SetValueNow(perStateFpsLimit.Value);
                 }
             }
             catch (Exception ex)
