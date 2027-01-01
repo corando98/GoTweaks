@@ -1,279 +1,140 @@
-# GoTweaks Widget
+<div align="center">
 
-A powerful Game Bar widget for controlling gaming settings with your controller. Designed for handheld gaming PCs with deep integration for Legion Go, AMD Radeon GPUs, and performance tuning.
+<img src="docs/images/logo.png" width="120" alt="GoTweaks logo">
 
-[![Video Overview](https://img.youtube.com/vi/6zoOBG9X_WU/0.jpg)](https://www.youtube.com/watch?v=6zoOBG9X_WU)
+# GoTweaks
 
-*Video by [GameTechPlanet](https://www.youtube.com/@GameTechPlanet) - Note: Installation has been simplified and the widget has received many updates since this video.*
+**Your handheld's settings, one button away.**<br>
+A Game Bar widget for Windows gaming handhelds: power, fan, profiles, controllers, display and overlay, all usable with the gamepad.
+
+[![Latest release](https://img.shields.io/github/v/release/corando98/GoTweaks?label=release&color=4656D0)](https://github.com/corando98/GoTweaks/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/corando98/GoTweaks/total?color=4656D0)](https://github.com/corando98/GoTweaks/releases)
+[![Tests](https://github.com/corando98/GoTweaks/actions/workflows/tests.yml/badge.svg)](https://github.com/corando98/GoTweaks/actions/workflows/tests.yml)
+[![License](https://img.shields.io/badge/license-MIT%20source%20%C2%B7%20GPL--3.0%20builds-4656D0)](LICENSING.md)
+
+[**Download**](https://github.com/corando98/GoTweaks/releases/latest) · [Install](#install) · [Features](#features) · [Devices](#supported-devices) · [Help](#help)
+
+<img src="docs/images/quick.png" width="31%" alt="Quick tab with tiles for TDP, AutoTDP, FPS limit and more"> <img src="docs/images/legion.png" width="31%" alt="Legion tab with controller battery and settings"> <img src="docs/images/display.png" width="31%" alt="Display tab with HDR, brightness and AMD features">
+
+</div>
+
+## Install
+
+1. Download `GoTweaks_Installer_<version>.zip` from the [latest release](https://github.com/corando98/GoTweaks/releases/latest) and extract it.
+2. Double-click `Install.cmd` and accept the administrator prompt.
+3. Press <kbd>Win</kbd> + <kbd>G</kbd>, open the widget menu and choose **GoTweaks**.
+
+The **Setup** tab shows which optional tools are missing and installs them for you.
+
+> [!IMPORTANT]
+> **Coming from version 15.2 or older?** Run the installer once. The old certificate expired, so the in-app update can't bring you to version 16. Your settings and profiles are kept.
 
 ## Features
 
-### Quick Settings
-Customizable dashboard with quick-access tiles for your most-used settings.
+| | |
+|---|---|
+| **Quick tiles** | One tap for TDP mode, AutoTDP, FPS limit, HDR, overlay and more. Add your own keyboard shortcuts and choose which tabs you see. |
+| **Power** | Custom TDP with separate boost limits, Sticky TDP, CPU Boost and EPP, and different settings for charger and battery. |
+| **AutoTDP** | Finds the lowest wattage that still reaches your target FPS. |
+| **Game profiles** | Your settings load when a game starts and go back when it closes. You choose what is saved per game. |
+| **Controllers** | Remap buttons to gamepad, keyboard or mouse, long-press actions, sticks as a mouse, deadzones and gyro tuning. |
+| **Controller emulation** | Play as Xbox 360, Xbox Elite 2, DualShock 4, DualSense, Switch Pro, Joy-Con or Steam Deck, with gyro where the target has it. |
+| **Fan and lighting** | Your own fan curve for every power mode, stick lighting and power light. |
+| **Overlay** | FPS, frame times, temperatures, wattage, battery and fan speed through RivaTuner Statistics Server. |
+| **Display** | Resolution, refresh rate, HDR, color and brightness. |
+| **AMD Radeon** | Super Resolution, Fluid Motion Frames, Anti-Lag, Boost, Chill and Image Sharpening. |
+| **Lossless Scaling** | Start it and set scaling and frame generation, also per game. |
 
-- One-tap toggles for TDP Mode, Profile, Overlay, Lossless Scaling
-- Custom keyboard shortcut tiles with add/remove functionality
-- Device-specific tiles that appear when supported hardware is detected
+[![GoTweaks video by GameTechPlanet](https://img.youtube.com/vi/6zoOBG9X_WU/mqdefault.jpg)](https://www.youtube.com/watch?v=6zoOBG9X_WU)
 
-![Screenshot: Quick Settings](Screenshots/quick_settings.png)
+*Video by [GameTechPlanet](https://www.youtube.com/@GameTechPlanet). It shows an older version.*
 
----
+## Supported devices
 
-### Performance Control
-Fine-tune power and CPU settings for optimal performance or battery life.
+| Device | What you get |
+|---|---|
+| **Legion Go, Legion Go 2** | Everything above, including controller, fan and lighting settings |
+| **Legion Go S** | Power modes, lighting, controller settings, and actions for the two Legion buttons. Other buttons can't be remapped yet |
+| **GPD Win 4, Win 5, Win Mini** | Power control, plus extra settings on a GPD tab |
+| **Other Windows handhelds** | Profiles, overlay, display, AMD and Lossless Scaling features. TDP control needs a supported AMD chip and PawnIO |
 
-**TDP Management:**
-- **Custom TDP** - Adjust system power limits with real-time monitoring
-- **Sticky TDP** - Automatically restore TDP if changed by other apps
-- **TDP Boost** - Per-game boost with separate SPPT/FPPT controls
+GoTweaks needs Windows 10 or 11 and Xbox Game Bar. These tools are optional:
 
-**AutoTDP (Beta):**
-- Automatically adjusts TDP to maintain your target FPS
-- Smart algorithm finds the minimum power needed
-- Real-time status shown in OSD overlay
+| Tool | Needed for |
+|---|---|
+| [PawnIO](https://github.com/namazso/PawnIO.Setup/releases) | TDP on devices without Lenovo's own control, fan curve override, extra sensors |
+| [RivaTuner Statistics Server](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/) | Overlay and FPS limit |
+| [usbip-win2](https://github.com/vadimgrn/usbip-win2/releases) | Controller emulation. Use 0.9.8.0, because 0.9.7.8 can cause blue screens |
+| [HidHide](https://github.com/nefarius/HidHide/releases) | Hides the real controller from games while emulation is on |
 
-**CPU Controls:**
-- **CPU Boost** - Enable or disable CPU boost
-- **CPU EPP** - Energy Performance Preference (0-100)
-- **Min/Max CPU State** - Control CPU clock speed range
+## Help
 
-![Screenshot: Performance Tab](Screenshots/performance.png)
+<details>
+<summary><b>It says "Not connected to helper"</b></summary>
 
----
+<br>
 
-### Per-Game Profiles
-Automatically apply your preferred settings when each game launches.
+Press **Retry** in the widget and accept the administrator prompt. If it stays, [open an issue](https://github.com/corando98/GoTweaks/issues/new) with the message you see and your newest `helper_*.log` files from:
 
-- Automatic profile switching on game detection
-- Saves all performance settings per game:
-  - TDP, TDP Boost, CPU settings
-  - AMD Radeon features
-  - Lossless Scaling configuration
-  - Legion Go controller settings (if applicable)
-
-![Screenshot: Profiles Tab](Screenshots/profiles.png)
-
----
-
-### Legion Go Support
-Comprehensive support for Legion Go and Legion Go S with automatic device detection.
-
-**Performance Modes:**
-- Quiet, Balanced, Performance, and Custom modes
-- Custom TDP with fine-grained control (SPL, SPPL, FPPT)
-- Fan Full Speed toggle
-
-**Controller Settings:**
-- **Button Remapping** - Customize M2, M3, Y1, Y2, Y3 buttons
-- **Remap type** - Remap to Keyboard shortcuts, keys, gamepad actions, mouse buttons.
-- **Joystick to Mouse** - Emulate a mouse using either the left or rigth stick
-- **Desktop Controls** - Maps the controls to mouse, left mouse button, and right click, similar to Rog Ally. 
-- **Nintendo Layout** - Swap button layout
-- **Stick Deadzones** - Adjust left/right stick deadzones (0-50%)
-- **Gyroscope Settings:**
-  - Enable/disable with target selection
-  - Sensitivity X/Y adjustment
-  - Invert axes options
-  - Activation mode (Hold/Toggle) with button selection
-- **Vibration Mode** - Configure vibration behavior
-- **Touchpad Haptics** - Toggle haptic feedback
-
-**RGB Lighting:**
-- Light mode, color, brightness, and speed control
-- Power light toggle
-
-**Other:**
-- Touchpad toggle
-- Battery charge limit
-
-![Screenshot: Legion Go Tab](Screenshots/legion.png)
-
-![Screenshot: Controller Settings](Screenshots/legion_controller.png)
-
----
-
-### AMD Radeon Features
-GPU-based enhancements for AMD graphics cards.
-
-**Upscaling & Frame Generation:**
-- **Radeon Super Resolution (RSR)** - GPU upscaling with sharpness control
-- **AMD Fluid Motion Frames (AFMF)** - Frame generation
-
-**Performance:**
-- **Radeon Anti-Lag** - Reduce input latency
-- **Radeon Boost** - Dynamic resolution scaling
-
-**Power Saving:**
-- **Radeon Chill** - Reduce power when idle with min/max FPS control
-
-**Image Quality:**
-- **Image Sharpening** - Enhance visual clarity
-- **Display Color Controls** - Brightness, contrast, saturation, color temperature
-
-![Screenshot: AMD Features Tab](Screenshots/amd.png)
-
----
-
-### Lossless Scaling Integration
-Control Lossless Scaling directly from the widget.
-
-- Launch and manage Lossless Scaling
-- Configure scaling type and factor
-- Frame generation modes (LSFG2, LSFG3)
-- Auto-scaling with delay configuration
-- Anime4K and FSR optimization options
-- Per-profile configurations
-
-![Screenshot: Scaling Tab](Screenshots/scaling.png)
-
----
-
-### Graphics Settings
-Display and resolution management.
-
-- Resolution control with auto-detection
-- Refresh rate adjustment
-- HDR toggle (when supported)
-
-![Screenshot: Graphics Tab](Screenshots/graphics.png)
-
----
-
-### Performance Overlay (OSD)
-Real-time on-screen display powered by RivaTuner Statistics Server.
-
-**Multiple Detail Levels:**
-- Off, Minimal, Standard, Detailed
-
-**Metrics Displayed:**
-- FPS and frametime graph
-- CPU/GPU usage and temperatures
-- Power consumption
-- Memory and VRAM usage
-- Battery level and status
-- Fan speed (supported devices)
-- TDP Limits (SPL/SPPT/FPPT) or current performance mode
-- AutoTDP status (in detailed mode)
-
-![Screenshot: OSD Overlay](Screenshots/osd.png)
-
----
-
-### Controller Navigation
-Designed for full gamepad control - no mouse needed.
-
-- D-pad navigation between all controls
-- Visual focus indicators
-- Automatic scroll to focused items
-- Works with Xbox, PlayStation, and other controllers
-
----
-
-## Installation
-
-### Option A: Install Script (Recommended)
-
-1. Download the latest release from [Releases](https://github.com/corando98/GoTweaks/releases)
-2. Extract the package
-3. Right-click `Install.ps1` → **Run with PowerShell**
-4. Click **Yes** if prompted for Administrator access
-
-The script automatically handles:
-- Closing blocking processes
-- Uninstalling previous versions
-- Installing certificates and dependencies
-- Installing the widget
-
-**Silent install:** `powershell.exe -ExecutionPolicy Bypass -File .\Install.ps1 -Force`
-
-**Troubleshooting:** If the script doesn't run, open PowerShell as Administrator and run:
-```powershell
-Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope Process
-.\Install.ps1
+```
+%LOCALAPPDATA%\Packages\PlayandBuildCustom.10365195AA1EC_8edemd50ez3gg\LocalCache\Local
 ```
 
-### Option B: Manual Install
+</details>
 
-1. Install the `.cer` certificate → Local Machine → Trusted People
-2. Install dependencies from `Dependencies\x64` folder
-3. Double-click the `.msixbundle` to install
+<details>
+<summary><b>The installer or the widget is blocked</b></summary>
 
-### Enable the Widget
+<br>
 
-1. Open Xbox Game Bar (`Win + G`)
-2. Click the **Widgets** menu
-3. Find and enable **"Gaming"**
+Windows Smart App Control can block GoTweaks. You find it under **Windows Security > App & browser control**. Check what turning it off means for you first: depending on your Windows version, you may not be able to turn it on again without resetting Windows.
 
-### Enable Game Detection
+</details>
 
-Required for per-game profiles and AutoTDP:
+<details>
+<summary><b>Do I need Legion Space?</b></summary>
 
-1. Open Xbox Game Bar → **Settings** → **More Settings**
-2. Find **Gaming** widget
-3. Enable **"Know which game or app is in focus"**
+<br>
 
+Keep it installed: you need it for firmware updates. To remove only its Game Bar widget, run this in an administrator terminal and then uninstall **LegionGoWidget** in the Windows settings:
 
+```
+reg delete "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\GamingConfiguration" /v OEMGameBarwidget /f
+```
 
-### Removing Legion Space OEM Widget
-Legion Space widget if undesired can be removed using the following command from a Powershell admin shell, 
+To allow it again:
 
-```reg delete "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\GamingConfiguration" /v OEMGameBarwidget /f```
-Now you can remove the widget by goings to Settings->Apps->Uninstall LegionGoWidget
-To ReAdd: 
-```reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\GamingConfiguration" /v OEMGameBarwidget /t REG_SZ /d "LegionGoGameBarWidget_ra2g5j82mn5h8" /f```
+```
+reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\GamingConfiguration" /v OEMGameBarwidget /t REG_SZ /d "LegionGoGameBarWidget_ra2g5j82mn5h8" /f
+```
 
+</details>
 
----
+<details>
+<summary><b>How do I remove GoTweaks?</b></summary>
 
-## Requirements
+<br>
 
-- Windows 10/11
-- Xbox Game Bar
-- **Optional:**
-  - [RivaTuner Statistics Server](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/) (required for OSD overlay)
-  - [PawnIO](https://github.com/SuporteTI/PawnIO) (required for extended sensors like fan speed, GPU power draw on some devices)
-  - AMD GPU (for Radeon features)
-  - Legion Go/Go S (for device-specific features)
-  - Lossless Scaling (for scaling integration)
+Run `Uninstall-GoTweaks.ps1` from the installer folder with PowerShell. It removes the app and puts the system settings back.
 
-### Smart App Control
+</details>
 
-**Important:** Windows Smart App Control may interfere with this application. If you experience issues with the app not working correctly, you may need to disable Smart App Control in Windows Security settings.
+**Found a bug?** [Open an issue](https://github.com/corando98/GoTweaks/issues) and attach the logs from **System > Debug > Export Logs**.
 
-Note: Other gaming software like ASUS Armoury Crate (for ROG Ally) also faces similar compatibility issues with Smart App Control.
+## Built with
 
----
+[LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) · [PawnIO](https://github.com/namazso/PawnIO) · [VIIPER](https://github.com/corando98/VIIPER) · [usbip-win2](https://github.com/vadimgrn/usbip-win2) · [HidHide](https://github.com/nefarius/HidHide) · [PresentMon](https://github.com/GameTechDev/PresentMon) · [ADLX](https://github.com/GPUOpen-LibrariesAndSDKs/ADLX) · [LeGo2 Fan Control](https://github.com/Rodpad/LeGo2-Fan-Control)
 
-## Technology
+## Thank you
 
-100% free and open source. Built with C#.
+- **[namquang93](https://github.com/namquang93)**, who started the original project
+- **Mute** from the Legion Go Discord, for endless testing and feedback
+- **[GameTechPlanet](https://www.youtube.com/@GameTechPlanet)**, for showing GoTweaks to so many people
+- **eugenebond88, dawnofwar911, fireflamesniper** and **rayekk**, whose forks gave fixes back
+- Everyone who reports issues and helps others
 
-### Libraries
-- **LibreHardwareMonitor** - Hardware sensors and monitoring
-- **RyzenAdj** - AMD TDP control
-- **RTSSSharedMemoryNET** - Custom implementation with frametime graph support, optimized for low CPU and memory usage
-- **ADLX** - AMD Display Library for Radeon features
-
----
-
-## Credits
-
-Original project by [namquang93](https://github.com/namquang93).
-
-**Special Thanks:**
-- **Mute** (Legion Go Discord) - For always being available for testing and providing valuable user feedback
-- **[GameTechPlanet](https://www.youtube.com/@GameTechPlanet)** - For the opportunity to showcase the app and covering the widget's use cases
-- **The Community** - For reporting issues and helping make this app better for everyone
-
-## Support Development
-- Donations are always appreciated, do not feel obligated to donate. Anything helps
-- [Donate](https://www.paypal.com/paypalme/corando98)
+GoTweaks is free and made in spare time. If you'd like to support it, you can [donate](https://www.paypal.com/paypalme/corando98), but you never have to.
 
 ## License
 
-This project is open source. See LICENSE file for details.
-
-
-
-
-
+The GoTweaks source code is under the [MIT License](LICENSE). The released builds include `libviiper.dll` and are distributed under the [GPL-3.0](COPYING). Details are in [LICENSING.md](LICENSING.md) and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
