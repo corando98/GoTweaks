@@ -106,6 +106,7 @@ namespace XboxGamingBarHelper.Core
         private int _nextHotkeyId = 1;
         private readonly Dictionary<int, Action> _hotkeyCallbacks = new Dictionary<int, Action>();
         private readonly object _lock = new object();
+        private readonly AutoResetEvent _wake = new AutoResetEvent(false);
         private readonly ConcurrentQueue<HotkeyRegistration> _pendingRegistrations = new ConcurrentQueue<HotkeyRegistration>();
         private readonly ManualResetEventSlim _windowCreatedEvent = new ManualResetEventSlim(false);
 
@@ -206,7 +207,7 @@ namespace XboxGamingBarHelper.Core
                     }
                     else
                     {
-                        Thread.Sleep(10);
+                        MessageWait.Wait(_wake);
                     }
                 }
             }
@@ -219,6 +220,10 @@ namespace XboxGamingBarHelper.Core
                 // Unregister all hotkeys before destroying window
                 lock (_lock)
                 {
+                    _running = false;
+                    while (_pendingRegistrations.TryDequeue(out var pending))
+                        pending.CompletedEvent.Set();
+                    _wake.Dispose();
                     foreach (var id in _hotkeyCallbacks.Keys)
                     {
                         if (_hwnd != IntPtr.Zero)
@@ -295,7 +300,12 @@ namespace XboxGamingBarHelper.Core
                 CompletedEvent = new ManualResetEventSlim(false)
             };
 
-            _pendingRegistrations.Enqueue(registration);
+            lock (_lock)
+            {
+                if (!_running) return -1;
+                _pendingRegistrations.Enqueue(registration);
+                _wake.Set();
+            }
 
             // Wait for registration to complete (with timeout)
             if (registration.CompletedEvent.Wait(2000))
@@ -334,15 +344,17 @@ namespace XboxGamingBarHelper.Core
 
         public void Dispose()
         {
-            _running = false;
-
-            // Wait for message thread to exit
-            if (_messageThread != null && _messageThread.IsAlive)
+            lock (_lock)
             {
-                _messageThread.Join(1000);
+                if (_running)
+                {
+                    _running = false;
+                    _wake.Set();
+                }
             }
 
-            _windowCreatedEvent?.Dispose();
+            // Wait for message thread to exit
+            if (_messageThread.Join(1000)) _windowCreatedEvent.Dispose();
 
             Logger.Info("HotkeyManager: Disposed");
         }

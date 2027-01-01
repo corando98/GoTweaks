@@ -831,7 +831,7 @@ namespace XboxGamingBarHelper
                     // Drives helper-side scroll repeat for STANDARD gamepad buttons
                     // mapped to the mouse wheel (Desktop Controls). Depends on the
                     // monitor's gamepad sample stream, so it starts alongside it.
-                    StartGamepadScrollWatcher();
+                    UpdateGamepadScrollWatcher();
                 }
 
                 if (!legionButtonMonitorBatteryHooked)
@@ -968,6 +968,7 @@ namespace XboxGamingBarHelper
                 finally
                 {
                     legionButtonMonitor = null;
+                    UpdateGamepadScrollWatcher();
                 }
             }
         }

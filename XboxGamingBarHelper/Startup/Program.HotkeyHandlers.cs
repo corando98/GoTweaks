@@ -313,8 +313,8 @@ namespace XboxGamingBarHelper
         // Controls remapper have their FIRMWARE mapping cleared (one notch per
         // press, no repeat) and are registered in LegionManager instead; this
         // watcher polls the raw Legion gamepad sample and drives the shared
-        // scroll-repeat engine while they're held. Idles to a cheap dictionary
-        // check when nothing is registered.
+        // scroll-repeat engine while they're held. Stops when the last mapping clears.
+        private static readonly object gamepadScrollTimerLock = new object();
         private static System.Threading.Timer gamepadScrollTimer;
         private static ushort gamepadScrollHeldMask;
         private static bool ltScrollHeld;
@@ -322,26 +322,44 @@ namespace XboxGamingBarHelper
         private const int GamepadScrollPollMs = 30;
         private const byte TriggerScrollThreshold = 64;
 
-        internal static void StartGamepadScrollWatcher()
+        internal static void UpdateGamepadScrollWatcher()
         {
-            if (gamepadScrollTimer != null) return;
-            gamepadScrollTimer = new System.Threading.Timer(_ => GamepadScrollTick(), null, 1000, GamepadScrollPollMs);
-            Logger.Info("Gamepad-button scroll watcher started");
+            lock (gamepadScrollTimerLock)
+            {
+                var lm = legionManager;
+                if (legionButtonMonitor != null && lm != null)
+                {
+                    var (buttons, lt, rt) = lm.GetGamepadScrollRemaps();
+                    if (buttons.Length != 0 || lt.HasValue || rt.HasValue)
+                    {
+                        gamepadScrollTimer ??= new System.Threading.Timer(_ => GamepadScrollTick(), null, 0, GamepadScrollPollMs);
+                        return;
+                    }
+                }
+
+                gamepadScrollTimer?.Dispose();
+                gamepadScrollTimer = null;
+                ReleaseAllGamepadScrolls();
+            }
         }
 
         private static void GamepadScrollTick()
+        {
+            // Dispose cannot cancel callbacks already queued to the thread pool.
+            lock (gamepadScrollTimerLock)
+            {
+                if (gamepadScrollTimer == null) return;
+                PollGamepadScroll();
+            }
+        }
+
+        private static void PollGamepadScroll()
         {
             try
             {
                 var lm = legionManager;
                 if (lm == null) return;
                 var (buttons, lt, rt) = lm.GetGamepadScrollRemaps();
-
-                if (buttons.Length == 0 && !lt.HasValue && !rt.HasValue)
-                {
-                    ReleaseAllGamepadScrolls();
-                    return;
-                }
 
                 bool haveSample = Labs.LegionButtonMonitor.TryGetLatestGamepadSample(out var s);
                 // A stale stream (pad asleep/detached) counts as all-released so a

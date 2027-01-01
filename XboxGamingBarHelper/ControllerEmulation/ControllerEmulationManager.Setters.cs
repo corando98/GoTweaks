@@ -115,6 +115,7 @@ namespace XboxGamingBarHelper.ControllerEmulation
             // prefer the Viiper processor when present (it has the live
             // sample stream during normal use), fall back to legacy CE.
             var viiperProc = Viiper.ViiperInputForwarder.ActiveInstance?.StickGyroProcessor;
+            using var sensors = Labs.LegionButtonMonitor.SubscribeSensors();
             int legacyPumpSampleCount = 0;
             try
             {

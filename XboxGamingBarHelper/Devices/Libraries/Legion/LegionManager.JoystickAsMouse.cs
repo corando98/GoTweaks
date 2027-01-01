@@ -178,6 +178,8 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
         private readonly object gamepadScrollLock = new object();
         private readonly System.Collections.Generic.Dictionary<ushort, int> gamepadScrollRemaps =
             new System.Collections.Generic.Dictionary<ushort, int>(); // XInput button mask -> wheel code 4..7
+        private System.Collections.Generic.KeyValuePair<ushort, int>[] gamepadScrollSnapshot =
+            Array.Empty<System.Collections.Generic.KeyValuePair<ushort, int>>();
         private int? leftTriggerScrollCode;
         private int? rightTriggerScrollCode;
 
@@ -185,7 +187,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
         {
             lock (gamepadScrollLock)
             {
-                return (System.Linq.Enumerable.ToArray(gamepadScrollRemaps), leftTriggerScrollCode, rightTriggerScrollCode);
+                return (gamepadScrollSnapshot, leftTriggerScrollCode, rightTriggerScrollCode);
             }
         }
 
@@ -194,9 +196,11 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
             lock (gamepadScrollLock)
             {
                 gamepadScrollRemaps.Clear();
+                gamepadScrollSnapshot = Array.Empty<System.Collections.Generic.KeyValuePair<ushort, int>>();
                 leftTriggerScrollCode = null;
                 rightTriggerScrollCode = null;
             }
+            Program.UpdateGamepadScrollWatcher();
         }
 
         /// <summary>XInput wButtons mask for a standard gamepad button; 0 when the
@@ -306,13 +310,18 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                                 ushort mask = XInputMaskForGamepadButton(button);
                                 if (mask != 0)
                                 {
-                                    lock (gamepadScrollLock) { gamepadScrollRemaps[mask] = wheelCode; }
+                                    lock (gamepadScrollLock)
+                                    {
+                                        gamepadScrollRemaps[mask] = wheelCode;
+                                        gamepadScrollSnapshot = gamepadScrollRemaps.ToArray();
+                                    }
                                     handled = true;
                                 }
                             }
 
                             if (handled)
                             {
+                                Program.UpdateGamepadScrollWatcher();
                                 controller.ClearGamepadButtonMapping(button);
                                 System.Threading.Thread.Sleep(HID_COMMAND_DELAY_MS);
                                 Logger.Info($"Gamepad button {buttonName} wheel mapping -> helper-side hold-to-repeat (code={wheelCode})");
