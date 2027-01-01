@@ -82,6 +82,7 @@ namespace XboxGamingBarHelper
                 ExitStep("VIIPER", () => viiperEmulationManager?.Dispose());
                 ExitStep("tray icon", DisposeTrayIndicator);
                 ExitStep("log", () => Logger.Info("Exit cleanup finished"));
+                ExitStep("last messages", () => pipeServer?.WaitUntilSent(500));
                 ExitStep("log flush", () => LogManager.Flush(TimeSpan.FromMilliseconds(500)));
             }
             finally { exitCleanupDone.Set(); }

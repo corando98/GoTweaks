@@ -45,13 +45,19 @@ namespace XboxGamingBarHelper.IPC
         /// </summary>
         private const int MaxClients = 4;
 
+        /// <summary>
+        /// Safety net. OutgoingQueue keeps only the newest values for a suspended widget, so
+        /// this is not reached in practice; its connection would be closed.
+        /// </summary>
+        private const int MaxQueuedChars = 1000000;
+
         private sealed class ClientConnection
         {
             public int Id;
             public NamedPipeServerStream Stream;
             public StreamReader Reader;
             public StreamWriter Writer;
-            public readonly object WriteLock = new object();
+            public OutgoingQueue Outgoing;
         }
 
         private readonly List<ClientConnection> _clients = new List<ClientConnection>();
@@ -217,6 +223,21 @@ namespace XboxGamingBarHelper.IPC
             }
         }
 
+        /// <summary>Waits until all clients got their messages, for the last ones before an exit.</summary>
+        public void WaitUntilSent(int timeoutMs)
+        {
+            List<ClientConnection> clients;
+            lock (_clientsLock)
+            {
+                clients = new List<ClientConnection>(_clients);
+            }
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            foreach (var client in clients)
+            {
+                client.Outgoing.WaitUntilSent(Math.Max(0, timeoutMs - (int)clock.ElapsedMilliseconds));
+            }
+        }
+
         private bool SendToClient(ClientConnection client, string message)
         {
             if (client?.Stream?.IsConnected != true)
@@ -224,21 +245,7 @@ namespace XboxGamingBarHelper.IPC
                 return false;
             }
 
-            try
-            {
-                lock (client.WriteLock)
-                {
-                    client.Writer?.WriteLine(message);
-                    client.Writer?.Flush();
-                }
-                return true;
-            }
-            catch (Exception ex)
-            {
-                Logger.Error($"Error sending message to client {client.Id}: {ex.Message}");
-                RemoveClient(client);
-                return false;
-            }
+            return client.Outgoing.Add(message);
         }
 
         /// <summary>
@@ -269,6 +276,20 @@ namespace XboxGamingBarHelper.IPC
                         Reader = new StreamReader(pipe, Encoding.UTF8),
                         Writer = new StreamWriter(pipe, Encoding.UTF8) { AutoFlush = false },
                     };
+
+                    client.Outgoing = new OutgoingQueue(
+                        message =>
+                        {
+                            client.Writer.WriteLine(message);
+                            client.Writer.Flush();
+                        },
+                        ex =>
+                        {
+                            Logger.Warn($"Cannot send to client {client.Id}: {ex.Message}");
+                            RemoveClient(client);
+                        },
+                        MaxQueuedChars,
+                        (int)Shared.Enums.Function.TileHotkeyFired);
 
                     int clientCount;
                     lock (_clientsLock)
@@ -505,9 +526,12 @@ namespace XboxGamingBarHelper.IPC
         {
             Logger.Info($"Widget client {client.Id} disconnected");
 
+            client.Outgoing?.Close();
+            // The stream first: it ends a write that waits for a suspended widget. Disposing
+            // the writer before that would flush and wait for the same widget.
+            try { client.Stream?.Dispose(); } catch { }
             try { client.Reader?.Dispose(); } catch { }
             try { client.Writer?.Dispose(); } catch { }
-            try { client.Stream?.Dispose(); } catch { }
 
             if (notify)
             {

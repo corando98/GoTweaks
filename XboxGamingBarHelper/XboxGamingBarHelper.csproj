@@ -527,6 +527,7 @@
     <Compile Include="Services\ScheduledTaskService.cs" />
     <Compile Include="Services\SystemRestoreService.cs" />
     <Compile Include="IPC\NamedPipeServer.cs" />
+    <Compile Include="IPC\OutgoingQueue.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="Startup\Program.Exit.cs" />
     <Compile Include="Startup\Program.PackageLifecycle.cs" />
