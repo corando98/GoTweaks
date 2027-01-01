@@ -97,8 +97,54 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
             {
                 if (!_staleSweepPending) return;
                 _staleSweepPending = false;
+                StopReconnecting();
                 DetachAll();
             }
+        }
+
+        /// <summary>
+        /// When a helper ends without detaching, the driver keeps trying to reconnect its pads,
+        /// first after 30 s. It then reached the next helper's server and gave a second pad.
+        /// A detach does not stop that. Our pads are 1-1 and up, a Joy-Con pair uses two.
+        /// </summary>
+        private static void StopReconnecting()
+        {
+            string exe = ResolveExe();
+            if (exe == null) return;
+            for (int device = 1; device <= 3; device++)
+            {
+                Run(exe, $"-t {Port} attach -r {Host} -b 1-{device} --stop");
+                Run(exe, $"-t {Port} attach -r localhost -b 1-{device} --stop"); // libviiper's own attach
+            }
+        }
+
+        private static int _lateCheckRunning;
+
+        /// <summary>
+        /// Looks for a second import once more after the driver's first reconnect, in case the
+        /// attempt could not be stopped (usbip-win2 before 0.9.7.5 has no such option).
+        /// </summary>
+        private static void CheckForDuplicatesLater()
+        {
+            if (System.Threading.Interlocked.Exchange(ref _lateCheckRunning, 1) != 0) return;
+            Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(45000);
+                    string exe = ResolveExe();
+                    if (exe == null || ViiperService.Closing) return;
+                    lock (AttachSync)
+                    {
+                        foreach (var entry in ListAttachedPortsByBusId(exe))
+                        {
+                            if (entry.Value.Count > 1 && !ViiperService.Closing) DetachDuplicatePorts(exe, entry.Key, entry.Value);
+                        }
+                    }
+                }
+                catch (Exception ex) { Logger.Debug($"usbip late duplicate check failed: {ex.Message}"); }
+                finally { System.Threading.Interlocked.Exchange(ref _lateCheckRunning, 0); }
+            });
         }
 
         /// <summary>
@@ -149,6 +195,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                         }
                     }
                     Logger.Info($"usbip: exported={exported.Count}, newly attached={attachedNow}.");
+                    CheckForDuplicatesLater();
                     return;
                 }
                 Logger.Warn("usbip: libviiper exported no devices after add (attach skipped).");
