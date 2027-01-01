@@ -36,6 +36,9 @@ namespace XboxGamingBarHelper.RTSS.OSDItems
             var tc = GetTextColorWithOpacity();
             var yellow = ApplyOpacity("FFFF00");
 
+            // Basic tracking has no GPU time.
+            if (gpu <= 0) return $"{GetNameString()} <C={tc}>CPU {cpu}%";
+
             // Whichever side is higher is the bottleneck — highlight in yellow.
             string cpuColor = cpu >= gpu ? yellow : tc;
             string gpuColor = gpu >  cpu ? yellow : tc;

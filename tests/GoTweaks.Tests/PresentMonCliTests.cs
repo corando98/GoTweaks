@@ -14,6 +14,17 @@ namespace GoTweaks.Tests
         }
 
         [Fact]
+        public void BasicTrackingDropsTheOptionsThatNeedDisplayEvents()
+        {
+            string full = PresentMonCli.BuildArguments("session", 42, "Game.exe", null);
+            string basic = PresentMonCli.BuildArguments("session", 42, "Game.exe", null, basicTracking: true);
+            Assert.Contains("--track_frame_type", full);
+            Assert.DoesNotContain("--no_track_display", full);
+            Assert.DoesNotContain("--track_frame_type", basic);
+            Assert.Contains("--no_track_display --no_track_gpu", basic);
+        }
+
+        [Fact]
         public void ExtractsOnlyGoTweaksSessionsFromLogman()
         {
             const string output = "PresentMon    Trace  Running\r\n" +

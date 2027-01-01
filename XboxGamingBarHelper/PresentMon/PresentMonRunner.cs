@@ -86,6 +86,8 @@ namespace XboxGamingBarHelper.PresentMon
         private volatile bool _headerLogged;
         private int _preHeaderLines;
         private int _heartbeatsWithoutHeader;
+        private bool _basicTracking;
+        private int _trackingSwitches;
 
         public PresentMonRunner(string exePath, PresentMonMetrics metrics)
         {
@@ -111,6 +113,8 @@ namespace XboxGamingBarHelper.PresentMon
                 _afmfRows = 0;
                 _repeatedRows = 0;
                 _lsfgPid = 0;
+                _basicTracking = false;
+                _trackingSwitches = 0;
                 SpawnUnlocked();
             }
         }
@@ -195,9 +199,9 @@ namespace XboxGamingBarHelper.PresentMon
                 if (lsfgPid > 0 && !string.IsNullOrEmpty(_targetExe))
                     Logger.Info($"PresentMonRunner: LSFG detected (pid={lsfgPid}, exe='{lsfgExe}'); capturing both '{_targetExe}' and '{lsfgExe}' via --process_name");
 
-                string args = PresentMonCli.BuildArguments(sessionName, _targetPid, _targetExe, lsfgExe);
+                string args = PresentMonCli.BuildArguments(sessionName, _targetPid, _targetExe, lsfgExe, _basicTracking);
 
-                Logger.Info($"PresentMonRunner: spawning for '{_targetExe}' (pid={_targetPid}), restart#{_restartCount}, session={sessionName}");
+                Logger.Info($"PresentMonRunner: spawning for '{_targetExe}' (pid={_targetPid}), restart#{_restartCount}, session={sessionName}, tracking={(_basicTracking ? "basic" : "full")}");
 
                 var psi = new ProcessStartInfo
                 {
@@ -346,7 +350,15 @@ namespace XboxGamingBarHelper.PresentMon
             {
                 if (!_active || !ReferenceEquals(expected, _process)) return;
                 OnHeartbeatUnlocked();
-                if (!ReferenceEquals(expected, _process) || _headerLogged || ++_heartbeatsWithoutHeader != 3) return;
+                if (!ReferenceEquals(expected, _process) || _headerLogged) return;
+                // No output: the game may not draw yet, or full tracking does not work here. Try the
+                // other mode after 15 s. Slow down after four tries.
+                if (++_heartbeatsWithoutHeader < (_trackingSwitches < 4 ? 3 : 12)) return;
+                if (_trackingSwitches > 0)
+                {
+                    SwitchTrackingUnlocked();
+                    return;
+                }
             }
 
             // Keep the bounded, read-only logman query outside the lifecycle lock.
@@ -361,7 +373,16 @@ namespace XboxGamingBarHelper.PresentMon
                 }
                 catch (Exception ex) { child = $"unknown ({ex.Message})"; }
                 Logger.Warn($"PresentMonRunner: no CSV header after 15s, childPid={expected.Id} {child}, targetPid={_targetPid} targetAlive={IsProcessAlive(_targetPid)}, nonHeaderLines={Volatile.Read(ref _preHeaderLines)}, session={sessionName} {etw}");
+                SwitchTrackingUnlocked();
             }
+        }
+
+        private void SwitchTrackingUnlocked()
+        {
+            _trackingSwitches++;
+            _basicTracking = !_basicTracking;
+            ReleaseProcessUnlocked("no output, changing tracking mode");
+            SpawnUnlocked();
         }
 
         private void OnHeartbeatUnlocked()
