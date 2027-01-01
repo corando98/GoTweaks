@@ -221,7 +221,7 @@ namespace XboxGamingBarHelper
                         var helperLogPath = localAppData; // Helper logs are in %LocalAppData% when elevated
                         var widgetLogPath = Path.Combine(packageFolder, "LocalState");
 
-                        // Copy helper logs (last 2) - check both locations
+                        // Copy helper logs (last 2, and the last one of the launcher) - check both locations
                         var helperLogs = new List<string>();
                         if (Directory.Exists(helperLogPath))
                         {
@@ -232,7 +232,9 @@ namespace XboxGamingBarHelper
                         {
                             helperLogs.AddRange(Directory.GetFiles(packageHelperLogPath, "helper_*.log"));
                         }
-                        foreach (var log in helperLogs.OrderByDescending(f => File.GetLastWriteTime(f)).Take(2))
+                        foreach (var log in helperLogs.OrderByDescending(f => File.GetLastWriteTime(f))
+                            .GroupBy(f => f.EndsWith("_launcher.log"))
+                            .SelectMany(g => g.Take(g.Key ? 1 : 2)))
                         {
                             var destPath = Path.Combine(helperFolder, Path.GetFileName(log));
                             File.Copy(log, destPath, true);

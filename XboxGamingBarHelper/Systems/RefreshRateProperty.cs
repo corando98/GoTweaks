@@ -15,7 +15,8 @@ namespace XboxGamingBarHelper.Systems
         // than a request to change it. Samples must sync to the widget but must
         // NOT re-apply a fixed mode to hardware: on Dynamic-Refresh-Rate panels,
         // ChangeDisplaySettings(fixed rate) disables Dynamic mode.
-        private bool isSampledUpdate;
+        // Per thread, so a request that arrives meanwhile is still applied.
+        [System.ThreadStatic] private static bool isSampledUpdate;
 
         public RefreshRateProperty(int inValue, SystemManager inManager) : base(inValue, null, Function.RefreshRate, inManager)
         {

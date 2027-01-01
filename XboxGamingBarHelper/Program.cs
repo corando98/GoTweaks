@@ -289,6 +289,10 @@ namespace XboxGamingBarHelper
                 Directory.CreateDirectory(logDir);
 
                 // Set the NLog GDC variable
+                // The launcher and setup still run while the helper starts. Only one process can keep
+                // the file open, and the helper lost its first seconds of log to them.
+                if (!ElevationBootstrapper.IsRunningAsAdmin() || Environment.GetCommandLineArgs().Length > 1)
+                    NLog.GlobalDiagnosticsContext.Set("LogSuffix", "_launcher");
                 NLog.GlobalDiagnosticsContext.Set("LogDirectory", logDir);
 
                 // Force NLog to reconfigure to pick up the new LogDirectory

@@ -569,9 +569,10 @@ namespace XboxGamingBar
             bool selectedUnlocked = unlockCache.TryGetValue(selectedFanCurveMode, out bool su) && su;
             bool viewingActive = IsViewingActiveFanCurveMode();
 
-            // Only the override drives the fan by this curve directly.
+            // Only the override drives the fan by this curve directly, and the limit is the Go 2's.
             FanLowestSpeedLine.Visibility = FanLowestSpeedText.Visibility =
-                LegionUnlockFanCurveToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
+                LegionUnlockFanCurveToggle.IsOn && deviceDisplayName?.Value == "Legion Go 2"
+                    ? Visibility.Visible : Visibility.Collapsed;
 
             if (CurrentTempPrefixLabel != null)
                 CurrentTempPrefixLabel.Text = activeUnlocked ? "CPU Temp: " : "Fan Sensor Temp: ";
