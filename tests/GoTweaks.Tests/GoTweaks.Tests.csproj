@@ -15,6 +15,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\XboxGamingBarHelper\Labs\LegionSensorDemand.cs" />
     <Compile Include="..\..\XboxGamingBarHelper\PresentMon\PresentMonCli.cs" LinkBase="Helper" />
     <Compile Include="..\..\XboxGamingBarHelper\Services\HelperStartupRules.cs" LinkBase="Startup" />
     <Compile Include="..\..\XboxGamingBarHelper\Services\LauncherMarker.cs" LinkBase="Startup" />

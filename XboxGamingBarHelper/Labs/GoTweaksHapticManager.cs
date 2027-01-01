@@ -25,7 +25,6 @@ namespace XboxGamingBarHelper.Labs
         private const int MinClickOnTimeMs = 4;
         private const int MaxClickOnTimeMs = 40;
         private int _clickOnTimeMs = DefaultClickOnTimeMs;
-        private const int TickMs = 5;                     // stop-flush resolution
         private const long SlotRefreshTicks = TimeSpan.TicksPerSecond * 3; // re-probe slot every 3s
 
         private readonly object _stateLock = new object();
@@ -55,7 +54,7 @@ namespace XboxGamingBarHelper.Labs
         private const int ConfirmGapMs = 45;
 
         private Thread _tickThread;
-        private volatile bool _running;
+        private bool _disposed;
         private bool _edgeHooked;
 
         /// <summary>
@@ -114,19 +113,23 @@ namespace XboxGamingBarHelper.Labs
 
         public void SetEnabled(bool enabled)
         {
-            lock (_stateLock) { _enabled = enabled; }
-            if (enabled)
+            Thread stopped = null;
+            lock (_stateLock)
             {
-                EnsureEdgeHooked();
-                StartTickThread();
-                ProbeSlot(force: true);
+                if (_disposed) return;
+                _enabled = enabled;
+                if (enabled)
+                {
+                    EnsureEdgeHooked();
+                    StartTickThread();
+                }
+                else
+                {
+                    stopped = StopTickThread();
+                }
             }
-            else
-            {
-                EnsureEdgeUnhooked();
-                StopMotorNow();
-                StopTickThread();
-            }
+            if (enabled) ProbeSlot();
+            else stopped?.Join(200);
         }
 
         public void ConfigureGroup(LegionButtonGroup group, bool enabled, int intensityPercent)
@@ -157,67 +160,56 @@ namespace XboxGamingBarHelper.Labs
         private void OnButtonEdge(object sender, LegionButtonEdgeEventArgs e)
         {
             int idx = (int)e.Group;
-            int intensity;
-            int pulseMs;
             lock (_stateLock)
             {
-                if (!_enabled) return;
-                // Press always clicks; release only when the user enabled on-release.
-                if (!e.Pressed && !_clickOnRelease) return;
+                if (!_enabled || (!e.Pressed && !_clickOnRelease)) return;
                 if (idx < 0 || idx >= _groupEnabled.Length || !_groupEnabled[idx]) return;
-                intensity = _groupIntensity[idx];
-                pulseMs = _clickOnTimeMs;
-            }
-            if (intensity <= 0) return;
+                int intensity = _groupIntensity[idx];
+                if (intensity <= 0) return;
 
-            // Map intensity 0..100 to motor strength 0..255, then latch with the tap expiry.
-            byte strength = (byte)Math.Min(255, intensity * 255 / 100);
-            long expires = DateTime.UtcNow.Ticks + pulseMs * TimeSpan.TicksPerMillisecond;
-            lock (_stateLock)
-            {
-                _motorStrength = strength;
-                _motorExpiresTicks = expires;
+                // Drive immediately. Serialize the write with expiry and shutdown.
+                _motorStrength = (byte)Math.Min(255, intensity * 255 / 100);
+                _motorExpiresTicks = DateTime.UtcNow.Ticks + _clickOnTimeMs * TimeSpan.TicksPerMillisecond;
                 _motorActive = true;
+                EmitMotor(_motorStrength);
+                Monitor.Pulse(_stateLock);
             }
-            // Drive immediately for lowest latency; the tick thread handles the stop.
-            EmitMotor(strength);
         }
 
         private void StartTickThread()
         {
-            if (_running) return;
-            _running = true;
+            if (_tickThread != null) return;
             _tickThread = new Thread(TickLoop) { IsBackground = true, Name = "GoTweaksHapticTick" };
             _tickThread.Start();
         }
 
-        private void StopTickThread()
+        private Thread StopTickThread()
         {
-            _running = false;
-            var t = _tickThread;
+            EnsureEdgeUnhooked();
+            _enabled = false;
+            _motorActive = false;
+            _motorStrength = 0;
+            EmitMotor(0);
+            var stopped = _tickThread;
             _tickThread = null;
-            if (t != null && t.IsAlive && t.ManagedThreadId != Thread.CurrentThread.ManagedThreadId)
-            {
-                try { t.Join(200); } catch { }
-            }
+            Monitor.PulseAll(_stateLock);
+            return stopped;
         }
 
         private void TickLoop()
         {
-            while (_running)
+            while (true)
             {
-                long now = DateTime.UtcNow.Ticks;
-
-                bool stop = false;
-                bool startNext = false;
-                byte nextStrength = 0;
                 lock (_stateLock)
                 {
+                    // A restart can race a slow XInput probe on the previous worker.
+                    if (_tickThread != Thread.CurrentThread) return;
+                    long now = DateTime.UtcNow.Ticks;
                     if (_motorActive && now >= _motorExpiresTicks)
                     {
                         _motorActive = false;
                         _motorStrength = 0;
-                        stop = true;
+                        EmitMotor(0);
                         // Enforce the OFF gap before the next queued confirmation.
                         _confirmNextAllowedTicks = now + ConfirmGapMs * TimeSpan.TicksPerMillisecond;
                     }
@@ -229,19 +221,21 @@ namespace XboxGamingBarHelper.Labs
                         _motorStrength = s;
                         _motorExpiresTicks = now + dur * TimeSpan.TicksPerMillisecond;
                         _motorActive = true;
-                        startNext = true;
-                        nextStrength = s;
+                        EmitMotor(s);
                     }
-                }
-                if (stop) EmitMotor(0);
-                if (startNext) EmitMotor(nextStrength);
 
-                if (now - _lastSlotProbeTicks >= SlotRefreshTicks)
-                {
-                    ProbeSlot(force: false);
+                    long deadline = _lastSlotProbeTicks + SlotRefreshTicks;
+                    if (_motorActive) deadline = Math.Min(deadline, _motorExpiresTicks);
+                    else if (_confirmQueue.Count > 0) deadline = Math.Min(deadline, _confirmNextAllowedTicks);
+                    long remaining = deadline - DateTime.UtcNow.Ticks;
+                    if (remaining > 0)
+                    {
+                        Monitor.Wait(_stateLock, (int)Math.Ceiling(remaining / (double)TimeSpan.TicksPerMillisecond));
+                        continue;
+                    }
+                    if (now - _lastSlotProbeTicks < SlotRefreshTicks) continue;
                 }
-
-                Thread.Sleep(TickMs);
+                ProbeSlot();
             }
         }
 
@@ -249,9 +243,9 @@ namespace XboxGamingBarHelper.Labs
         /// Scan XInput slots 0..3 for the Legion controller (VID 0x17EF) and cache its slot.
         /// Re-probed periodically because the slot can change on reconnect / emulation toggle.
         /// </summary>
-        private void ProbeSlot(bool force)
+        private void ProbeSlot()
         {
-            _lastSlotProbeTicks = DateTime.UtcNow.Ticks;
+            lock (_stateLock) { _lastSlotProbeTicks = DateTime.UtcNow.Ticks; }
             int found = -1;
             for (uint i = 0; i < 4; i++)
             {
@@ -288,29 +282,27 @@ namespace XboxGamingBarHelper.Labs
 
                 // The tick thread owns the pulse cutoff, gap sequencing and slot re-probing;
                 // make sure it runs even if the click engine was never enabled.
-                StartTickThread();
-                bool needProbe;
-                bool playNow;
-                long now = DateTime.UtcNow.Ticks;
                 lock (_stateLock)
                 {
-                    needProbe = _slot < 0;
+                    if (_disposed) return;
+                    StartTickThread();
+                    if (_slot < 0) ProbeSlot();
+                    long now = DateTime.UtcNow.Ticks;
                     // If nothing is playing and no gap is pending, play immediately for lowest
                     // latency; otherwise queue so the tick loop sequences it after the gap.
-                    playNow = !_motorActive && _confirmQueue.Count == 0 && now >= _confirmNextAllowedTicks;
-                    if (playNow)
+                    if (!_motorActive && _confirmQueue.Count == 0 && now >= _confirmNextAllowedTicks)
                     {
                         _motorStrength = strength;
                         _motorExpiresTicks = now + durationMs * TimeSpan.TicksPerMillisecond;
                         _motorActive = true;
+                        EmitMotor(strength);
                     }
                     else if (_confirmQueue.Count < 4) // cap so a mash doesn't buzz for seconds
                     {
                         _confirmQueue.Enqueue((strength, durationMs));
                     }
+                    Monitor.Pulse(_stateLock);
                 }
-                if (needProbe) ProbeSlot(force: true);
-                if (playNow) EmitMotor(strength);
             }
             catch (Exception ex)
             {
@@ -320,8 +312,7 @@ namespace XboxGamingBarHelper.Labs
 
         private void EmitMotor(byte strength)
         {
-            int slot;
-            lock (_stateLock) { slot = _slot; }
+            int slot = _slot;
             if (slot < 0) return;
 
             ushort speed = (ushort)(strength * 257); // 0..255 -> 0..65535
@@ -330,17 +321,16 @@ namespace XboxGamingBarHelper.Labs
             catch (Exception ex) { Logger.Debug($"GoTweaksHaptics: SetState failed: {ex.Message}"); }
         }
 
-        private void StopMotorNow()
-        {
-            lock (_stateLock) { _motorActive = false; _motorStrength = 0; }
-            EmitMotor(0);
-        }
-
         public void Dispose()
         {
-            EnsureEdgeUnhooked();
-            StopMotorNow();
-            StopTickThread();
+            Thread stopped;
+            lock (_stateLock)
+            {
+                if (_disposed) return;
+                _disposed = true;
+                stopped = StopTickThread();
+            }
+            stopped?.Join(200);
         }
     }
 }

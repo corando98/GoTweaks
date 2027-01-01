@@ -1056,6 +1056,7 @@ namespace XboxGamingBarHelper
                         {
                             try
                             {
+                                using var sensors = XboxGamingBarHelper.Labs.LegionButtonMonitor.SubscribeSensors();
                                 var xs = new System.Collections.Generic.List<double>(256);
                                 var ys = new System.Collections.Generic.List<double>(256);
                                 var zs = new System.Collections.Generic.List<double>(256);

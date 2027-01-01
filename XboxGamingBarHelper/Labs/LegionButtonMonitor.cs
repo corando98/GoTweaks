@@ -84,10 +84,7 @@ namespace XboxGamingBarHelper.Labs
         private static readonly System.Collections.Generic.Dictionary<int, int> _hidReportHeaderCounts = new System.Collections.Generic.Dictionary<int, int>();
 
         /// <summary>
-        /// Auto-reset event signaled after each successful gamepad/gyro parse
-        /// so downstream consumers (VIIPER forwarder, legacy CE forwarder) can
-        /// block on a fresh sample instead of polling. Zero CPU when idle,
-        /// catches every HID report at the moment it lands in the cache.
+        /// Wake the Legion HID forwarder as soon as a fresh sample is cached.
         /// </summary>
         private static readonly System.Threading.AutoResetEvent _newSampleEvent = new System.Threading.AutoResetEvent(false);
 
@@ -311,6 +308,7 @@ namespace XboxGamingBarHelper.Labs
         // Uses Raw Input API to capture mouse events from Legion Go mi_01/col02 interface
         private Thread scrollWheelThread;
         private volatile bool scrollWheelRunning;
+        private readonly AutoResetEvent scrollWake = new AutoResetEvent(false);
 
         // Track button states for both L and R
         private bool lastLegionLState = false;
@@ -464,7 +462,28 @@ namespace XboxGamingBarHelper.Labs
         // This allows other code to notify us when they send HID output reports to the controller
         private static DateTime _lastExternalOutputReportTime = DateTime.MinValue;
         private static readonly object _externalOutputLock = new object();
-        private static readonly object _gyroSampleLock = new object();
+        private static readonly LegionSensorDemand _gyroSampleLock = new LegionSensorDemand();
+
+        // XInput forwarding can use stick gyro, but only the HID path reads
+        // touch and waits for reports. The source can change while running.
+        private static bool ForwardingHid => _gyroSampleLock.Forwarding &&
+            ControllerEmulation.Viiper.ViiperInputForwarder.ActiveInstance?.UsesLegionHid == true;
+
+        internal static IDisposable SubscribeSensors(bool forwarder = false)
+        {
+            lock (_gyroSampleLock)
+            {
+                if (_gyroSampleLock.Current == null)
+                    _hasLeftGyroSample = _hasRightGyroSample = false;
+                if (forwarder && !_gyroSampleLock.Forwarding)
+                {
+                    _hasRightTouchpadSample = false;
+                    _newSampleEvent.Reset();
+                }
+                return _gyroSampleLock.Subscribe(forwarder);
+            }
+        }
+
         private static LegionGyroSample _latestLeftGyroSample;
         private static LegionGyroSample _latestRightGyroSample;
         private static LegionTouchpadSample _latestRightTouchpadSample;
@@ -1254,8 +1273,14 @@ namespace XboxGamingBarHelper.Labs
 
             // If monitor is already running and scroll is now configured, start the scroll wheel thread
             // This handles the case where scroll is configured after the monitor is already running for buttons/battery
-            if (isRunning && HasAnyScrollConfigured && (scrollWheelThread == null || !scrollWheelThread.IsAlive))
+            StartScrollWheelIfConfigured();
+        }
+
+        private void StartScrollWheelIfConfigured()
+        {
+            lock (startStopLock)
             {
+                if (isDisposed || !isRunning || !HasAnyScrollConfigured || scrollWheelThread?.IsAlive == true) return;
                 scrollWheelRunning = true;
                 scrollWheelThread = new Thread(ScrollWheelThreadProc)
                 {
@@ -1263,7 +1288,7 @@ namespace XboxGamingBarHelper.Labs
                     Name = "LegionScrollWheel"
                 };
                 scrollWheelThread.Start();
-                Logger.Info("LegionButtonMonitor: Scroll wheel Raw Input monitor thread started (hot-configured)");
+                Logger.Info("LegionButtonMonitor: Scroll wheel Raw Input monitor thread started");
             }
         }
 
@@ -1363,17 +1388,7 @@ namespace XboxGamingBarHelper.Labs
 
             // Start scroll wheel thread if any scroll action is configured
             // Uses Raw Input API to capture mouse events from Legion Go mi_01/col02 interface
-            if (HasAnyScrollConfigured)
-            {
-                scrollWheelRunning = true;
-                scrollWheelThread = new Thread(ScrollWheelThreadProc)
-                {
-                    IsBackground = true,
-                    Name = "LegionScrollWheel"
-                };
-                scrollWheelThread.Start();
-                Logger.Info("LegionButtonMonitor: Scroll wheel Raw Input monitor thread started");
-            }
+            StartScrollWheelIfConfigured();
 
             string buttons = "";
             if (legionLEnabled) buttons += "L";
@@ -1409,9 +1424,8 @@ namespace XboxGamingBarHelper.Labs
             scrollWheelRunning = false;
             if (scrollWheelThread != null && scrollWheelThread.IsAlive)
             {
-                // Thread will exit its message loop and clean up its window
-                scrollWheelThread.Join(2000);
-                scrollWheelThread = null;
+                scrollWake.Set();
+                if (scrollWheelThread.Join(2000)) scrollWheelThread = null;
             }
 
             // Wait for main monitor thread to finish
@@ -1999,7 +2013,7 @@ namespace XboxGamingBarHelper.Labs
                 // Message loop
                 while (scrollWheelRunning)
                 {
-                    while (PeekMessage(out MSG msg, IntPtr.Zero, 0, 0, PM_REMOVE))
+                    while (scrollWheelRunning && PeekMessage(out MSG msg, IntPtr.Zero, 0, 0, PM_REMOVE))
                     {
                         if (msg.message == WM_INPUT)
                         {
@@ -2038,7 +2052,9 @@ namespace XboxGamingBarHelper.Labs
                         }
                     }
 
-                    Thread.Sleep(10);
+                    double elapsed = (now - lastScrollHeartbeat).TotalMilliseconds;
+                    uint remaining = (uint)Math.Max(0, HEARTBEAT_INTERVAL_MS - Math.Max(0, elapsed));
+                    Core.MessageWait.Wait(scrollWake, remaining);
                 }
             }
             catch (Exception ex)
@@ -3058,7 +3074,8 @@ namespace XboxGamingBarHelper.Labs
             // Controller heartbeat - send init command every 3 seconds to keep controller in initialized mode
             // Legion Space uses 5 second timeout, so 3 seconds gives us margin
             const int HEARTBEAT_INTERVAL_MS = 3000;
-            DateTime lastHeartbeat = DateTime.Now;
+            DateTime lastHeartbeat = DateTime.UtcNow;
+            DateTime? lastReportUtc = null;
 
             IntPtr eventHandle = CreateEvent(IntPtr.Zero, true, false, null);
             if (eventHandle == IntPtr.Zero)
@@ -3086,7 +3103,7 @@ namespace XboxGamingBarHelper.Labs
                             {
                                 consecutiveFailures = 0;
                                 reconnectDelayMs = 1000; // Reset delay on success
-                                lastHeartbeat = DateTime.Now; // Reset heartbeat after reconnect
+                                lastHeartbeat = DateTime.UtcNow; // Reset heartbeat after reconnect
                                 Logger.Info("LegionButtonMonitor: Reconnected successfully");
                             }
                             else
@@ -3138,12 +3155,16 @@ namespace XboxGamingBarHelper.Labs
                         // Send heartbeat to keep controller in initialized mode
                         // Legion Space times out after 5 seconds, so we send every 3 seconds
                         // We keep heartbeats active for both 0xA1 and 0x74 headers to avoid controller IMU timeout.
-                        if (_hasWriteAccess && (DateTime.Now - lastHeartbeat).TotalMilliseconds >= HEARTBEAT_INTERVAL_MS)
+                        // Reuse the last completion time. On timeout/error there is no
+                        // report timestamp, but keep-alives must still advance.
+                        var heartbeatUtc = lastReportUtc ?? DateTime.UtcNow;
+                        lastReportUtc = null;
+                        if (_hasWriteAccess && (heartbeatUtc - lastHeartbeat).TotalMilliseconds >= HEARTBEAT_INTERVAL_MS)
                         {
                             _readStep = "keep-alive";
                             if (InitializeController(hidHandle))
                             {
-                                lastHeartbeat = DateTime.Now;
+                                lastHeartbeat = DateTime.UtcNow;
                             }
                         }
 
@@ -3236,48 +3257,46 @@ namespace XboxGamingBarHelper.Labs
                         {
                             consecutiveFailures = 0; // Reset on successful read
                             consecutiveReadTimeouts = 0; // reports flowing again — clear the starvation counter
-                            _lastReadTicks = DateTime.UtcNow.Ticks; // watchdog liveness marker
+                            var reportUtc = DateTime.UtcNow;
+                            lastReportUtc = reportUtc;
+                            _lastReadTicks = reportUtc.Ticks; // watchdog liveness marker
                             _readStep = "handle report";
 
-                            // Diagnostic: measure actual HID report arrival rate.
-                            // Counts every successful ReadFile completion and emits
-                            // a per-second log line with the observed rate so we
-                            // can confirm whether Lenovo's firmware emits at the
-                            // ~64 Hz we measured indirectly, or higher. Adds zero
-                            // overhead in the hot path (just two interlocked
-                            // counters + one tick check).
-                            long _rateNow = DateTime.UtcNow.Ticks;
-                            _hidReportRateCount++;
-                            // Bucket by the first 3 header bytes (Lenovo report type).
-                            // Forwarder sees ~64 Hz of usable samples at the same time
-                            // that the read loop sees 125 Hz reports, so half are some
-                            // other report type. This breaks it down so we can see
-                            // which IDs Lenovo's firmware is interleaving.
-                            if (bytesRead >= 3)
+                            if (Logger.IsDebugEnabled)
                             {
-                                int hdr = (buffer[0] << 16) | (buffer[1] << 8) | buffer[2];
-                                if (_hidReportHeaderCounts.TryGetValue(hdr, out int c)) _hidReportHeaderCounts[hdr] = c + 1;
-                                else _hidReportHeaderCounts[hdr] = 1;
-                            }
-                            if (_rateNow - _hidReportRateLastEmitTicks >= TimeSpan.TicksPerSecond)
-                            {
-                                double elapsedSec = (_rateNow - _hidReportRateLastEmitTicks) / (double)TimeSpan.TicksPerSecond;
-                                double rate = _hidReportRateCount / elapsedSec;
-                                var sb = new System.Text.StringBuilder();
-                                sb.Append($"LegionHID report rate: {rate:F1} Hz ({_hidReportRateCount} reports in {elapsedSec:F2}s) | headers: ");
-                                foreach (var kv in _hidReportHeaderCounts)
+                                long _rateNow = reportUtc.Ticks;
+                                _hidReportRateCount++;
+                                // Bucket by the first 3 header bytes (Lenovo report type).
+                                // Forwarder sees ~64 Hz of usable samples at the same time
+                                // that the read loop sees 125 Hz reports, so half are some
+                                // other report type. This breaks it down so we can see
+                                // which IDs Lenovo's firmware is interleaving.
+                                if (bytesRead >= 3)
                                 {
-                                    int h = kv.Key;
-                                    sb.Append($"{(byte)(h >> 16):X2}:{(byte)(h >> 8):X2}:{(byte)h:X2}={kv.Value} ");
+                                    int hdr = (buffer[0] << 16) | (buffer[1] << 8) | buffer[2];
+                                    if (_hidReportHeaderCounts.TryGetValue(hdr, out int c)) _hidReportHeaderCounts[hdr] = c + 1;
+                                    else _hidReportHeaderCounts[hdr] = 1;
                                 }
-                                // Debug: fires every second for the life of the read
-                                // loop - at Info it was the biggest steady-state log
-                                // source (string build + file I/O per second, and it
-                                // buries real events in user log exports).
-                                Logger.Debug(sb.ToString());
-                                _hidReportRateCount = 0;
-                                _hidReportRateLastEmitTicks = _rateNow;
-                                _hidReportHeaderCounts.Clear();
+                                if (_rateNow - _hidReportRateLastEmitTicks >= TimeSpan.TicksPerSecond)
+                                {
+                                    double elapsedSec = (_rateNow - _hidReportRateLastEmitTicks) / (double)TimeSpan.TicksPerSecond;
+                                    double rate = _hidReportRateCount / elapsedSec;
+                                    var sb = new System.Text.StringBuilder();
+                                    sb.Append($"LegionHID report rate: {rate:F1} Hz ({_hidReportRateCount} reports in {elapsedSec:F2}s) | headers: ");
+                                    foreach (var kv in _hidReportHeaderCounts)
+                                    {
+                                        int h = kv.Key;
+                                        sb.Append($"{(byte)(h >> 16):X2}:{(byte)(h >> 8):X2}:{(byte)h:X2}={kv.Value} ");
+                                    }
+                                    // Debug: fires every second for the life of the read
+                                    // loop - at Info it was the biggest steady-state log
+                                    // source (string build + file I/O per second, and it
+                                    // buries real events in user log exports).
+                                    Logger.Debug(sb.ToString());
+                                    _hidReportRateCount = 0;
+                                    _hidReportRateLastEmitTicks = _rateNow;
+                                    _hidReportHeaderCounts.Clear();
+                                }
                             }
 
                             // Light/status report (b0:01 response, header 04:00:B0) arrives on
@@ -3285,7 +3304,7 @@ namespace XboxGamingBarHelper.Labs
                             // the Controller Info card reflects true hardware even when this
                             // monitor (not LegionControllerService) owns the device.
                             {
-                                long _now = DateTime.UtcNow.Ticks;
+                                long _now = reportUtc.Ticks;
                                 if (_now - _statusReqLastTicks >= StatusReqIntervalTicks)
                                 {
                                     _statusReqLastTicks = _now;
@@ -3390,11 +3409,11 @@ namespace XboxGamingBarHelper.Labs
                             bool hasGoSReport = false;
                             if (hasTabletReportHeader)
                             {
-                                TryParseAndStoreGyroSamples(buffer, bytesRead, IsGo2TabletControllerDevice());
+                                TryParseAndStoreGyroSamples(buffer, bytesRead, IsGo2TabletControllerDevice(), reportUtc.Ticks);
                             }
                             else if (IsGoSControllerDevice())
                             {
-                                hasGoSReport = TryParseAndStoreGoSGamepadSample(buffer, bytesRead);
+                                hasGoSReport = TryParseAndStoreGoSGamepadSample(buffer, bytesRead, reportUtc.Ticks);
                             }
 
                             // Parse battery data from valid reports
@@ -3453,7 +3472,7 @@ namespace XboxGamingBarHelper.Labs
                                         leftCharging != _lastLeftCharging || rightCharging != _lastRightCharging ||
                                         leftConnected != _lastLeftConnected || rightConnected != _lastRightConnected ||
                                         leftDocked != _lastLeftDocked || rightDocked != _lastRightDocked;
-                                    bool throttleExpired = (DateTime.Now - _lastBatteryUpdateTime).TotalMilliseconds >= BATTERY_UPDATE_THROTTLE_MS;
+                                    bool throttleExpired = (reportUtc - _lastBatteryUpdateTime).TotalMilliseconds >= BATTERY_UPDATE_THROTTLE_MS;
 
                                     if (valuesChanged && throttleExpired)
                                     {
@@ -3465,7 +3484,7 @@ namespace XboxGamingBarHelper.Labs
                                         _lastRightConnected = rightConnected;
                                         _lastLeftDocked = leftDocked;
                                         _lastRightDocked = rightDocked;
-                                        _lastBatteryUpdateTime = DateTime.Now;
+                                        _lastBatteryUpdateTime = reportUtc;
 
                                         Logger.Debug($"LegionButtonMonitor: Battery update L={leftBattery}% (conn={leftConnected}, docked={leftDocked}) R={rightBattery}% (conn={rightConnected}, docked={rightDocked})");
                                         try
@@ -3508,7 +3527,7 @@ namespace XboxGamingBarHelper.Labs
                                 // Process Legion L button if configured (short OR long action)
                                 if (legionLEnabled || legionLLongEnabled)
                                 {
-                                    if (TryCommitDebouncedButtonState(
+                                    if (TryCommitDebouncedButtonState(reportUtc,
                                         legionLRawPressed,
                                         ref lastLegionLState,
                                         ref pendingLegionLState,
@@ -3517,7 +3536,7 @@ namespace XboxGamingBarHelper.Labs
                                     {
                                         try
                                         {
-                                            HandleLegionButtonEdgeWithLongPress(true, legionLPressed);
+                                            HandleLegionButtonEdgeWithLongPress(true, legionLPressed, reportUtc);
                                         }
                                         catch (Exception btnEx)
                                         {
@@ -3529,7 +3548,7 @@ namespace XboxGamingBarHelper.Labs
                                 // Process Legion R button if configured (short OR long action)
                                 if (legionREnabled || legionRLongEnabled)
                                 {
-                                    if (TryCommitDebouncedButtonState(
+                                    if (TryCommitDebouncedButtonState(reportUtc,
                                         legionRRawPressed,
                                         ref lastLegionRState,
                                         ref pendingLegionRState,
@@ -3538,7 +3557,7 @@ namespace XboxGamingBarHelper.Labs
                                     {
                                         try
                                         {
-                                            HandleLegionButtonEdgeWithLongPress(false, legionRPressed);
+                                            HandleLegionButtonEdgeWithLongPress(false, legionRPressed, reportUtc);
                                         }
                                         catch (Exception btnEx)
                                         {
@@ -3549,7 +3568,7 @@ namespace XboxGamingBarHelper.Labs
 
                                 // Long-press thresholds are time-driven, not edge-driven -
                                 // check every report tick (~130Hz stream).
-                                CheckLegionLongPressTimeouts();
+                                CheckLegionLongPressTimeouts(reportUtc);
                             }
                         }
                     }
@@ -3642,7 +3661,7 @@ namespace XboxGamingBarHelper.Labs
             return true;
         }
 
-        private static bool TryParseAndStoreGoSGamepadSample(byte[] buffer, uint bytesRead)
+        private static bool TryParseAndStoreGoSGamepadSample(byte[] buffer, uint bytesRead, long sampleTimestampUtc)
         {
             if (!LooksLikeGoSGamepadReport(buffer, bytesRead))
             {
@@ -3700,7 +3719,7 @@ namespace XboxGamingBarHelper.Labs
             if ((buttonByte2 & GOS_PADDLE_L1_BIT) != 0) auxButtons |= LEGION_AUX_EXTRA_L1;
             if ((buttonByte2 & GOS_PADDLE_R1_BIT) != 0) auxButtons |= LEGION_AUX_EXTRA_R1;
 
-            long sampleTimestampUtc = DateTime.UtcNow.Ticks;
+            var session = _gyroSampleLock.Current;
             var sample = new LegionGamepadSample(
                 buttons,
                 leftTrigger,
@@ -3712,19 +3731,14 @@ namespace XboxGamingBarHelper.Labs
                 auxButtons,
                 sampleTimestampUtc);
 
-            lock (_gyroSampleLock)
-            {
-                _latestGamepadSample = sample;
-                _hasGamepadSample = true;
-            }
-
+            LegionGyroSample imu = default;
             // EXPERIMENTAL (needs Go S hardware validation): the same report carries the
             // unibody IMU per HHD - accel at bytes 14/16/18 (i16 LE, order x,z,y, scale
             // -0.00212 m/s^2 per LSB) and gyro at bytes 20/22/24 (i16 LE, order x,z,y,
             // scales -/+/- 0.0005325 rad/s per LSB). Converted to the deg/s + G units
             // LegionGyroSample uses and stored to BOTH half-slots (single IMU) so every
             // downstream consumer (VIIPER gyro forwarding) can be tested.
-            if (bytesRead >= 26)
+            if (session != null && bytesRead >= 26)
             {
                 const float GosGyroDegPerLsb = 0.0005325f * 57.29578f;    // rad/s -> deg/s
                 const float GosAccelGPerLsb = 0.00212f / 9.80665f;        // m/s^2 -> G
@@ -3734,7 +3748,7 @@ namespace XboxGamingBarHelper.Labs
                 short gX = (short)(buffer[20] | (buffer[21] << 8));
                 short gZ = (short)(buffer[22] | (buffer[23] << 8));
                 short gY = (short)(buffer[24] | (buffer[25] << 8));
-                var imu = new LegionGyroSample(
+                imu = new LegionGyroSample(
                     -gX * GosGyroDegPerLsb,
                     -gY * GosGyroDegPerLsb,
                     gZ * GosGyroDegPerLsb,
@@ -3742,19 +3756,26 @@ namespace XboxGamingBarHelper.Labs
                     -aY * GosAccelGPerLsb,
                     -aZ * GosAccelGPerLsb,
                     sampleTimestampUtc);
-                lock (_gyroSampleLock)
+            }
+
+            lock (_gyroSampleLock)
+            {
+                _latestGamepadSample = sample;
+                _hasGamepadSample = true;
+                if (session == null || session != _gyroSampleLock.Current) return true;
+                if (bytesRead >= 26)
                 {
                     _latestLeftGyroSample = imu;
                     _latestRightGyroSample = imu;
                     _hasLeftGyroSample = true;
                     _hasRightGyroSample = true;
                 }
+                if (ForwardingHid) _newSampleEvent.Set();
             }
-
             return true;
         }
 
-        private static void TryParseAndStoreGyroSamples(byte[] buffer, uint bytesRead, bool isGo2TabletController)
+        private static void TryParseAndStoreGyroSamples(byte[] buffer, uint bytesRead, bool isGo2TabletController, long sampleTimestampUtc)
         {
             if (buffer == null || bytesRead < 24)
             {
@@ -3773,7 +3794,7 @@ namespace XboxGamingBarHelper.Labs
             // - 04:3C:74 reports start at offset 34
             int imuBase = isInitializedHeader ? 32 : 34;
             int touchBase = isInitializedHeader ? 24 : 26;
-            long sampleTimestampUtc = DateTime.UtcNow.Ticks;
+            var session = _gyroSampleLock.Current;
 
             LegionGamepadSample gamepadSample = default;
             bool hasGamepadSample = TryParseGamepadSample(
@@ -3791,7 +3812,7 @@ namespace XboxGamingBarHelper.Labs
             bool hasRightSample = false;
             bool hasRightTouchSample = false;
 
-            if (bytesRead > touchBase + 3)
+            if (session != null && ForwardingHid && bytesRead > touchBase + 3)
             {
                 // Legion touch bytes are split into range + area:
                 // [X range][X area 0..3][Y range][Y area 0..3]
@@ -3820,7 +3841,7 @@ namespace XboxGamingBarHelper.Labs
                 hasRightTouchSample = true;
             }
 
-            if (bytesRead > imuBase + 25)
+            if (session != null && bytesRead > imuBase + 25)
             {
                 int leftBase = imuBase;
                 int rightBase = imuBase + 13;
@@ -3830,10 +3851,6 @@ namespace XboxGamingBarHelper.Labs
                 // block little-endian yields quantized garbage (low byte always 0x00/0xFF),
                 // which surfaced as gyro drift and axis jumps on the detached controllers.
                 bool imuBigEndian = isUninitializedHeader;
-                Func<int, short> ReadImu = off => imuBigEndian
-                    ? ReadInt16BigEndian(buffer, off)
-                    : ReadInt16LittleEndian(buffer, off);
-
                 bool leftHighQualityActive = HasHighQualityImuSample(buffer, leftBase);
                 bool rightHighQualityActive = HasHighQualityImuSample(buffer, rightBase);
 
@@ -3863,41 +3880,41 @@ namespace XboxGamingBarHelper.Labs
                 // uses BMI260's native convention directly.
                 if (leftHighQualityActive)
                 {
-                    short lgX = ReadImu(leftBase + 7);
-                    short lgY = ReadImu(leftBase + 11);
-                    short lgZ = ReadImu(leftBase + 9);
-                    LogGyroSpikeIfAny("L", buffer, leftBase, lgX, lgY, lgZ); // log raw, before filter, so the audit log keeps showing torn reads even after we mask them
-                    // See FilterTornGyroValue comment for torn-read background.
-                    short flgX = FilterTornGyroValue(lgX, ref _leftPrevGX1, ref _leftPrevGX2, ref _leftConsecGX, ref _leftTornReadSubstitutions);
-                    short flgY = FilterTornGyroValue(lgY, ref _leftPrevGY1, ref _leftPrevGY2, ref _leftConsecGY, ref _leftTornReadSubstitutions);
-                    short flgZ = FilterTornGyroValue(lgZ, ref _leftPrevGZ1, ref _leftPrevGZ2, ref _leftConsecGZ, ref _leftTornReadSubstitutions);
+                    short lgX = GyroAxis.ReadImu(buffer, leftBase + 7, imuBigEndian);
+                    short lgY = GyroAxis.ReadImu(buffer, leftBase + 11, imuBigEndian);
+                    short lgZ = GyroAxis.ReadImu(buffer, leftBase + 9, imuBigEndian);
+                    LogGyroSpikeIfAny("L", buffer, leftBase, lgX, lgY, lgZ, sampleTimestampUtc); // log raw, before filter, so the audit log keeps showing torn reads even after we mask them
+                    // See GyroAxis comment for torn-read background.
+                    short flgX = session.LeftX.Filter(lgX);
+                    short flgY = session.LeftY.Filter(lgY);
+                    short flgZ = session.LeftZ.Filter(lgZ);
                     leftSample = new LegionGyroSample(
                         -flgX * GYRO_SCALE_DEG_PER_SECOND,
                         -flgY * GYRO_SCALE_DEG_PER_SECOND,
                          flgZ * GYRO_SCALE_DEG_PER_SECOND,
-                        ReadImu(leftBase + 1) * ACCEL_SCALE_G,
-                        ReadImu(leftBase + 5) * ACCEL_SCALE_G,
-                        ReadImu(leftBase + 3) * ACCEL_SCALE_G,
+                        GyroAxis.ReadImu(buffer, leftBase + 1, imuBigEndian) * ACCEL_SCALE_G,
+                        GyroAxis.ReadImu(buffer, leftBase + 5, imuBigEndian) * ACCEL_SCALE_G,
+                        GyroAxis.ReadImu(buffer, leftBase + 3, imuBigEndian) * ACCEL_SCALE_G,
                         sampleTimestampUtc);
                     hasLeftSample = true;
                 }
 
                 if (rightHighQualityActive)
                 {
-                    short rgX = ReadImu(rightBase + 9);
-                    short rgY = ReadImu(rightBase + 11);
-                    short rgZ = ReadImu(rightBase + 7);
-                    LogGyroSpikeIfAny("R", buffer, rightBase, rgX, rgY, rgZ);
-                    short frgX = FilterTornGyroValue(rgX, ref _rightPrevGX1, ref _rightPrevGX2, ref _rightConsecGX, ref _rightTornReadSubstitutions);
-                    short frgY = FilterTornGyroValue(rgY, ref _rightPrevGY1, ref _rightPrevGY2, ref _rightConsecGY, ref _rightTornReadSubstitutions);
-                    short frgZ = FilterTornGyroValue(rgZ, ref _rightPrevGZ1, ref _rightPrevGZ2, ref _rightConsecGZ, ref _rightTornReadSubstitutions);
+                    short rgX = GyroAxis.ReadImu(buffer, rightBase + 9, imuBigEndian);
+                    short rgY = GyroAxis.ReadImu(buffer, rightBase + 11, imuBigEndian);
+                    short rgZ = GyroAxis.ReadImu(buffer, rightBase + 7, imuBigEndian);
+                    LogGyroSpikeIfAny("R", buffer, rightBase, rgX, rgY, rgZ, sampleTimestampUtc);
+                    short frgX = session.RightX.Filter(rgX);
+                    short frgY = session.RightY.Filter(rgY);
+                    short frgZ = session.RightZ.Filter(rgZ);
                     rightSample = new LegionGyroSample(
                         frgX * GYRO_SCALE_DEG_PER_SECOND,
                         frgY * GYRO_SCALE_DEG_PER_SECOND,
                         frgZ * GYRO_SCALE_DEG_PER_SECOND,
-                        ReadImu(rightBase + 3) * ACCEL_SCALE_G,
-                        ReadImu(rightBase + 5) * ACCEL_SCALE_G,
-                        ReadImu(rightBase + 1) * ACCEL_SCALE_G,
+                        GyroAxis.ReadImu(buffer, rightBase + 3, imuBigEndian) * ACCEL_SCALE_G,
+                        GyroAxis.ReadImu(buffer, rightBase + 5, imuBigEndian) * ACCEL_SCALE_G,
+                        GyroAxis.ReadImu(buffer, rightBase + 1, imuBigEndian) * ACCEL_SCALE_G,
                         sampleTimestampUtc);
                     hasRightSample = true;
                 }
@@ -3906,7 +3923,7 @@ namespace XboxGamingBarHelper.Labs
             // Fallback to legacy low-quality 8-bit gyro bytes when HQ stream is not active.
             // Legacy layout is present in both 0xA1 and 0x74 reports at bytes 28..31:
             // left=(28,29), right=(30,31), centered around 0x80.
-            if (bytesRead > 31)
+            if (session != null && bytesRead > 31)
             {
                 if (!hasLeftSample)
                 {
@@ -3951,30 +3968,29 @@ namespace XboxGamingBarHelper.Labs
                     _hasGamepadSample = true;
                 }
 
-                if (hasLeftSample)
+                if (session != null && session == _gyroSampleLock.Current)
                 {
-                    _latestLeftGyroSample = leftSample;
-                    _hasLeftGyroSample = true;
-                }
+                    if (hasLeftSample)
+                    {
+                        _latestLeftGyroSample = leftSample;
+                        _hasLeftGyroSample = true;
+                    }
 
-                if (hasRightSample)
-                {
-                    _latestRightGyroSample = rightSample;
-                    _hasRightGyroSample = true;
-                }
+                    if (hasRightSample)
+                    {
+                        _latestRightGyroSample = rightSample;
+                        _hasRightGyroSample = true;
+                    }
 
-                if (hasRightTouchSample)
-                {
-                    _latestRightTouchpadSample = rightTouchSample;
-                    _hasRightTouchpadSample = true;
+                    if (hasRightTouchSample && ForwardingHid)
+                    {
+                        _latestRightTouchpadSample = rightTouchSample;
+                        _hasRightTouchpadSample = true;
+                    }
+                    if (ForwardingHid) _newSampleEvent.Set();
+                    else _hasRightTouchpadSample = false;
                 }
             }
-
-            // Wake any consumer thread blocked on WaitForNewSample. AutoReset
-            // releases exactly one waiter per Set, but if both VIIPER + legacy
-            // CE forwarders are waiting only one wakes per HID report — fine,
-            // they both share the cache and either can advance the pipeline.
-            _newSampleEvent.Set();
 
             // Emit button press-edge events (outside the sample lock so handlers can't
             // stall the parse path). Only when a fresh gamepad sample was parsed.
@@ -4215,62 +4231,12 @@ namespace XboxGamingBarHelper.Labs
         private static int _spikesLeft;
         private static int _spikesRight;
 
-        // Torn-read filter state. The Legion firmware occasionally publishes a non-atomic gyro
-        // register read in the HID report (low/high byte updated independently inside the
-        // controller MCU before the report is assembled). Accel stays clean across these
-        // frames so it is specifically the gyro path. The artifact manifests as an isolated
-        // single-frame jump landing at exactly +/-255 or +/-256 raw LSB (the partial-update
-        // bit patterns 0x00FF / 0xFF00 / 0xFF01 / 0x0100), surrounded by quiet noise-floor
-        // samples. The 2026-05-30 capture audit confirmed this on Diego's Legion Go 2: every
-        // spike was an isolated frame, accel was always intact, and the values were always
-        // one of the four torn-read int16 patterns. We can't fix the firmware so we filter
-        // here. Filter rules:
-        //   * Substitute curr with mean(prev1, prev2) only when both neighbours are within
-        //     STABLE_LSB (~1.8 deg/s) of each other AND curr differs from each by more than
-        //     JUMP_LSB (~6 deg/s). Real motion would push prev1 vs prev2 apart and disarm.
-        //   * Bail out after 3 consecutive substitutions on the same axis: that is the
-        //     signature of an actual fast motion onset, not a torn read. Letting the raw
-        //     value through resyncs the history within 2-3 frames.
-        // Net cost on real motion: at most ~24 ms (3 frames at 125 Hz) of onset delay if the
-        // user yanks the controller from a dead stop into > 6 deg/s in a single sample, which
-        // is well below the noise floor of human-perceptible aim latency.
-        private const int TORN_READ_JUMP_LSB = 100;
-        private const int TORN_READ_STABLE_LSB = 30;
-        private const int TORN_READ_MAX_CONSEC = 3;
-        private static short _leftPrevGX1, _leftPrevGX2, _leftPrevGY1, _leftPrevGY2, _leftPrevGZ1, _leftPrevGZ2;
-        private static short _rightPrevGX1, _rightPrevGX2, _rightPrevGY1, _rightPrevGY2, _rightPrevGZ1, _rightPrevGZ2;
-        private static byte _leftConsecGX, _leftConsecGY, _leftConsecGZ;
-        private static byte _rightConsecGX, _rightConsecGY, _rightConsecGZ;
-        private static long _leftTornReadSubstitutions;
-        private static long _rightTornReadSubstitutions;
-
-        private static short FilterTornGyroValue(short curr, ref short prev1, ref short prev2, ref byte consec, ref long substCounter)
-        {
-            short result = curr;
-            if (consec < TORN_READ_MAX_CONSEC
-                && Math.Abs(curr - prev1) > TORN_READ_JUMP_LSB
-                && Math.Abs(curr - prev2) > TORN_READ_JUMP_LSB
-                && Math.Abs(prev1 - prev2) < TORN_READ_STABLE_LSB)
-            {
-                result = (short)((prev1 + prev2) / 2);
-                substCounter++;
-                consec++;
-            }
-            else
-            {
-                consec = 0;
-            }
-            prev2 = prev1;
-            prev1 = result;
-            return result;
-        }
-        private static void LogGyroSpikeIfAny(string sideTag, byte[] buffer, int baseOffset, short gX, short gY, short gZ)
+        private static void LogGyroSpikeIfAny(string sideTag, byte[] buffer, int baseOffset, short gX, short gY, short gZ, long now)
         {
             int aX = Math.Abs(gX), aY = Math.Abs(gY), aZ = Math.Abs(gZ);
             int worst = aX > aY ? aX : aY;
             if (aZ > worst) worst = aZ;
             if (worst < GYRO_SPIKE_THRESHOLD_RAW) return;
-            long now = DateTime.UtcNow.Ticks;
             ref long last = ref (sideTag == "L" ? ref _lastSpikeLogLeftTicks : ref _lastSpikeLogRightTicks);
             ref int count = ref (sideTag == "L" ? ref _spikesLeft : ref _spikesRight);
             count++;
@@ -4315,34 +4281,8 @@ namespace XboxGamingBarHelper.Labs
             return false;
         }
 
-        private static short ReadInt16LittleEndian(byte[] buffer, int offset)
-        {
-            if (buffer == null || offset < 0 || offset + 1 >= buffer.Length)
-            {
-                return 0;
-            }
-
-            int low = buffer[offset];
-            int high = buffer[offset + 1];
-            return unchecked((short)(low | (high << 8)));
-        }
-
-        // Big-endian sibling — used by the IMU parser. The Legion controller
-        // HID layout encodes IMU samples as (short)(data[i] << 8 | data[i+1]),
-        // i.e. BE: high byte first.
-        private static short ReadInt16BigEndian(byte[] buffer, int offset)
-        {
-            if (buffer == null || offset < 0 || offset + 1 >= buffer.Length)
-            {
-                return 0;
-            }
-
-            int high = buffer[offset];
-            int low = buffer[offset + 1];
-            return unchecked((short)((high << 8) | low));
-        }
-
         private static bool TryCommitDebouncedButtonState(
+            DateTime nowUtc,
             bool rawState,
             ref bool stableState,
             ref bool? pendingState,
@@ -4358,7 +4298,6 @@ namespace XboxGamingBarHelper.Labs
                 return false;
             }
 
-            DateTime nowUtc = DateTime.UtcNow;
             if (!pendingState.HasValue || pendingState.Value != rawState)
             {
                 pendingState = rawState;
@@ -4392,7 +4331,7 @@ namespace XboxGamingBarHelper.Labs
         /// action is deferred: release before the threshold = tap (press+release
         /// burst), hold past the threshold = long action once, release swallowed.
         /// </summary>
-        private void HandleLegionButtonEdgeWithLongPress(bool isLegionL, bool pressed)
+        private void HandleLegionButtonEdgeWithLongPress(bool isLegionL, bool pressed, DateTime reportUtc)
         {
             bool longEnabled = isLegionL ? legionLLongEnabled : legionRLongEnabled;
             bool shortEnabled = isLegionL ? legionLEnabled : legionREnabled;
@@ -4410,8 +4349,8 @@ namespace XboxGamingBarHelper.Labs
 
             if (pressed)
             {
-                if (isLegionL) { legionLHeld = true; legionLPressStartUtc = DateTime.UtcNow; legionLLongFired = false; }
-                else { legionRHeld = true; legionRPressStartUtc = DateTime.UtcNow; legionRLongFired = false; }
+                if (isLegionL) { legionLHeld = true; legionLPressStartUtc = reportUtc; legionLLongFired = false; }
+                else { legionRHeld = true; legionRPressStartUtc = reportUtc; legionRLongFired = false; }
                 return; // action deferred until release or threshold
             }
 
@@ -4438,9 +4377,8 @@ namespace XboxGamingBarHelper.Labs
             }
         }
 
-        private void CheckLegionLongPressTimeouts()
+        private void CheckLegionLongPressTimeouts(DateTime now)
         {
-            var now = DateTime.UtcNow;
             if (legionLHeld && legionLLongEnabled && !legionLLongFired &&
                 (now - legionLPressStartUtc).TotalMilliseconds >= LongPressThresholdMs)
             {
@@ -4618,6 +4556,7 @@ namespace XboxGamingBarHelper.Labs
 
             isDisposed = true;
             Stop();
+            if (scrollWheelThread?.IsAlive != true) scrollWake.Dispose();
             Logger.Info("LegionButtonMonitor: Disposed");
         }
     }
