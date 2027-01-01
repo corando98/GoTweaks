@@ -60,13 +60,15 @@ namespace XboxGamingBar
         }
 
         private readonly UISettings themeSettings = new UISettings();
+        private readonly AccessibilitySettings accessibilitySettings = new AccessibilitySettings();
+        private readonly Dictionary<string, Color> normalBrushColors = new Dictionary<string, Color>();
         private bool isThemeInitialized = false;
 
-        private async void ThemeSettings_ColorValuesChanged(UISettings sender, object args)
+        private async void ThemeSettings_ColorValuesChanged(object sender, object args)
         {
             await Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
             {
-                if (!isUnloading && WidgetThemes.TryGetValue(currentThemeName, out var theme) && !theme.AccentColor.HasValue)
+                if (!isUnloading)
                     ApplyTheme(currentThemeName);
             });
         }
@@ -99,6 +101,17 @@ namespace XboxGamingBar
             // the object updates the whole widget, including pages not opened yet.
             try
             {
+                if (accessibilitySettings.HighContrast)
+                {
+                    ApplyHighContrast();
+                    return;
+                }
+
+                // Restore static XAML colours before applying the latest theme and accent.
+                foreach (var pair in normalBrushColors)
+                    SetBrushColor(pair.Key, pair.Value);
+                normalBrushColors.Clear();
+
                 var white = Windows.UI.Colors.White;
                 var black = Windows.UI.Colors.Black;
                 var accent = theme.AccentColor
@@ -122,6 +135,41 @@ namespace XboxGamingBar
             {
                 Logger.Error($"Error applying theme '{themeName}': {ex.Message}");
             }
+        }
+
+        private void ApplyHighContrast()
+        {
+            // Keep the original colours across repeated system palette changes.
+            void SetColors(Color color, params string[] keys)
+            {
+                foreach (var key in keys)
+                {
+                    if (!normalBrushColors.ContainsKey(key))
+                        normalBrushColors.Add(key, ThemeBrush(key).Color);
+                    SetBrushColor(key, color);
+                }
+            }
+
+            // Tile overlays sit above the border. Leave the stroke visible.
+            SetColors(Colors.Transparent, "TileHoverBrush", "TilePressedBrush", "AccentSubtleBrush");
+
+            // Tiles and callouts contain their own window-text labels, even when selected.
+            SetColors(themeSettings.UIElementColor(UIElementType.Window), "PageBackgroundBrush", "CardBackgroundBrush", "InsetBackgroundBrush",
+                "TileOffBackground", "TileOnBackground",
+                "ExpanderHoverBrush", "ExpanderPressedBrush", "SuccessSubtleBrush",
+                "WarningSubtleBrush", "DangerSubtleBrush", "InfoSubtleBrush",
+                "ComboBoxBackgroundPointerOver", "ComboBoxBackgroundPressed");
+            SetColors(themeSettings.UIElementColor(UIElementType.WindowText), "TextPrimaryBrush", "TextSecondaryBrush", "CardBorderBrush",
+                "DividerBrush", "SuccessBrush", "WarningBrush", "DangerBrush", "InfoBrush");
+            SetColors(themeSettings.UIElementColor(UIElementType.Highlight), "FocusStrokeBrush", "CardFocusBorderBrush", "FocusBackgroundBrush",
+                "ButtonBackgroundPointerOver", "ButtonBackgroundPressed", "ComboBoxBorderBrushPointerOver",
+                "ComboBoxBorderBrushPressed");
+            SetColors(themeSettings.UIElementColor(UIElementType.HighlightText), "TextOnLightBrush", "ButtonBorderBrushPointerOver",
+                "ButtonBorderBrushPressed");
+            SetColors(themeSettings.UIElementColor(UIElementType.ButtonFace), "ButtonBackground", "ButtonBackgroundDisabled");
+            SetColors(themeSettings.UIElementColor(UIElementType.ButtonText), "ButtonBorderBrush");
+            SetColors(themeSettings.UIElementColor(UIElementType.GrayText), "TextDisabledBrush", "ButtonBorderBrushDisabled");
+            SetColors(themeSettings.UIElementColor(UIElementType.Hotlight), "SystemAccentBrush");
         }
 
         /// <summary>

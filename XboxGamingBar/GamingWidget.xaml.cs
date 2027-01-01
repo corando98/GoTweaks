@@ -2110,6 +2110,8 @@ namespace XboxGamingBar
         private void GamingWidget_Loaded(object sender, RoutedEventArgs e)
         {
             themeSettings.ColorValuesChanged += ThemeSettings_ColorValuesChanged;
+            accessibilitySettings.HighContrastChanged += ThemeSettings_ColorValuesChanged;
+            ApplyTheme(currentThemeName);
             Logger.Info($"GamingWidget_Loaded called. Widget is null: {widget == null}, WidgetActivity is null: {widgetActivity == null}, Pipe connected: {App.IsConnected}");
 
             // Set initial navigation selection (first RadioButton - Quick tab).
