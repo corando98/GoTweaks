@@ -458,33 +458,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                 fanCurveTimer.Stop();
                 Logger.Info($"[TIMING] LegionManager.FanCurve read: {fanCurveTimer.ElapsedMilliseconds}ms");
 
-                // Write the loaded fan curve to hardware now. Without this the saved curve
-                // only lived in memory + LocalSettings — it got pushed to the widget via
-                // LegionFanCurveData.EnableDeviceWrites() but never reached the controller.
-                // Users reported "fan curve not working at all anymore" because the device
-                // kept running its firmware default; the user's curve only applied if they
-                // nudged the slider manually after the ~5 s startup grace period.
-                //
-                // Skip if we're reading in a performance mode that isn't Custom (255) —
-                // preset modes (Quiet=1, Balanced=2, Performance=3) have their own
-                // hardware-managed curves and writing here would be ignored anyway, but
-                // logging the skip is useful for triage.
-                try
-                {
-                    var result = wmiService?.SetFanCurve(fanCurve);
-                    if (result.HasValue && result.Value.Success)
-                    {
-                        Logger.Info($"Fan curve applied to hardware on startup: [{string.Join(",", fanCurve)}]%");
-                    }
-                    else if (result.HasValue)
-                    {
-                        Logger.Warn($"Fan curve startup apply failed: {result.Value.Message}");
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Logger.Warn($"Fan curve startup apply threw: {ex.Message}");
-                }
+                // It is written to the device further down, once the real mode is known.
             }
             string fanCurveString = string.Join(",", fanCurve.Select(v => (int)v));
             LegionFanCurveData = new LegionFanCurveDataProperty(fanCurveString, this);
@@ -737,6 +711,9 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                 {
                     Logger.Warn($"Failed to reload fan curve / unlock state for actual mode {performanceMode}: {ex.Message}");
                 }
+
+                // A saved Custom curve has to be written again after a restart.
+                WriteOwnCurveToFirmware("startup");
             }
 
             // Enable fan curve device writes after startup grace period (only for Legion Go)
@@ -1650,7 +1627,10 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                     // Mode was already set optimistically, just log success
                     Logger.Info($"Performance mode set to {tdpMode}");
                     if (mode == 255)
+                    {
                         performanceManager?.ReapplyTDPAfterCustomMode();
+                        WriteOwnCurveToFirmware("Custom mode");
+                    }
 
                     // NOTE: We do NOT reset the fan curve when switching to preset modes.
                     // The hardware's preset modes (Quiet, Balanced, Performance) have their own
@@ -2028,11 +2008,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
             // Lenovo's Fan_Set_Table is idempotent; firmware re-evaluates on each call.
             try
             {
-                if (wmiService != null && fanCurve != null && fanCurve.Length == 10)
-                {
-                    var result = wmiService.SetFanCurve(fanCurve);
-                    Logger.Info($"Fan curve re-applied after unlock toggle: {result.Message}");
-                }
+                WriteOwnCurveToFirmware("unlock toggle");
             }
             catch (Exception ex)
             {
@@ -2463,11 +2439,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
 
             try
             {
-                if (wmiService != null && fanCurve != null && fanCurve.Length == 10)
-                {
-                    wmiService.SetFanCurve(fanCurve);
-                    Logger.Info("EC override loop stopped - restored Lenovo WMI fan curve");
-                }
+                WriteOwnCurveToFirmware("EC override loop stopped");
             }
             catch (Exception ex) { Logger.Debug($"WMI fan curve restore on unlock-off failed: {ex.Message}"); }
         }
@@ -2481,11 +2453,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
             if (!isLegionGoDetected) return;
             try
             {
-                if (wmiService != null && fanCurve != null && fanCurve.Length == 10)
-                {
-                    wmiService.SetFanCurve(fanCurve);
-                    Logger.Warn("Exit: re-applied WMI fan curve");
-                }
+                WriteOwnCurveToFirmware("exit");
             }
             catch (Exception ex)
             {
@@ -2843,6 +2811,24 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
             {
                 Logger.Error($"Error parsing fan curve data: {ex.Message}");
             }
+        }
+
+        /// <summary>
+        /// Writes the user's curve to the firmware, and only that: in Custom mode, with a curve the
+        /// user has changed. Quiet, Balanced and Performance have their own curves in the firmware.
+        /// Before, every start and exit wrote a curve in any mode, for most people a default one that
+        /// starts at 44 % (#102, #107).
+        /// </summary>
+        private void WriteOwnCurveToFirmware(string reason)
+        {
+            if (wmiService == null || fanCurve == null || fanCurve.Length != 10) return;
+            if (performanceMode != 255 || fanCurve.SequenceEqual(LenovoWMIService.DefaultFanCurve))
+            {
+                Logger.Info($"Fan curve not written ({reason}): mode {performanceMode} uses the firmware's own");
+                return;
+            }
+            var result = wmiService.SetFanCurve(fanCurve);
+            Logger.Info($"Fan curve written ({reason}): [{string.Join(",", fanCurve)}]%, {result.Message}");
         }
 
         private void ApplyFanCurve()
