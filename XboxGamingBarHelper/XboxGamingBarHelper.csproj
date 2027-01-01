@@ -479,6 +479,7 @@
     <Compile Include="Performance\Sensors\CPUClockSensor.cs" />
     <Compile Include="Performance\Sensors\CPUTemperatureSensor.cs" />
     <Compile Include="Performance\Sensors\VRMTemperatureSensor.cs" />
+    <Compile Include="Performance\Sensors\WindowsGpuTemperature.cs" />
     <Compile Include="Performance\Sensors\CPUUsageSensor.cs" />
     <Compile Include="Performance\Sensors\CPUWattageSensor.cs" />
     <Compile Include="Performance\Sensors\GPUClockSensor.cs" />

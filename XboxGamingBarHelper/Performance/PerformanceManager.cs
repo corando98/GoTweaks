@@ -993,7 +993,7 @@ namespace XboxGamingBarHelper.Performance
                 Logger.Info($"  GPUUsage         = {GPUUsage.Value} (looking for SensorType=Load on GpuAmd/GpuNvidia/GpuIntel, names: GPU Core / D3D 3D / GPU)");
                 Logger.Info($"  GPUClock         = {GPUClock.Value} (looking for SensorType=Clock, names: GPU Core)");
                 Logger.Info($"  GPUWattage       = {GPUWattage.Value} (looking for SensorType=Power, names: GPU Core / GPU Package / GPU Power)");
-                Logger.Info($"  GPUTemperature   = {GPUTemperature.Value} (looking for SensorType=Temperature, names: GPU VR SoC / GPU Core)");
+                Logger.Info($"  GPUTemperature   = {GPUTemperature.Value} (looking for SensorType=Temperature, names: GPU Core, otherwise from Windows)");
                 Logger.Info($"  GPUMemoryUsed    = {GPUMemoryUsed.Value}");
                 Logger.Info($"  GPUMemoryFree    = {GPUMemoryFree.Value}");
                 Logger.Info($"  GPUMemoryClock   = {GPUMemoryClock.Value} (looking for SensorType=Clock)");
@@ -1088,6 +1088,7 @@ namespace XboxGamingBarHelper.Performance
             // the slow tier. On fast ticks the cached GPU sensor values stand.
             if (slowTick)
             {
+                if (IsMissing(pendingValues, GPUTemperature)) pendingValues[GPUTemperature] = WindowsGpuTemperature.Read();
                 FillGpuSensorsFromAdlxFallback(pendingValues);
             }
 
@@ -1551,23 +1552,17 @@ namespace XboxGamingBarHelper.Performance
             sb.AppendLine($"STT limit {PmFloat(q, 0x18):F0}C   Tctl limit {PmFloat(q, 0x70):F0}C");
             sb.AppendLine($"TDC VDD {PmFloat(q, 0x34):F1}/{PmFloat(q, 0x30):F0}A   SoC {PmFloat(q, 0x3C):F1}/{PmFloat(q, 0x38):F0}A");
             sb.AppendLine($"CPU {PmFloat(q, 0x44):F1}C (limit {PmFloat(q, 0x40):F0}C)   2nd {PmFloat(q, 0x4C):F1}C (limit {PmFloat(q, 0x48):F0}C)");
-            sb.AppendLine($"GFX {PmFloat(q, 0x1AC):F0}MHz (max {PmFloat(q, 0x1A8):F0})   edge {PmFloat(q, 0x1BC):F1}C/{PmFloat(q, 0x1B8):F0}   hotspot {PmFloat(q, 0x1A4):F1}C/{PmFloat(q, 0x1A0):F0}");
+            sb.AppendLine($"GPU {WindowsGpuTemperature.Read():F0}C (Windows)   table, meaning unknown: 0x1A4={PmFloat(q, 0x1A4):F1} 0x1AC={PmFloat(q, 0x1AC):F0} 0x1BC={PmFloat(q, 0x1BC):F1}");
             sb.AppendLine($"Volt {PmFloat(q, 0x68):F3}V / {PmFloat(q, 0x6C):F3}V   temps? 0x84={PmFloat(q, 0x84):F1} 0x88={PmFloat(q, 0x88):F1} (unconfirmed)");
             return sb.ToString().TrimEnd();
         }
 
         // ---- PM-table sensor overrides (stage 1 of replacing the LHM walk) ----
-        // Confident offsets only: 0x04 STAPM VALUE = live APU package power (same
-        // "SoC total" semantics our CPUWattage already has on Legion devices), and
-        // 0x1A4 GFX temperature (pairs with the 90C limit at 0x1A0). CPU core temp
-        // (0x84 vs 0x88) stays with LHM until a load capture disambiguates them.
-        // Stage 2 - skipping LHM hardware walks outright - follows once the GPU
-        // usage/wattage offsets are identified from load captures.
+        // 0x04 STAPM VALUE = live APU package power (same "SoC total" semantics our
+        // CPUWattage already has on Legion devices) and 0x44 CPU temperature.
         private long pmSensorLastReadTicks;
         // True once a PM-table read has succeeded: PM becomes the SOLE writer for
-        // the sensors it covers. Racing the LHM/ADLX walk lost intermittently -
-        // field 2026-08-03: overlay GPU temp stuck at the ADLX hotspot-limit
-        // constant (99C, the 0x80 table constant) while the PM value was correct.
+        // the sensors it covers, so the LHM walk cannot overwrite them.
         private bool pmSensorsActive;
         public bool PmSensorsActive => pmSensorsActive;
 
@@ -1582,27 +1577,20 @@ namespace XboxGamingBarHelper.Performance
                 // First 56 qwords cover every mapped offset (through 0x1AC).
                 ulong[] q = new ulong[56];
                 if (!ryzenSmuService.TryReadPmTableRaw(q)) return;
-                // Field-validated offsets (Diego's Go 2 vs overlay + idle/load dump
-                // diff, 2026-08-03): 0x04 APU package power, 0x44 CPU temperature
-                // (100C limit at 0x40), 0x1AC GFX clock MHz. GPU temp uses 0x1BC -
-                // the EDGE sensor (own 90C limit at 0x1B8, 48->65C idle->load,
-                // tracks sanely alongside CPU temp). 0x1A4 is the HOTSPOT/junction
-                // sensor (50->86C on the same diff, pins ~98 under load) - real,
-                // but not what users expect as "GPU temp"; shown separately in the
-                // debug snapshot.
+                // 0x04 is the APU package power, 0x44 the CPU temperature (its 100C limit is at 0x40).
+                // GPU values are NOT taken from here: 0x1BC and 0x1A4 were used as GPU temperatures and
+                // 0x1AC as the GPU clock, but compared with the AMD driver and Windows they are not.
+                // 0x1BC reads 47 to 100 while the GPU stays at 63-71C, and 0x1AC passes 10000 "MHz"
+                // under CPU load.
                 float apuPower = PmFloat(q, 0x04);
                 float cpuTemp = PmFloat(q, 0x44);
-                float gfxTemp = PmFloat(q, 0x1BC);
-                float gfxClk = PmFloat(q, 0x1AC);
                 bool any = false;
                 if (apuPower > 0 && apuPower < 200) { CPUWattage.Value = apuPower; any = true; }
                 if (cpuTemp > 5 && cpuTemp < 115) { CPUTemperature.Value = cpuTemp; any = true; }
-                if (gfxTemp > 5 && gfxTemp < 120) { GPUTemperature.Value = gfxTemp; any = true; }
-                if (gfxClk > 100 && gfxClk < 4000) { GPUClock.Value = gfxClk; any = true; }
                 if (any && !pmSensorsActive)
                 {
                     pmSensorsActive = true;
-                    Logger.Info("PM-table sensor overrides ACTIVE: CPU wattage/temp + GPU temp/clock now sourced from the SMU table (LHM/ADLX no longer write these)");
+                    Logger.Info("PM-table sensor overrides ACTIVE: CPU wattage and temperature now come from the SMU table");
                 }
             }
             catch (Exception ex)
@@ -1618,9 +1606,7 @@ namespace XboxGamingBarHelper.Performance
         {
             if (!pmSensorsActive) return false;
             return ReferenceEquals(sensor, CPUWattage)
-                || ReferenceEquals(sensor, CPUTemperature)
-                || ReferenceEquals(sensor, GPUTemperature)
-                || ReferenceEquals(sensor, GPUClock);
+                || ReferenceEquals(sensor, CPUTemperature);
         }
         private bool pmTableTelemetryEnabled;
 
