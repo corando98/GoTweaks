@@ -65,11 +65,10 @@ namespace XboxGamingBarHelper
             public static bool ButtonMappings = false;
         }
 
-        internal static void ApplyProfileSaveFlags(string configJson)
+        private static void ApplyProfileSaveFlags(Dictionary<string, bool> cfg, bool restoring = false)
         {
             try
             {
-                var cfg = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, bool>>(configJson);
                 if (cfg == null) return;
                 // Snapshot the pre-update flags: a flag flipping OFF->ON while a
                 // per-game profile is active must CAPTURE the current live value
@@ -101,9 +100,9 @@ namespace XboxGamingBarHelper
                 if (cfg.TryGetValue("Vibration", out var v16)) ProfileSaveFlagsState.Vibration = v16;
                 if (cfg.TryGetValue("Lighting", out var v17)) ProfileSaveFlagsState.Lighting = v17;
                 if (cfg.TryGetValue("ButtonMappings", out var v18)) ProfileSaveFlagsState.ButtonMappings = v18;
-                CaptureNewlyEnabledFlagsIntoProfile(wasTDP, wasCPUBoost, wasCPUEPP, wasNintendo, wasVibration, wasLighting);
+                if (!restoring) CaptureNewlyEnabledFlagsIntoProfile(wasTDP, wasCPUBoost, wasCPUEPP, wasNintendo, wasVibration, wasLighting);
 
-                Logger.Info("Applied ProfileSaveFlags from widget "
+                Logger.Info("Applied ProfileSaveFlags "
                     + $"(TDP={ProfileSaveFlagsState.TDP}, CPUBoost={ProfileSaveFlagsState.CPUBoost}, "
                     + $"CPUEPP={ProfileSaveFlagsState.CPUEPP}, "
                     + $"AutoTDP={ProfileSaveFlagsState.AutoTDP}, NintendoLayout={ProfileSaveFlagsState.NintendoLayout}, "

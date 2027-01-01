@@ -979,18 +979,18 @@ namespace XboxGamingBarHelper
                 // Legion controller setting handlers.
                 else if (functionValue == (int)Function.ProfileSaveFlags)
                 {
-                    if (request.Content != null)
+                    if (request.Command == Shared.Enums.Command.Set && request.Content != null)
                     {
-                        ApplyProfileSaveFlags(request.Content.ToString());
+                        ApplyProfileSaveFlags(PowerSourceSettings.SaveFlags(request.Content));
                     }
                 }
                 // Per-state TDP / TDPBoost values from the widget. Cached so the helper
                 // can apply them on AC/DC transitions independent of widget lifecycle.
                 else if (functionValue == (int)Function.PowerSourceProfileValues)
                 {
-                    if (request.Content != null)
+                    if (request.Command == Shared.Enums.Command.Set)
                     {
-                        ApplyPowerSourceProfileValues(request.Content.ToString());
+                        ApplyPowerSourceProfileValues(request.Content);
                     }
                 }
                 // Quick Metrics: Enable/disable metrics push timer
