@@ -1208,7 +1208,9 @@ namespace XboxGamingBarHelper.Labs
             switch (direction.ToLower())
             {
                 case "scroll":
-                    // Unified scroll action (direction not available via Raw Input API)
+                    // Legacy directional bindings take priority in the raw input handler.
+                    scrollUpEnabled = false;
+                    scrollDownEnabled = false;
                     scrollEnabled = enabled;
                     scrollActionType = actionType;
                     scrollShortcutKeys = shortcutKeys;
@@ -1278,6 +1280,7 @@ namespace XboxGamingBarHelper.Labs
             // whenever full emulation is off).
             (legionLLongEnabled && legionLLongActionType == LegionButtonAction.XboxGuide) ||
             (legionRLongEnabled && legionRLongActionType == LegionButtonAction.XboxGuide) ||
+            (scrollEnabled && scrollActionType == LegionButtonAction.XboxGuide) ||
             (scrollUpEnabled && scrollUpActionType == LegionButtonAction.XboxGuide) ||
             (scrollDownEnabled && scrollDownActionType == LegionButtonAction.XboxGuide) ||
             (scrollClickEnabled && scrollClickActionType == LegionButtonAction.XboxGuide);

@@ -258,9 +258,7 @@ namespace XboxGamingBar
                 if (actionComboBox == null) return;
 
                 int selection = actionComboBox.SelectedIndex; // 0=Disabled, 1=Xbox Guide, 2=Shortcut, 3=Command, 4=Focus GoTweaks
-                bool enabled = selection != 0;
-                // Convert UI selection to helper action type: 0=Xbox Guide, 1=Shortcut, 2=Command, 3=Focus GoTweaks
-                int actionType = selection == 1 ? 0 : selection == 2 ? 1 : selection == 3 ? 2 : selection == 4 ? 3 : 0;
+                var (binding, enabled, actionType) = ScrollWheelRemap.FromSelection(selection, direction == "Click");
 
                 string shortcutOrCommand = "";
                 if (selection == 2)
@@ -292,7 +290,7 @@ namespace XboxGamingBar
 
                 var request = new Windows.Foundation.Collections.ValueSet();
                 request.Add("Function", (int)Function.Labs_LegionScrollRemap);
-                request.Add("Direction", direction);
+                request.Add("Direction", binding);
                 request.Add("Enabled", enabled);
                 request.Add("Action", actionType);
                 request.Add("Shortcut", shortcutOrCommand);

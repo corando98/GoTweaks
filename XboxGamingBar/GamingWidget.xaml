@@ -9017,7 +9017,7 @@
                                                   Grid.Column="1"
                                                   Style="{StaticResource ModernComboBoxStyle}"
                                                   SelectionChanged="ScrollActionComboBox_SelectionChanged">
-                                            <ComboBoxItem Content="Disabled" IsSelected="True"/>
+                                            <ComboBoxItem Content="Normal scrolling" IsSelected="True"/>
                                             <ComboBoxItem Content="Xbox Guide"/>
                                             <ComboBoxItem Content="Keyboard Shortcut"/>
                                             <ComboBoxItem Content="Run Command"/>
