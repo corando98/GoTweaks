@@ -535,6 +535,9 @@
     <Compile Include="Startup\Program.Exit.cs" />
     <Compile Include="Startup\Program.PackageLifecycle.cs" />
     <Compile Include="Startup\Program.TrayAndSidebar.cs" />
+    <Compile Include="Startup\Program.DesktopProfile.cs" />
+    <Compile Include="Profile\DesktopProfile.cs" />
+    <Compile Include="Settings\DesktopProfileEnabledProperty.cs" />
     <Compile Include="Startup\Program.ProfileHandlers.cs" />
     <Compile Include="Startup\Program.PipeHandlers.cs" />
     <Compile Include="Startup\Program.HibernateTimeout.cs" />

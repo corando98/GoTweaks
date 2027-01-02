@@ -44,6 +44,11 @@ namespace XboxGamingBar.Data
             }
         }
 
+        internal void FlushPowerEdit()
+        {
+            if (hasPendingValue) DebounceTimer_Tick(null, null);
+        }
+
         public void StopDebounceTimer()
         {
             if (debounceTimer == null || !debounceTimer.IsEnabled)
@@ -193,6 +198,13 @@ namespace XboxGamingBar.Data
             var newValue = (int)e.NewValue;
             if (newValue != Value)
             {
+                if (Owner is GamingWidget widget && widget.DesktopEnabled &&
+                    (Function == Function.TDP || Function == Function.CPUEPP))
+                {
+                    SetValueNow(newValue);
+                    return;
+                }
+
                 Logger.Info($"{Function} Slider value changed from {e.OldValue} to {e.NewValue}, debouncing update.");
 
                 // Store the pending value - do NOT update internal value yet

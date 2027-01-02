@@ -210,6 +210,12 @@ namespace XboxGamingBar
                 return;
             }
 
+            if (DesktopEnabled)
+            {
+                SaveCurrentSettingsToProfile(currentProfileName);
+                return;
+            }
+
             if (settingsSaveDebounceTimer == null)
             {
                 settingsSaveDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };

@@ -2225,6 +2225,7 @@ namespace XboxGamingBar
             // Check if the mode change came from helper pipe sync (not user interaction).
             // When true, widget's profile may have stale values - use helper's property values instead.
             bool isHelperModeSync = helperSync || legionPerformanceMode?.IsUpdatingUI == true;
+            if (DesktopActive) isHelperModeSync = true;
 
             // TDP slider, TDP Boost, and AutoTDP should only be enabled in Custom mode
             // Note: TDP slider also requires tdp property to be ready (IsEnabled is set elsewhere too)

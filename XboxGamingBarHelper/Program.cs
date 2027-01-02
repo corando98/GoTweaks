@@ -148,6 +148,7 @@ namespace XboxGamingBarHelper
         /// </summary>
         private static bool IsInProfileSwitchCooldown()
         {
+            if (profileManager?.DesktopActive == true) return false;
             return (DateTime.UtcNow - profileSwitchTime).TotalMilliseconds < PROFILE_SWITCH_COOLDOWN_MS;
         }
 
@@ -1126,6 +1127,8 @@ namespace XboxGamingBarHelper
                         properties.Add(defaultGameProfileManager.ProfileEnabled);
                         properties.Add(defaultGameProfileManager.ForceProfile);
 
+                        if (DesktopEnabled && systemManager.RunningGame.IsValid())
+                            defaultGameProfileManager.CheckRunningGame();
                         Logger.Info("DefaultGameProfileManager properties added to helper");
                     }
 
@@ -1747,6 +1750,8 @@ namespace XboxGamingBarHelper
                 settingsManager.ViiperStickTriggerPreviewEnabled,
                 viiperEmulationManager.StickTriggerLiveSample,
                 // Profile Detection Settings
+                settingsManager.DesktopProfileEnabled,
+                settingsManager.DesktopProfileActive,
                 settingsManager.ProfileMatchByExe,
                 settingsManager.ProfileCustomGamePath,
                 settingsManager.ProfileGamesOnly,
@@ -1937,6 +1942,9 @@ namespace XboxGamingBarHelper
             properties = new HelperProperties(nonNullProperties);
 
             Logger.Info("Initialize callbacks.");
+            settingsManager.DesktopProfileEnabled.PropertyChanged += DesktopOptionChanged;
+            powerManager.OSPowerMode.PropertyChanged += DesktopPowerChanged;
+            rtssManager.FPSLimit.PropertyChanged += DesktopPowerChanged;
             systemManager.RunningGame.PropertyChanged += RunningGame_PropertyChanged;
             systemManager.ResumeFromSleep += SystemManager_ResumeFromSleep;
             systemManager.SuspendingToSleep += SystemManager_SuspendingToSleep;

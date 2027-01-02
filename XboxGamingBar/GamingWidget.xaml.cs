@@ -1662,6 +1662,7 @@ namespace XboxGamingBar
             defaultGameProfileAvailable.SetVisibilityCallback(SetDefaultProfileCardVisibility);
             defaultGameProfileData.SetDataCallback(UpdateDefaultProfileDisplay);
             defaultGameProfileEnabled.BindToggle(DefaultProfileToggle);
+            InitializeDesktopProfile();
             defaultGameProfileEnabled.SetEnabledCallback(OnDefaultProfileEnabledChanged);
 
             // Settings properties
@@ -1772,6 +1773,7 @@ namespace XboxGamingBar
             fpsLimit = new FPSLimitProperty();
 
             // Profile Detection Settings
+            SubscribeDesktopPower();
             profileMatchByExe = new ProfileMatchByExeProperty(ProfileMatchByExeToggle, this);
             profileGamesOnly = new ProfileGamesOnlyProperty(ProfileGamesOnlyToggle, this);
 
@@ -1811,6 +1813,8 @@ namespace XboxGamingBar
 
             var widgetPropsTimer = Stopwatch.StartNew();
             properties = new WidgetProperties(
+                desktopProfileEnabled,
+                desktopProfileActive,
                 osd,
                 tdp,
                 runningGame,
@@ -4224,6 +4228,12 @@ namespace XboxGamingBar
 
         private void UpdateActiveProfileIndicator()
         {
+            if (desktopProfileActive?.Value == true)
+            {
+                ActiveProfileText.Text = "Desktop";
+                UpdateActiveProfileScrollAnimation();
+                return;
+            }
             bool hasGame = HasValidGame(currentGameName);
             bool perGameEnabled = PerGameProfileToggle?.IsOn ?? false;
 
@@ -4958,6 +4968,8 @@ namespace XboxGamingBar
                     Logger.Warn("[PIPE] No values from the helper - leaving profiles unchanged");
                     return;
                 }
+                if (DesktopEnabled || DesktopActive)
+                    await Dispatcher.RunAsync(CoreDispatcherPriority.Normal, FinishDesktopSync);
                 Logger.Info("Property sync via pipe completed successfully.");
 
                 RegisterChillFPSHandlers();

@@ -46,6 +46,7 @@ namespace XboxGamingBar
 
         private void SwitchProfile()
         {
+            if (DesktopActive) return;
             string targetProfile = GetTargetProfileName();
 
             if (targetProfile != currentProfileName)
@@ -147,6 +148,7 @@ namespace XboxGamingBar
 
         private void SaveCurrentSettingsToProfile(string profileName, bool modeSelected = false)
         {
+            if (DesktopActive) return;
             // Guard against null profile name during XAML initialization
             if (string.IsNullOrEmpty(profileName))
             {
@@ -374,6 +376,8 @@ namespace XboxGamingBar
 
         private void LoadProfileSettings(string profileName, bool isExplicitSwitch = false)
         {
+            if (DesktopActive) return;
+            if (DesktopEnabled && defaultGameProfileEnabled?.Value == true) return;
             if (isLoadingProfile) return;
             isLoadingProfile = true;
             profileSwitchEpoch++; // Invalidate any deferred PropertyChanged callbacks queued before this switch
@@ -706,6 +710,7 @@ namespace XboxGamingBar
                                 _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, async () =>
                                 {
                                     await Task.Delay(500); // Allow mode change to propagate to helper
+                                    if (DesktopActive || (DesktopEnabled && (profileName != currentProfileName || defaultGameProfileEnabled?.Value == true))) return;
                                     // Send deferred TDP-related settings
                                     if (TDPBoostToggle != null)
                                     {
@@ -759,6 +764,7 @@ namespace XboxGamingBar
                                     _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, async () =>
                                     {
                                         await Task.Delay(500); // Allow mode change to propagate to helper
+                                        if (DesktopActive || (DesktopEnabled && (profileName != currentProfileName || defaultGameProfileEnabled?.Value == true))) return;
                                         // Send deferred TDP-related settings
                                         if (TDPBoostToggle != null)
                                         {
@@ -1016,6 +1022,7 @@ namespace XboxGamingBar
 
         private PerformanceProfile GetProfile(string profileName)
         {
+            if (DesktopActive) return null;
             // Never return a game profile for invalid game names (case-insensitive check)
             if (profileName.IndexOf("No game detected", StringComparison.OrdinalIgnoreCase) >= 0)
             {

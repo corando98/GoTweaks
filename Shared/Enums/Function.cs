@@ -625,5 +625,7 @@
         PawnIOGetPmSnapshot,        // request/response - formatted live PM-table readout for the debug panel
         LegionAutoOffWhenDocked,
         LegionAutoOffWhenUndocked,
+        DesktopProfileEnabled,
+        DesktopProfileActive,
     }
 }

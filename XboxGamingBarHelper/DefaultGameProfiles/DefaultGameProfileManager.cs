@@ -160,6 +160,16 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
         /// <summary>
         /// Called when the running game changes.
         /// </summary>
+        internal void CheckRunningGame()
+        {
+            OnRunningGameChanged(this, new PropertyChangedEventArgs(nameof(_systemManager.RunningGame)));
+        }
+
+        internal void LeaveGame()
+        {
+            if (_currentProfile.HasValue || _isApplied) ClearCurrentProfile();
+        }
+
         private void OnRunningGameChanged(object sender, PropertyChangedEventArgs e)
         {
             var runningGame = _systemManager.RunningGame.Value;
@@ -347,6 +357,10 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
             _lastKnownPowerState = isOnBattery;
             _lastPowerStateChangeTime = now;
 
+            if (Program.DesktopEnabled && _profileManager != null &&
+                _profileManager.TryGetProfile(_systemManager.RunningGame.GameId, out var game) && game.Use)
+                return;
+
             var userPref = GetUserPreference();
 
             // Use saved preference if available, otherwise use default auto-enable logic
@@ -480,6 +494,7 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
             {
                 // Save current state before applying default profile
                 SaveCurrentState();
+                if (Program.DesktopEnabled) _performanceManager.IsAutoTDPActive = false;
 
                 // On Legion devices, switch to Custom TDP mode (255) to allow direct TDP control
                 if (_legionManager != null && _legionManager.LegionGoDetected.Value)
@@ -495,6 +510,8 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
                     // Wait for mode change to propagate before setting TDP
                     // This ensures any mode-change handlers complete first
                     await Task.Delay(200);
+                    if (Program.DesktopEnabled && (!_isApplied || !_currentProfile.HasValue ||
+                        _currentProfile.Value.GameName != profile.GameName)) return;
                 }
 
                 // Apply TDP (set twice to ensure it takes effect after any mode-change handlers)
@@ -508,6 +525,8 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
 
                     // Set again after a short delay to override any competing updates
                     await Task.Delay(100);
+                    if (Program.DesktopEnabled && (!_isApplied || !_currentProfile.HasValue ||
+                        _currentProfile.Value.GameName != profile.GameName)) return;
                     _performanceManager.TDP.ForceSetValue(profile.TDP);
                     Logger.Info($"TDP confirmed at {profile.TDP}W");
                 }
@@ -651,6 +670,7 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
             {
                 Logger.Debug("DefaultGameProfileManager: Resyncing current state - no profile available");
                 ProfileAvailable.ForceSetValue(false);
+                if (Program.DesktopEnabled) ProfileEnabled.ForceSetValue(false);
             }
         }
 
@@ -668,6 +688,13 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
             _currentGamePath = null;
             _isApplied = false;
 
+            if (Program.DesktopEnabled)
+            {
+                ProfileAvailable.SetValueNow(false);
+                ProfileData.SetValueNow("");
+                ProfileEnabled.SetValueNow(false);
+                return;
+            }
             ProfileAvailable.SetValue(false);
             ProfileData.SetValue("");
             ProfileEnabled.SetValue(false);

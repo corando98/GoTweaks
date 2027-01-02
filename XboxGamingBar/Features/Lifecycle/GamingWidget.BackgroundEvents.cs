@@ -143,6 +143,11 @@ namespace XboxGamingBar
                 {
                     try
                     {
+                        if (DesktopActive)
+                        {
+                            FinishDesktopSync();
+                            return;
+                        }
                         // Skip reloading profile settings if Default Game Profile is active
                         // The Default Game Profile settings are already applied and should not be overwritten
                         if (defaultGameProfileEnabled?.Value == true)
