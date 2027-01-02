@@ -5,27 +5,13 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using Microsoft.Win32.SafeHandles;
 using NLog;
+using LegionButtonAction = Shared.Data.LegionButtonAction;
+using LegionButtonRemap = Shared.Data.LegionButtonRemap;
 using Windows.Storage;
 using XboxGamingBarHelper.ControllerEmulation;
 
 namespace XboxGamingBarHelper.Labs
 {
-    /// <summary>
-    /// Action type for Legion button remap.
-    /// </summary>
-    internal enum LegionButtonAction
-    {
-        XboxGuide = 0,
-        KeyboardShortcut = 1,
-        RunCommand = 2,
-        FocusGoTweaks = 3,
-        // System entries (field request): fired via static hooks set by Program.Labs
-        // at monitor init - the monitor has no direct reference to the hotkey layer.
-        ToggleDesktopControls = 4,
-        TouchKeyboard = 5,
-        ToggleControllerEmulation = 6,
-    }
-
     /// <summary>
     /// Unified monitor for Legion Go controller HID input.
     /// Monitors both Legion L and Legion R button presses and controller battery status.
@@ -161,7 +147,7 @@ namespace XboxGamingBarHelper.Labs
         // Long-press variants (field request). When a long-press action is configured
         // for a button, the short action is DEFERRED to release: a release before the
         // threshold fires the short action as a tap (press+release burst), holding past
-        // the threshold fires the long action once and swallows the release. When no
+        // the threshold fires once. Guide stays down until release. When no
         // long action is configured, dispatch is unchanged (short fires on the press
         // edge, so Xbox Guide hold-while-held semantics are preserved).
         // Threshold is deliberately far below the firmware's 5-second hold, which
@@ -188,6 +174,9 @@ namespace XboxGamingBarHelper.Labs
         private DateTime legionRPressStartUtc;
         private bool legionLLongFired;
         private bool legionRLongFired;
+        // Remember the press even if a binding changes before the release edge.
+        private bool legionLGuideDown;
+        private bool legionRGuideDown;
 
         // Configuration for Scroll Wheel (unified scroll + click)
         // Note: Raw Input API can't distinguish scroll up/down, so we have unified "scroll" action
@@ -709,7 +698,7 @@ namespace XboxGamingBarHelper.Labs
             return vid == LEGION_TABLET_VID && LEGION_GO2_TABLET_PIDS.Contains(pid);
         }
 
-        private static bool IsLegionGoSControllerVidPid(ushort vid, ushort pid)
+        internal static bool IsLegionGoSControllerVidPid(ushort vid, ushort pid)
         {
             return vid == LEGION_GOS_VID && LEGION_GOS_PIDS.Contains(pid);
         }
@@ -1158,7 +1147,7 @@ namespace XboxGamingBarHelper.Labs
             string actionName = actionType == LegionButtonAction.XboxGuide ? "Xbox Guide" :
                                actionType == LegionButtonAction.KeyboardShortcut ? $"Shortcut: {shortcutKeys}" :
                                actionType == LegionButtonAction.RunCommand ? $"Command: {commandPath}" :
-                               "Focus GoTweaks";
+                               actionType.ToString();
             Logger.Info($"LegionButtonMonitor: Configured {buttonName} - Enabled: {enabled}, Action: {actionName}");
 
             // Notify so VIIPER can spin up / tear down its guide-only pad when the
@@ -1300,13 +1289,13 @@ namespace XboxGamingBarHelper.Labs
         /// virtual pad (sole owner of the Guide route since the ViGEm retirement).
         /// </summary>
         public bool HasGuideActionConfigured =>
-            (legionLEnabled && legionLActionType == LegionButtonAction.XboxGuide) ||
-            (legionREnabled && legionRActionType == LegionButtonAction.XboxGuide) ||
+            (legionLEnabled && LegionButtonRemap.IsGuide(legionLActionType)) ||
+            (legionREnabled && LegionButtonRemap.IsGuide(legionRActionType)) ||
             // Long-press bindings can route to Guide too — without these terms a
             // hold=Guide mapping never spins up the guide-only pad (dead binding
             // whenever full emulation is off).
-            (legionLLongEnabled && legionLLongActionType == LegionButtonAction.XboxGuide) ||
-            (legionRLongEnabled && legionRLongActionType == LegionButtonAction.XboxGuide) ||
+            (legionLLongEnabled && LegionButtonRemap.IsGuide(legionLLongActionType)) ||
+            (legionRLongEnabled && LegionButtonRemap.IsGuide(legionRLongActionType)) ||
             (scrollEnabled && scrollActionType == LegionButtonAction.XboxGuide) ||
             (scrollUpEnabled && scrollUpActionType == LegionButtonAction.XboxGuide) ||
             (scrollDownEnabled && scrollDownActionType == LegionButtonAction.XboxGuide) ||
@@ -3099,6 +3088,7 @@ namespace XboxGamingBarHelper.Labs
                         // stays false after Close(), so it must be checked explicitly).
                         if (hidHandle == null || hidHandle.IsInvalid || hidHandle.IsClosed)
                         {
+                            ReleaseHeldGuide();
                             if (hidHandle != null) { hidHandle = null; }
                             _readStep = "reconnect";
                             if (TryReconnect())
@@ -3527,7 +3517,7 @@ namespace XboxGamingBarHelper.Labs
                                 }
 
                                 // Process Legion L button if configured (short OR long action)
-                                if (legionLEnabled || legionLLongEnabled)
+                                if (legionLEnabled || legionLLongEnabled || legionLGuideDown)
                                 {
                                     if (TryCommitDebouncedButtonState(reportUtc,
                                         legionLRawPressed,
@@ -3548,7 +3538,7 @@ namespace XboxGamingBarHelper.Labs
                                 }
 
                                 // Process Legion R button if configured (short OR long action)
-                                if (legionREnabled || legionRLongEnabled)
+                                if (legionREnabled || legionRLongEnabled || legionRGuideDown)
                                 {
                                     if (TryCommitDebouncedButtonState(reportUtc,
                                         legionRRawPressed,
@@ -3630,6 +3620,7 @@ namespace XboxGamingBarHelper.Labs
             }
             finally
             {
+                ReleaseHeldGuide();
                 Logger.Info("LegionButtonMonitor: Monitor loop exiting, closing event handle and freeing buffer");
                 CloseHandle(eventHandle);
                 if (bufferHandle.IsAllocated)
@@ -4335,7 +4326,7 @@ namespace XboxGamingBarHelper.Labs
         /// short action fires on the press edge exactly as before (preserving Xbox
         /// Guide hold-while-held semantics). With a long action configured, the short
         /// action is deferred: release before the threshold = tap (press+release
-        /// burst), hold past the threshold = long action once, release swallowed.
+        /// burst). A long Guide action stays down until the release edge.
         /// </summary>
         private void HandleLegionButtonEdgeWithLongPress(bool isLegionL, bool pressed, DateTime reportUtc)
         {
@@ -4343,12 +4334,26 @@ namespace XboxGamingBarHelper.Labs
             bool shortEnabled = isLegionL ? legionLEnabled : legionREnabled;
             string name = isLegionL ? "Legion L" : "Legion R";
 
+            if (!pressed && (isLegionL ? legionLGuideDown : legionRGuideDown))
+            {
+                if (isLegionL) { legionLGuideDown = false; legionLHeld = false; }
+                else { legionRGuideDown = false; legionRHeld = false; }
+                if (!legionLGuideDown && !legionRGuideDown)
+                    ProcessButtonAction(name, false, LegionButtonAction.XboxGuide, "", "");
+                return;
+            }
+
             if (!longEnabled)
             {
                 if (shortEnabled)
                 {
-                    if (isLegionL) ProcessButtonAction(name, pressed, legionLActionType, legionLShortcutKeys, legionLCommandPath);
-                    else ProcessButtonAction(name, pressed, legionRActionType, legionRShortcutKeys, legionRCommandPath);
+                    var action = isLegionL ? legionLActionType : legionRActionType;
+                    if (pressed && LegionButtonRemap.IsGuide(action))
+                    {
+                        if (isLegionL) legionLGuideDown = true; else legionRGuideDown = true;
+                    }
+                    if (isLegionL) ProcessButtonAction(name, pressed, action, legionLShortcutKeys, legionLCommandPath);
+                    else ProcessButtonAction(name, pressed, action, legionRShortcutKeys, legionRCommandPath);
                 }
                 return;
             }
@@ -4383,6 +4388,13 @@ namespace XboxGamingBarHelper.Labs
             }
         }
 
+        private void ReleaseHeldGuide()
+        {
+            if (!legionLGuideDown && !legionRGuideDown) return;
+            legionLGuideDown = legionRGuideDown = false;
+            ProcessButtonAction("Legion disconnect", false, LegionButtonAction.XboxGuide, "", "");
+        }
+
         private void CheckLegionLongPressTimeouts(DateTime now)
         {
             if (legionLHeld && legionLLongEnabled && !legionLLongFired &&
@@ -4393,8 +4405,11 @@ namespace XboxGamingBarHelper.Labs
                 try { Program.goTweaksHapticManager?.PlayConfirmationPulse(); } catch { }
                 try
                 {
-                    ProcessButtonAction("Legion L (long)", true, legionLLongActionType, legionLLongShortcutKeys, legionLLongCommandPath);
-                    ProcessButtonAction("Legion L (long)", false, legionLLongActionType, legionLLongShortcutKeys, legionLLongCommandPath);
+                    var action = legionLLongActionType;
+                    legionLGuideDown = LegionButtonRemap.IsGuide(action);
+                    ProcessButtonAction("Legion L (long)", true, action, legionLLongShortcutKeys, legionLLongCommandPath);
+                    if (!legionLGuideDown)
+                        ProcessButtonAction("Legion L (long)", false, action, legionLLongShortcutKeys, legionLLongCommandPath);
                 }
                 catch (Exception ex) { Logger.Error($"Legion L long-press action exception: {ex.Message}"); }
             }
@@ -4406,8 +4421,11 @@ namespace XboxGamingBarHelper.Labs
                 try { Program.goTweaksHapticManager?.PlayConfirmationPulse(); } catch { }
                 try
                 {
-                    ProcessButtonAction("Legion R (long)", true, legionRLongActionType, legionRLongShortcutKeys, legionRLongCommandPath);
-                    ProcessButtonAction("Legion R (long)", false, legionRLongActionType, legionRLongShortcutKeys, legionRLongCommandPath);
+                    var action = legionRLongActionType;
+                    legionRGuideDown = LegionButtonRemap.IsGuide(action);
+                    ProcessButtonAction("Legion R (long)", true, action, legionRLongShortcutKeys, legionRLongCommandPath);
+                    if (!legionRGuideDown)
+                        ProcessButtonAction("Legion R (long)", false, action, legionRLongShortcutKeys, legionRLongCommandPath);
                 }
                 catch (Exception ex) { Logger.Error($"Legion R long-press action exception: {ex.Message}"); }
             }
@@ -4432,12 +4450,13 @@ namespace XboxGamingBarHelper.Labs
                 // Button pressed - perform the configured action
                 switch (actionType)
                 {
+                    case LegionButtonAction.XboxButton:
                     case LegionButtonAction.XboxGuide:
                         // VIIPER backend intercept: when the VIIPER forwarder is active, route
                         // the press through its Guide-button mode (Native → emulated Guide press
                         // held while physically held, GameBar → Win+G). Skip the legacy ViGEm
                         // path when VIIPER consumes it.
-                        if (XboxGamingBarHelper.ControllerEmulation.Viiper.ViiperInputForwarder.TryHandleGuideButtonFromLabs(true))
+                        if (XboxGamingBarHelper.ControllerEmulation.Viiper.ViiperInputForwarder.TryHandleGuideButtonFromLabs(true, actionType == LegionButtonAction.XboxButton))
                         {
                             Logger.Info($"LegionButtonMonitor: Routed XboxGuide press to VIIPER backend for {buttonName}");
                             break;
@@ -4536,7 +4555,7 @@ namespace XboxGamingBarHelper.Labs
             else
             {
                 // Button released - only release Xbox Guide if that's the action
-                if (actionType == LegionButtonAction.XboxGuide)
+                if (LegionButtonRemap.IsGuide(actionType))
                 {
                     // Release clears EVERY tier, not first-accept-wins like the press path.
                     // The press can latch in one tier (e.g. the forwarder's labsGuideHeld)

@@ -8183,6 +8183,7 @@
                                             <ComboBoxItem Content="Desktop Controls"/>
                                             <ComboBoxItem Content="Touch Keyboard"/>
                                             <ComboBoxItem Content="Toggle Controller Emu"/>
+                                            <ComboBoxItem Content="Xbox Button"/>
                                         </ComboBox>
                                     </Grid>
 
@@ -8231,6 +8232,7 @@
                                             <ComboBoxItem Content="Desktop Controls"/>
                                             <ComboBoxItem Content="Touch Keyboard"/>
                                             <ComboBoxItem Content="Toggle Controller Emu"/>
+                                            <ComboBoxItem Content="Xbox Button"/>
                                         </ComboBox>
                                     </Grid>
                                     <StackPanel x:Name="LegionLLongShortcutPanel" Margin="0,8,0,0" HorizontalAlignment="Right" Visibility="Collapsed">
@@ -8278,6 +8280,7 @@
                                             <ComboBoxItem Content="Desktop Controls"/>
                                             <ComboBoxItem Content="Touch Keyboard"/>
                                             <ComboBoxItem Content="Toggle Controller Emu"/>
+                                            <ComboBoxItem Content="Xbox Button"/>
                                         </ComboBox>
                                     </Grid>
 
@@ -8326,6 +8329,7 @@
                                             <ComboBoxItem Content="Desktop Controls"/>
                                             <ComboBoxItem Content="Touch Keyboard"/>
                                             <ComboBoxItem Content="Toggle Controller Emu"/>
+                                            <ComboBoxItem Content="Xbox Button"/>
                                         </ComboBox>
                                     </Grid>
                                     <StackPanel x:Name="LegionRLongShortcutPanel" Margin="0,8,0,0" HorizontalAlignment="Right" Visibility="Collapsed">

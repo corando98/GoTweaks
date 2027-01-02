@@ -270,7 +270,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
         // state explicitly. The wire builders OR Guide into the buttons while the physical
         // button is held. A short minimum-hold covers press/release callbacks that don't
         // fire in strict order (e.g. ultra-short taps).
-        private bool labsGuideHeld;
+        private volatile bool labsGuideHeld;
         private long labsGuideMinReleaseTicks;
         private const int LabsGuideMinHoldMilliseconds = 60;
 
@@ -1432,12 +1432,12 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
             return instance != null && instance.running;
         }
 
-        public static bool TryHandleGuideButtonFromLabs(bool pressed)
+        public static bool TryHandleGuideButtonFromLabs(bool pressed, bool xboxButton = false)
         {
             var instance = activeInstance;
             if (instance == null || !instance.running) return false;
 
-            if (instance.guideMode == ViiperGuideButtonMode.Native)
+            if (!pressed || xboxButton || instance.guideMode == ViiperGuideButtonMode.Native)
             {
                 if (pressed)
                 {
@@ -1456,7 +1456,6 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
 
             if (instance.guideMode == ViiperGuideButtonMode.GameBar)
             {
-                if (!pressed) return true; // consume release, nothing to do
                 long now = DateTime.UtcNow.Ticks;
                 if ((now - instance.lastGuideShortcutTicks) >= GuideShortcutMinIntervalTicks)
                 {
@@ -1727,6 +1726,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
             using var sensors = (IDisposable)subscription;
             var xiState = new ViiperXInputState();
             uint lastPacket = unchecked((uint)-1);
+            bool lastLabsGuide = false;
             long lastLegionTicks = 0;
             int errorCount = 0;
             bool xinputLossNeutralized = false; // one neutral frame per device loss
@@ -1947,7 +1947,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                         {
                             gp.Buttons &= unchecked((ushort)~ViiperXInput.Guide);
                         }
-                        else if (IsGuideHoldActive())
+                        if (IsGuideHoldActive())
                         {
                             gp.Buttons |= ViiperXInput.Guide;
                         }
@@ -2021,7 +2021,9 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                         errorCount = 0;
                         xinputLossNeutralized = false;
 
-                        if (xiState.PacketNumber == lastPacket)
+                        // A Labs Guide edge does not change the physical packet number.
+                        bool labsGuide = IsGuideHoldActive();
+                        if (xiState.PacketNumber == lastPacket && labsGuide == lastLabsGuide)
                         {
                             statsXInputStalePackets++;
                             // Idle downshift: after ~1s with no fresh packet, halve
@@ -2036,6 +2038,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                         }
                         xinputIdleStreak = 0;
                         lastPacket = xiState.PacketNumber;
+                        lastLabsGuide = labsGuide;
                         statsXInputFreshPackets++;
                         currentAuxButtons = 0;  // XInput has no Legion aux buttons.
                         currentTouchActive = false;
@@ -2049,7 +2052,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                         {
                             gp.Buttons &= unchecked((ushort)~ViiperXInput.Guide);
                         }
-                        else if (IsGuideHoldActive())
+                        if (labsGuide)
                         {
                             gp.Buttons |= ViiperXInput.Guide;
                         }
@@ -2563,9 +2566,9 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
         // Wire format builders (ported from ViiperController reference impl)
         // -------------------------------------------------------------------
 
-        private static byte[] BuildXbox360Input(ViiperXInputGamepad gp)
+        internal static byte[] BuildXbox360Input(ViiperXInputGamepad gp, byte[] data = null)
         {
-            var data = new byte[20];
+            data ??= new byte[20];
             WriteU32(data, 0, gp.Buttons);
             data[4] = gp.LeftTrigger;
             data[5] = gp.RightTrigger;
