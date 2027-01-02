@@ -1422,6 +1422,7 @@ namespace XboxGamingBarHelper
             var wave3Timer = System.Diagnostics.Stopwatch.StartNew();
             Logger.Info("Wave 3: AutoTDPManager");
             autoTDPManager = new AutoTDPManager(performanceManager, systemManager);
+            autoTDPManager.DefaultProfileControlsTdp = () => defaultGameProfileManager?.ControlsTdp == true;
             wave3Timer.Stop();
             Logger.Info($"[TIMING] Wave 3: {wave3Timer.ElapsedMilliseconds}ms");
 

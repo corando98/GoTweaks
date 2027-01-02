@@ -1743,6 +1743,11 @@ namespace XboxGamingBarHelper
                     // Skip helper-managed properties that are resynced separately
                     if (helperManagedProperties.Contains(func))
                     {
+                        // The manager initializes in the background and may miss the first resync.
+                        if (func == Shared.Enums.Function.DefaultGameProfileEnabled && defaultGameProfileManager == null)
+                        {
+                            batchData[funcId.ToString()] = new { Content = false, UpdatedTime = 0L };
+                        }
                         Logger.Debug($"BatchGet: Skipping {func} - managed by ResyncCurrentState");
                         continue;
                     }

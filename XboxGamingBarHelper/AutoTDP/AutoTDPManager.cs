@@ -38,6 +38,7 @@ namespace XboxGamingBarHelper.AutoTDP
         // Properties
         private readonly AutoTDPEnabledProperty enabled;
         public AutoTDPEnabledProperty Enabled => enabled;
+        public Func<bool> DefaultProfileControlsTdp { get; set; }
 
         private readonly AutoTDPTargetFPSProperty targetFPS;
         public AutoTDPTargetFPSProperty TargetFPS => targetFPS;
@@ -551,13 +552,14 @@ namespace XboxGamingBarHelper.AutoTDP
 
             // Pause before applying learned wattage or restoring limits on focus loss.
             // The firmware owns preset limits. Keep the preference for a return to Custom.
-            if (!performanceManager.IsInCustomMode)
+            bool fixedTdp = DefaultProfileControlsTdp?.Invoke() == true;
+            if (fixedTdp || !performanceManager.IsInCustomMode)
             {
                 wasActivelyManaging = false;
                 hasAppliedLearnedTDP = false;
                 performanceManager.IsAutoTDPActive = false;
                 ResetState();
-                StatusText = "Not in Custom mode";
+                StatusText = fixedTdp ? "Default game profile" : "Not in Custom mode";
                 TrendText = "";
                 return;
             }

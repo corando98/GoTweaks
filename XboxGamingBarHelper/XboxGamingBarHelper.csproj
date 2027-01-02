@@ -704,6 +704,7 @@
     <Compile Include="DefaultGameProfiles\BundledProfileExporter.cs" />
     <Compile Include="DefaultGameProfiles\DefaultGameProfileService.cs" />
     <Compile Include="DefaultGameProfiles\DefaultGameProfileProperties.cs" />
+    <Compile Include="DefaultGameProfiles\DefaultGameProfileRules.cs" />
     <Compile Include="DefaultGameProfiles\DefaultGameProfileManager.cs" />
     <Compile Include="Labs\SteamForeground.cs" />
     <Compile Include="ControllerEmulation\Viiper\GuideHold.cs" />

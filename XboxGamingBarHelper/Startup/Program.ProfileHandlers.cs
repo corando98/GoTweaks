@@ -745,7 +745,7 @@ namespace XboxGamingBarHelper
                     if (defaultGameProfileManager != null && defaultGameProfileManager.ProfileEnabled.Value)
                     {
                         Logger.Info("Disabling DefaultGameProfile since per-game profile is now enabled");
-                        defaultGameProfileManager.ProfileEnabled.SetValue(false);
+                        defaultGameProfileManager.ProfileEnabled.SetValueNow(false);
                     }
 
                     // Apply saved LegionPerformanceMode from game profile, or default to Custom (255) for new profiles.

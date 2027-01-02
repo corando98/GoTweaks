@@ -390,26 +390,6 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
         }
 
         /// <summary>
-        /// Determines if default profile should be auto-enabled based on power state and user preference.
-        /// </summary>
-        /// <param name="userPreference">User's explicit preference: true=enabled, false=disabled, null=use default</param>
-        /// <param name="isOnBattery">Whether device is currently on battery power</param>
-        /// <returns>True if default profile should be enabled</returns>
-        public bool ShouldAutoEnable(bool? userPreference, bool isOnBattery)
-        {
-            // User has explicitly set preference - respect it
-            if (userPreference.HasValue)
-            {
-                Logger.Debug($"Using user preference for default profile: {userPreference.Value}");
-                return userPreference.Value;
-            }
-
-            // Default: disabled on both AC and DC until user explicitly enables it
-            Logger.Debug($"No user preference set, defaulting to disabled (isOnBattery={isOnBattery})");
-            return false;
-        }
-
-        /// <summary>
         /// Gets all profile keys (exe names) that have default profiles.
         /// For debugging purposes.
         /// </summary>
