@@ -704,6 +704,9 @@
     <Compile Include="DefaultGameProfiles\DefaultGameProfileService.cs" />
     <Compile Include="DefaultGameProfiles\DefaultGameProfileProperties.cs" />
     <Compile Include="DefaultGameProfiles\DefaultGameProfileManager.cs" />
+    <Compile Include="Labs\SteamForeground.cs" />
+    <Compile Include="ControllerEmulation\Viiper\GuideHold.cs" />
+    <Compile Include="Labs\SteamProcessTree.cs" />
     <Compile Include="Labs\LegionSensorDemand.cs" />
     <Compile Include="Labs\LegionButtonMonitor.cs" />
     <Compile Include="Labs\LegionInputButtons.cs" />

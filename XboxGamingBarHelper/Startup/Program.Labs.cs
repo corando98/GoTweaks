@@ -1009,10 +1009,10 @@ namespace XboxGamingBarHelper
                 Logger.Info($"Labs: Read LegionR_Action={rAction} (found={rFound}), Shortcut='{rShortcut}', Command='{rCommand}'");
 
                 // Apply Legion L settings (always configure, even when disabled, to clear any stale state)
-                if (lAction > 0)
+                var lActionBinding = LegionButtonRemap.FromSelection(lAction);
+                if (lActionBinding.Enabled)
                 {
-                    // Map action index to actionType: 1=Xbox Guide(0), 2=Shortcut(1), 3=Command(2), 4=FocusGoTweaks(3)
-                    int actionType = lAction - 1;
+                    int actionType = lActionBinding.Action;
                     string shortcutOrCommand = actionType == 1 ? lShortcut : (actionType == 2 ? lCommand : "");
                     bool success = ConfigureLegionButtonRemap("L", true, actionType, shortcutOrCommand);
                     Logger.Info($"Labs: Loaded Legion L remap from settings - Action={lAction}, Success={success}");
@@ -1024,9 +1024,10 @@ namespace XboxGamingBarHelper
                 }
 
                 // Apply Legion R settings (always configure, even when disabled, to clear any stale state)
-                if (rAction > 0)
+                var rActionBinding = LegionButtonRemap.FromSelection(rAction);
+                if (rActionBinding.Enabled)
                 {
-                    int actionType = rAction - 1;
+                    int actionType = rActionBinding.Action;
                     string shortcutOrCommand = actionType == 1 ? rShortcut : (actionType == 2 ? rCommand : "");
                     bool success = ConfigureLegionButtonRemap("R", true, actionType, shortcutOrCommand);
                     Logger.Info($"Labs: Loaded Legion R remap from settings - Action={rAction}, Success={success}");
@@ -1050,9 +1051,10 @@ namespace XboxGamingBarHelper
                     if (Settings.LocalSettingsHelper.TryGetValue<string>($"Legion{side}_LongShortcut", out var lsv)) longShortcut = lsv;
                     if (Settings.LocalSettingsHelper.TryGetValue<string>($"Legion{side}_LongCommand", out var lcv)) longCommand = lcv;
 
-                    if (longAction > 0)
+                    var longActionBinding = LegionButtonRemap.FromSelection(longAction);
+                    if (longActionBinding.Enabled)
                     {
-                        int actionType = longAction - 1;
+                        int actionType = longActionBinding.Action;
                         string shortcutOrCommand = actionType == 1 ? longShortcut : (actionType == 2 ? longCommand : "");
                         legionButtonMonitor?.ConfigureButtonLongPress(side, true, actionType, shortcutOrCommand);
                         Logger.Info($"Labs: Loaded Legion {side} LONG-press remap - Action={longAction}");
@@ -1196,7 +1198,7 @@ namespace XboxGamingBarHelper
                                        actionType == 0 ? "Xbox Guide" :
                                        actionType == 1 ? $"Shortcut: {shortcutOrCommand}" :
                                        actionType == 2 ? $"Command: {shortcutOrCommand}" :
-                                       "Focus GoTweaks";
+                                       ((LegionButtonAction)actionType).ToString();
                     Logger.Info($"Labs: Legion {button} button configured -> {actionName}");
                     return true;
                 }

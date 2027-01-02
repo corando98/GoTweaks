@@ -1,8 +1,10 @@
 ﻿using System;
+using System.Threading.Tasks;
 using NLog;
 using Shared.Data;
 using XboxGamingBarHelper.Core;
 using XboxGamingBarHelper.Devices.Libraries.Legion;
+using XboxGamingBarHelper.Labs;
 using XboxGamingBarHelper.Settings;
 
 namespace XboxGamingBarHelper.ControllerEmulation.Viiper
@@ -51,7 +53,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
         // submits a 20-byte xbox360 input frame with the Guide bit toggled.
         private bool guideOnlyMode;
         private readonly byte[] guideOnlyBuffer = new byte[20];
-        private const ushort XInputGuideBit = 0x0400;
+        private readonly GuideHold guideHold = new GuideHold();
         private static ViiperEmulationManager activeInstance;
 
         // Rumble-forwarding state for guide-only mode. CE master is OFF in this mode
@@ -391,57 +393,96 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
         /// press/release. Returns true only when guide-only mode is currently active
         /// (full CE path owns Guide through ViiperInputForwarder.TryHandleGuideButtonFromLabs).
         /// </summary>
-        // Minimum time the Guide bit stays latched on the virtual pad. A "tap" from the
-        // Legion-button long-press mechanism fires press+release back-to-back (microseconds
-        // apart); without a floor, Windows/XInput never polls the pad while the bit is set,
-        // so the Guide press is invisible - "Guide works only when Legion L hold is
-        // Disabled" (field-diagnosed 2026-07-23). 90ms comfortably spans a 60Hz+ poll.
-        private const int GuideOnlyMinHoldMs = 90;
-        private long _guideOnlyPressTicks;
-        private int _guideOnlyReleaseScheduled;
-
         public static bool TrySetGuideFromLabs(bool pressed)
         {
             var inst = activeInstance;
-            if (inst == null || !inst.guideOnlyMode || inst.activeDeviceId == 0) return false;
+            if (inst == null) return false;
+            lock (inst.guideHold)
+            {
+                if (!inst.guideOnlyMode || inst.activeDeviceId == 0 || closed) return false;
+                return inst.SetGuide(pressed);
+            }
+        }
 
+        // All submits and invalidations share guideHold. An old worker or delayed tap
+        // release must never write into a later press, including on a replacement pad.
+        private bool SetGuide(bool pressed)
+        {
             if (pressed)
             {
-                inst._guideOnlyPressTicks = DateTime.UtcNow.Ticks;
-                return inst.SubmitGuideOnlyFrame(true);
+                int generation = guideHold.Press(Environment.TickCount);
+                if (!SubmitGuideOnlyFrame(true))
+                {
+                    guideHold.Cancel();
+                    return false;
+                }
+                IntPtr window = SteamForeground.GetForegroundWindow();
+                _ = Task.Run(() => WatchGuideAsync(generation, window));
+                return true;
             }
 
-            // Release: honor the minimum hold so a fast tap-burst still registers.
-            long heldMs = (DateTime.UtcNow.Ticks - inst._guideOnlyPressTicks) / TimeSpan.TicksPerMillisecond;
-            if (heldMs >= GuideOnlyMinHoldMs)
-            {
-                return inst.SubmitGuideOnlyFrame(false);
-            }
-            // Defer the release on a background thread; coalesce concurrent taps.
-            if (System.Threading.Interlocked.Exchange(ref inst._guideOnlyReleaseScheduled, 1) == 0)
-            {
-                int wait = (int)(GuideOnlyMinHoldMs - heldMs);
-                System.Threading.Tasks.Task.Run(async () =>
-                {
-                    try { await System.Threading.Tasks.Task.Delay(wait); inst.SubmitGuideOnlyFrame(false); }
-                    catch (Exception ex) { Logger.Warn($"guide-only deferred release threw: {ex.Message}"); }
-                    finally { System.Threading.Interlocked.Exchange(ref inst._guideOnlyReleaseScheduled, 0); }
-                });
-            }
+            if (!guideHold.Held) return true;
+            int remaining = guideHold.Release(Environment.TickCount);
+            if (remaining <= 0) return SubmitGuideOnlyFrame(false);
+
+            // Drop mirrored controls immediately, even for a tap below the Guide floor.
+            SubmitGuideOnlyFrame(true);
+            _ = ReleaseTapAsync(guideHold.Generation, remaining);
             return true;
         }
 
-        private bool SubmitGuideOnlyFrame(bool pressed)
+        private async Task ReleaseTapAsync(int generation, int remaining)
         {
-            // xbox360 wire format (BuildXbox360Input): 20 bytes, [0..3] buttons (u32 LE),
-            // [4]=LT, [5]=RT, [6..7]=LX, [8..9]=LY, [10..11]=RX, [12..13]=RY. All zero
-            // except for the Guide bit (0x0400) at byte 1 when pressed.
-            Array.Clear(guideOnlyBuffer, 0, guideOnlyBuffer.Length);
-            if (pressed)
+            await Task.Delay(remaining).ConfigureAwait(false);
+            lock (guideHold)
             {
-                guideOnlyBuffer[1] = (byte)((XInputGuideBit >> 8) & 0xFF);
-                guideOnlyBuffer[0] = (byte)(XInputGuideBit & 0xFF);
+                if (generation == guideHold.Generation) SubmitGuideOnlyFrame(false);
             }
+        }
+
+        private async Task WatchGuideAsync(int generation, IntPtr window)
+        {
+            try
+            {
+                lock (guideHold)
+                {
+                    if (generation != guideHold.Generation) return;
+                }
+                // Everywhere else Guide is just held until it is released, as before.
+                if (!SteamForeground.IsSteam(window)) return;
+                bool findSlot = true;
+                int slot = -1;
+                while (true)
+                {
+                    lock (guideHold)
+                    {
+                        if (generation != guideHold.Generation) return;
+                        if (closed || SteamForeground.GetForegroundWindow() != window) break;
+
+                        if (findSlot)
+                        {
+                            slot = FindLegionSlot(includeGoS: true);
+                            findSlot = false;
+                        }
+                        var state = new ViiperXInputState();
+                        if (slot < 0 || ViiperXInput.GetState((uint)slot, ref state) != ViiperXInput.ErrorSuccess ||
+                            !SubmitGuideOnlyFrame(true, state.Gamepad)) break;
+                    }
+                    await Task.Delay(8).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex) { Logger.Warn($"VIIPER Guide chord failed: {ex.Message}"); }
+            // Steam is no longer in front: let go of the mirrored controls, Guide itself stays held.
+            lock (guideHold)
+            {
+                if (generation == guideHold.Generation) SubmitGuideOnlyFrame(true);
+            }
+        }
+
+        private bool SubmitGuideOnlyFrame(bool pressed, ViiperXInputGamepad pad = default)
+        {
+            if (pressed) pad.Buttons |= ViiperXInput.Guide;
+            ViiperInputForwarder.BuildXbox360Input(pad, guideOnlyBuffer);
 
             try
             {
@@ -502,12 +543,15 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
             }
             activeDeviceId = addResult.DeviceId;
             activeDeviceType = DefaultDeviceType;
-            guideOnlyMode = true;
 
             // Seed an idle frame so Windows sees the device as connected/centered before
             // any Labs press arrives. Some games XInput-poll on connect and would see
             // garbage if the first frame had Guide latched.
-            SubmitGuideOnlyFrame(false);
+            lock (guideHold)
+            {
+                SubmitGuideOnlyFrame(false);
+                guideOnlyMode = true;
+            }
 
             // Wire rumble forwarding via XInputSetState. CE master is off here,
             // so HidHide isn't applied — Legion XInput child is visible and
@@ -563,14 +607,28 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
 
         /// <summary>
         /// Scan XInput slots 0..3 with XInputGetCapabilitiesEx, identify the
-        /// slot whose VID is 0x17EF (Legion), cache it for OnGuideOnlyFeedback
+        /// physical Legion slot and cache it for OnGuideOnlyFeedback
         /// to use. CE master is off in this mode so HidHide isn't suppressing
         /// the Legion XInput child — it's fully discoverable.
         /// </summary>
         private void DetectGuideOnlyLegionSlot()
         {
-            var caps = new ViiperXInputCapabilitiesEx();
             var summary = new System.Text.StringBuilder();
+            int physical = FindLegionSlot(summary);
+            guideOnlyPhysicalXInputSlot = physical;
+            if (physical < 0)
+            {
+                Logger.Warn($"VIIPER guide-only: no Legion XInput slot found [{summary}] - rumble forwarding disabled");
+            }
+            else
+            {
+                Logger.Info($"VIIPER guide-only: XInput slots [{summary}] - physical Legion=slot{physical}, rumble forwarded there");
+            }
+        }
+
+        private static int FindLegionSlot(System.Text.StringBuilder summary = null, bool includeGoS = false)
+        {
+            var caps = new ViiperXInputCapabilitiesEx();
             int physical = -1;
             for (uint i = 0; i < 4; i++)
             {
@@ -580,31 +638,31 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                 catch (Exception ex)
                 {
                     Logger.Warn($"VIIPER guide-only: XInputGetCapabilitiesEx threw on slot {i}: {ex.Message}");
-                    return;
+                    return -1;
                 }
                 if (rc != ViiperXInput.ErrorSuccess) continue;
 
-                if (summary.Length > 0) summary.Append(", ");
-                summary.Append($"slot{i}=VID:{caps.VendorId:X4}/PID:{caps.ProductId:X4}");
-                if (caps.VendorId == LegionVendorIdShort && physical < 0)
+                if (summary != null && summary.Length > 0) summary.Append(", ");
+                summary?.Append($"slot{i}=VID:{caps.VendorId:X4}/PID:{caps.ProductId:X4}");
+                if (physical < 0 && (caps.VendorId == LegionVendorIdShort ||
+                    (includeGoS && LegionButtonMonitor.IsLegionGoSControllerVidPid(caps.VendorId, caps.ProductId))))
                 {
                     physical = (int)i;
+                    if (summary == null) break;
                 }
             }
-            guideOnlyPhysicalXInputSlot = physical;
-            if (physical < 0)
-            {
-                Logger.Warn($"VIIPER guide-only: no Legion (VID:17EF) XInput slot found [{summary}] - rumble forwarding disabled");
-            }
-            else
-            {
-                Logger.Info($"VIIPER guide-only: XInput slots [{summary}] - physical Legion=slot{physical}, rumble forwarded there");
-            }
+            return physical;
         }
 
         private void StopGuideOnly()
         {
-            if (!guideOnlyMode) return;
+            lock (guideHold)
+            {
+                if (!guideOnlyMode) return;
+                guideHold.Cancel();
+                SubmitGuideOnlyFrame(false);
+                guideOnlyMode = false;
+            }
 
             try { service.FeedbackReceived -= OnGuideOnlyFeedback; }
             catch { /* best-effort unsubscribe */ }
@@ -643,7 +701,6 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
             catch (Exception ex) { Logger.Warn($"VIIPER guide-only Dispose threw: {ex.Message}"); }
 
             activeDeviceId = 0;
-            guideOnlyMode = false;
             Logger.Info("VIIPER guide-only emulation stopped");
 
             // Pad went away — Labs may need to spin up the legacy ViGEm Guide pad if
