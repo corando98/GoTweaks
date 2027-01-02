@@ -7017,6 +7017,44 @@
                             </Grid>
                         </Border>
 
+                        <Border x:Name="LegionAutoOffCard" Style="{StaticResource CardStyle}">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                        <TextBlock Text="Attached controller auto-off" Style="{StaticResource CardTitleStyle}"/>
+                                        <TextBlock Text="Hide attached controllers from games when an external display and a USB or Bluetooth gamepad are in use. Detached controllers stay on."
+                                                   Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="LegionAutoOffWhenDockedToggle"
+                                                  Grid.Column="1"
+                                                  VerticalAlignment="Center"
+                                                  Style="{StaticResource ModernToggleStyle}"
+                                                  IsOn="False"/>
+                                </Grid>
+                                <Grid Margin="0,12,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                        <TextBlock Text="Without an external display"
+                                                   Style="{StaticResource BodyTextStyle}"/>
+                                        <TextBlock Text="Use the same rule on the built-in screen."
+                                                   Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="LegionAutoOffWhenUndockedToggle"
+                                                  Grid.Column="1"
+                                                  VerticalAlignment="Center"
+                                                  Style="{StaticResource ModernToggleStyle}"
+                                                  IsOn="False"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
                         <!-- Input Mode & OS Reporting Card (Legion Go 2 firmware registers; values
                              read back from the controller, not cached settings) -->
                         <Border x:Name="ControllerInputModeCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
@@ -9295,8 +9333,8 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                        <TextBlock Text="Disable Legion Space Service" Style="{StaticResource CardTitleStyle}"/>
-                                        <TextBlock Text="Removes Legion L/R handling. May override TDP, remaps, fan curve. You can still open Legion Space for updates."
+                                        <TextBlock Text="Legion Space" Style="{StaticResource CardTitleStyle}"/>
+                                        <TextBlock Text="Disable stops Legion Space and turns off auto-start. You can still open it for updates."
                                                    Style="{StaticResource CardCaptionStyle}"
                                                    TextWrapping="Wrap"/>
                                     </StackPanel>

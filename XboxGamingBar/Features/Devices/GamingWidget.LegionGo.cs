@@ -157,6 +157,7 @@ namespace XboxGamingBar
                 if (LegionControllerHalvesCard != null)
                 {
                     LegionControllerHalvesCard.Visibility = isGoS ? Visibility.Collapsed : Visibility.Visible;
+                    LegionAutoOffCard.Visibility = LegionControllerHalvesCard.Visibility;
                 }
             }
         }

@@ -32,6 +32,8 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
         public readonly ViiperStickTriggerLiveSampleProperty StickTriggerLiveSample;
 
         private bool isRunning;
+        private volatile bool legionAutoOff;
+
         private uint activeBusId;
         private uint activeDeviceId;
         // Secondary device used when the user picks Nintendo → Joy-Con Pair.
@@ -246,6 +248,17 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
         /// <summary>Backing service — exposed for future device/feedback wiring.</summary>
         public ViiperService Service { get { return service; } }
 
+        // Only the full pad mirrors gameplay. Leave Guide-only routing available.
+        internal void SetLegionAutoOff(bool active)
+        {
+            legionAutoOff = active;
+            // Bus changes can take seconds. Keep the HID and suspend paths responsive.
+            if (!closed) System.Threading.Tasks.Task.Run(OnGuideRouteChanged);
+        }
+
+        private bool AutoOffUsesGameBar => legionAutoOff && legacyManager?.EmulationEnabled == true &&
+            settingsManager?.EmulationBackend?.Value == true && ResolveGuideMode() == ViiperGuideButtonMode.GameBar;
+
         private void OnBackendChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
             if (settingsManager?.EmulationBackend == null) return;
@@ -293,7 +306,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                 bool backendOn = settingsManager?.EmulationBackend?.Value ?? false;
                 bool emulationEnabled = legacyManager?.EmulationEnabled ?? true;
 
-                if (backendOn && emulationEnabled)
+                if (backendOn && emulationEnabled && !legionAutoOff)
                 {
                     if (guideOnlyMode) StopGuideOnly();
                     StartLocked();
@@ -307,7 +320,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                 // (backend=Legacy + CE on + xbox pad plugged) — mirroring the old
                 // NeedsViGEm exclusion so we never run two virtual pads for one route.
                 bool legacyPadOwnsGuide = ControllerEmulationManager.CanHandleExternalGuide();
-                if (LabsHasGuideConfigured() && !legacyPadOwnsGuide)
+                if (LabsHasGuideConfigured() && !legacyPadOwnsGuide && !AutoOffUsesGameBar)
                 {
                     // Idempotent: if the guide-only pad is already up, DON'T tear it down and
                     // recreate it. StartGuideOnly runs CleanupAllKnownGhosts, which pnputil-
@@ -321,8 +334,9 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                     {
                         return;
                     }
+                    // StopLocked synchronously reconciles the Guide route too.
                     if (isRunning) StopLocked();
-                    StartGuideOnly();
+                    else StartGuideOnly();
                     return;
                 }
 
@@ -403,7 +417,13 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
         public static bool TrySetGuideFromLabs(bool pressed)
         {
             var inst = activeInstance;
-            if (inst == null || !inst.guideOnlyMode || inst.activeDeviceId == 0) return false;
+            if (inst == null) return false;
+            if (inst.AutoOffUsesGameBar)
+            {
+                if (pressed) Program.SendKeyboardShortcut("Win+G");
+                return true;
+            }
+            if (!inst.guideOnlyMode || inst.activeDeviceId == 0) return false;
 
             if (pressed)
             {
@@ -680,8 +700,16 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
         private bool StartLocked()
         {
             if (isRunning) return true;
-            if (closed) return false;
+            if (closed || legionAutoOff) return false;
+            try { return StartFullPad(); }
+            finally
+            {
+                if (!isRunning) ReleaseSuppression();
+            }
+        }
 
+        private bool StartFullPad()
+        {
             if (settingsManager?.UsbipInstalled != null && !settingsManager.UsbipInstalled.Value)
             {
                 Logger.Warn("VIIPER start requested but usbip-win2 is not installed; leaving service offline.");
@@ -988,7 +1016,11 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
 
         private void OnGuideModeChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            try { forwarder.SetGuideButtonMode(ResolveGuideMode()); }
+            try
+            {
+                forwarder.SetGuideButtonMode(ResolveGuideMode());
+                if (legionAutoOff) ReapplyMode();
+            }
             catch (Exception ex) { Logger.Warn($"OnGuideModeChanged threw: {ex.Message}"); }
         }
 
@@ -1260,13 +1292,8 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
             }
         }
 
-        private void StopLocked()
+        private void ReleaseSuppression()
         {
-            if (!isRunning) return;
-
-            try { forwarder.Stop(); }
-            catch (Exception ex) { Logger.Warn($"forwarder.Stop threw: {ex.Message}"); }
-
             if (viiperOwnsSuppression)
             {
                 try
@@ -1277,6 +1304,16 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                 catch (Exception ex) { Logger.Warn($"VIIPER HidHide Disable threw: {ex.Message}"); }
                 viiperOwnsSuppression = false;
             }
+        }
+
+        private void StopLocked()
+        {
+            if (!isRunning) return;
+
+            try { forwarder.Stop(); }
+            catch (Exception ex) { Logger.Warn($"forwarder.Stop threw: {ex.Message}"); }
+
+            ReleaseSuppression();
 
             // (No physical-XInput restore here: register 04/0f is now owned solely by the
             // manual "Disable OS Reporting" toggle, not by emulation start/stop.)

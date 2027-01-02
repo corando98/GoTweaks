@@ -347,9 +347,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                 LegionGamepadModeSelect.SuppressHardwareApply = true;
                 try { LegionGamepadModeSelect.ForceSetValue(LegionGamepadModeSelect.Value); }
                 finally { LegionGamepadModeSelect.SuppressHardwareApply = false; }
-                LegionOsReportingDisabled.SuppressHardwareApply = true;
-                try { LegionOsReportingDisabled.ForceSetValue(LegionOsReportingDisabled.Value); }
-                finally { LegionOsReportingDisabled.SuppressHardwareApply = false; }
+                LegionOsReportingDisabled.RefreshWidget();
                 Logger.Info($"Controller status resynced to widget: L={leftControllerBattery}% (conn={leftControllerConnected}) R={rightControllerBattery}% (conn={rightControllerConnected})");
             }
             catch (Exception ex)

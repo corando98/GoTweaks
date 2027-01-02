@@ -168,6 +168,9 @@ namespace XboxGamingBarHelper.Settings
             get { return goTweaksHapticsConfig; }
         }
 
+        public readonly LegionAutoOffToggleProperty LegionAutoOffWhenDocked;
+        public readonly LegionAutoOffToggleProperty LegionAutoOffWhenUndocked;
+
         private readonly LegionControllerSleepMinutesProperty legionControllerSleepMinutes;
         public LegionControllerSleepMinutesProperty LegionControllerSleepMinutes
         {
@@ -280,6 +283,8 @@ namespace XboxGamingBarHelper.Settings
             viiperRumbleIntensity = new ViiperRumbleIntensityProperty(this);
             goTweaksLightingConfig = new GoTweaksLightingConfigProperty(this);
             goTweaksHapticsConfig = new GoTweaksHapticsConfigProperty(this);
+            LegionAutoOffWhenDocked = new LegionAutoOffToggleProperty(Shared.Enums.Function.LegionAutoOffWhenDocked, this);
+            LegionAutoOffWhenUndocked = new LegionAutoOffToggleProperty(Shared.Enums.Function.LegionAutoOffWhenUndocked, this);
             legionControllerSleepMinutes = new LegionControllerSleepMinutesProperty(this);
             viiperMirrorLightbarToStick = new ViiperMirrorLightbarToStickProperty(this);
             viiperStickGyroEnabled = new ViiperStickGyroEnabledProperty(this);

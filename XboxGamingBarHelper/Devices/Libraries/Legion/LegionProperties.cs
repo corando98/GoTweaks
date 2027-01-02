@@ -1659,28 +1659,77 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
     internal class LegionOsReportingDisabledProperty : HelperProperty<bool, LegionManager>
     {
         private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
-        internal bool SuppressHardwareApply { get; set; }
+        private const string RestoreKey = "LegionAutoOffRestoreReportingDisabled";
+        private readonly object reportingLock = new object();
+        private bool autoOff;
+        private volatile bool restorePending;
+        internal bool RestorePending => restorePending;
+        private bool applied;
 
         public LegionOsReportingDisabledProperty(bool initialValue, LegionManager inManager) : base(initialValue, null, Function.LegionOsReportingDisabled, inManager)
         {
         }
 
-        protected override void NotifyPropertyChanged(string propertyName = "")
+        // The public value remains the user's choice. Never feed the temporary
+        // firmware readback into the value that will be restored.
+        internal void RefreshWidget()
         {
-            base.NotifyPropertyChanged(propertyName);
-            if (!SuppressHardwareApply)
+            lock (reportingLock)
             {
-                // Routed through SetPhysicalXInputEnabled so the desired state is
-                // remembered and re-asserted on reconnects, same as emulation's use.
-                bool ok = Labs.LegionButtonMonitor.Current?.SetPhysicalXInputEnabled(!Value) ?? false;
-                Logger.Info($"LegionOsReportingDisabled apply disabled={Value} => {ok}");
+                SetValueSilent(Value);
+                SyncToRemote();
             }
         }
 
-        public void SetValueAndSync(bool value)
+        internal void ReadBack(bool disabled)
         {
-            SetValue((object)value);
-            SyncToRemote();
+            lock (reportingLock)
+            {
+                if (autoOff || restorePending) return;
+                SetValueSilent(disabled);
+                SyncToRemote();
+            }
+        }
+
+        internal void RecoverAutoOff()
+        {
+            lock (reportingLock)
+            {
+                if (!LocalSettingsHelper.TryGetValue<bool>(RestoreKey, out var disabled)) return;
+                restorePending = true;
+                // Before the handle opens this primes the monitor's reconnect state.
+                ForceSetValue(disabled);
+            }
+        }
+
+        internal bool SetAutoOff(bool active, bool force = false)
+        {
+            lock (reportingLock)
+            {
+                if (!force && autoOff == active && !restorePending) return true;
+                autoOff = active;
+                restorePending = !active;
+                // Even when the manual value is unchanged, apply the effective state.
+                ForceSetValue(Value);
+                return applied;
+            }
+        }
+
+        protected override void NotifyPropertyChanged(string propertyName = "")
+        {
+            lock (reportingLock)
+            {
+                if (autoOff || restorePending) LocalSettingsHelper.SetValue(RestoreKey, Value);
+                bool disabled = autoOff || Value;
+                applied = Labs.LegionButtonMonitor.Current?.SetPhysicalXInputEnabled(!disabled) ?? false;
+                if (applied && restorePending)
+                {
+                    LocalSettingsHelper.Remove(RestoreKey);
+                    restorePending = false;
+                }
+                Logger.Info($"LegionOsReportingDisabled apply disabled={disabled} => {applied}");
+            }
+            base.NotifyPropertyChanged(propertyName);
         }
     }
 

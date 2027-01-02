@@ -321,6 +321,9 @@ namespace XboxGamingBarHelper.Labs
         private Action<bool> onButtonStateChanged;
 
         // Battery monitoring - parsed from the same HID reports
+        // Cleared on wake so the next report publishes a fresh attachment state.
+        internal volatile LegionButtonBatteryEventArgs LatestBatteryReport;
+
         private int _lastLeftBattery = -1;
         private int _lastRightBattery = -1;
         private bool _lastLeftCharging = false;
@@ -2938,6 +2941,7 @@ namespace XboxGamingBarHelper.Labs
         {
             try
             {
+                LatestBatteryReport = null;
                 // Ensure old handle is closed
                 if (hidHandle != null && !hidHandle.IsInvalid)
                 {
@@ -3469,14 +3473,15 @@ namespace XboxGamingBarHelper.Labs
                                     bool leftCharging = leftConnected && leftChargingByte == 0x02;
                                     bool rightCharging = rightConnected && rightChargingByte == 0x02;
 
-                                    // Fire event if values changed AND throttle time has passed
-                                    bool valuesChanged = leftBattery != _lastLeftBattery || rightBattery != _lastRightBattery ||
-                                        leftCharging != _lastLeftCharging || rightCharging != _lastRightCharging ||
-                                        leftConnected != _lastLeftConnected || rightConnected != _lastRightConnected ||
+                                    // Publish dock changes immediately. A stale attached flag can
+                                    // cause HidHide to cycle the receiver under a wireless half.
+                                    bool linkChanged = leftConnected != _lastLeftConnected || rightConnected != _lastRightConnected ||
                                         leftDocked != _lastLeftDocked || rightDocked != _lastRightDocked;
+                                    bool batteryChanged = leftBattery != _lastLeftBattery || rightBattery != _lastRightBattery ||
+                                        leftCharging != _lastLeftCharging || rightCharging != _lastRightCharging;
                                     bool throttleExpired = (reportUtc - _lastBatteryUpdateTime).TotalMilliseconds >= BATTERY_UPDATE_THROTTLE_MS;
 
-                                    if (valuesChanged && throttleExpired)
+                                    if (LatestBatteryReport == null || linkChanged || (batteryChanged && throttleExpired))
                                     {
                                         _lastLeftBattery = leftBattery;
                                         _lastRightBattery = rightBattery;
@@ -3491,10 +3496,12 @@ namespace XboxGamingBarHelper.Labs
                                         Logger.Debug($"LegionButtonMonitor: Battery update L={leftBattery}% (conn={leftConnected}, docked={leftDocked}) R={rightBattery}% (conn={rightConnected}, docked={rightDocked})");
                                         try
                                         {
-                                            BatteryUpdated?.Invoke(this, new LegionButtonBatteryEventArgs(
+                                            var report = new LegionButtonBatteryEventArgs(
                                                 leftBattery, leftCharging, leftConnected,
                                                 rightBattery, rightCharging, rightConnected,
-                                                leftDocked, rightDocked));
+                                                leftDocked, rightDocked);
+                                            LatestBatteryReport = report;
+                                            BatteryUpdated?.Invoke(this, report);
                                         }
                                         catch (Exception eventEx)
                                         {

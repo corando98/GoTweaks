@@ -623,5 +623,7 @@
         GoS_TestRumble,             // one-shot: pulse the Go S controller rumble (0x04 report validation)
         Debug_PmTableTelemetry,     // bool - gate the PM-table exploration logging (Enable Debug Tools)
         PawnIOGetPmSnapshot,        // request/response - formatted live PM-table readout for the debug panel
+        LegionAutoOffWhenDocked,
+        LegionAutoOffWhenUndocked,
     }
 }

@@ -705,6 +705,11 @@
     <Compile Include="DefaultGameProfiles\DefaultGameProfileProperties.cs" />
     <Compile Include="DefaultGameProfiles\DefaultGameProfileManager.cs" />
     <Compile Include="Labs\LegionSensorDemand.cs" />
+    <Compile Include="Settings\LegionAutoOffToggleProperty.cs" />
+    <Compile Include="Devices\Libraries\Legion\AttachedControllerAutoOff.cs" />
+    <Compile Include="Devices\Libraries\Legion\ExternalGamepad.cs" />
+    <Compile Include="Devices\Libraries\Legion\AutoOffRules.cs" />
+    <Compile Include="Services\LegionSpaceRules.cs" />
     <Compile Include="Labs\LegionButtonMonitor.cs" />
     <Compile Include="Labs\LegionInputButtons.cs" />
     <Compile Include="Labs\LegionLightingManager.cs" />

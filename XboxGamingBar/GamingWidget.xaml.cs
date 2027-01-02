@@ -2088,6 +2088,8 @@ namespace XboxGamingBar
                 defaultGameProfileEnabled,
                 forceDefaultGameProfile,
                 legionControllerSleepMinutes,
+                new WidgetToggleProperty(false, Shared.Enums.Function.LegionAutoOffWhenDocked, LegionAutoOffWhenDockedToggle, this),
+                new WidgetToggleProperty(false, Shared.Enums.Function.LegionAutoOffWhenUndocked, LegionAutoOffWhenUndockedToggle, this),
                 // Profile Detection Settings
                 profileMatchByExe,
                 profileGamesOnly
