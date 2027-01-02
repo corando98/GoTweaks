@@ -168,6 +168,15 @@ namespace XboxGamingBar
                 // Hardware TDP differs from target - need to reapply
                 Logger.Info($"Sticky TDP: Hardware STAPM limit ({currentStapmLimit}W) differs from target ({targetTDPLimit}W), reapplying...");
 
+                if (DesktopEnabled)
+                {
+                    // Reapply the current helper target without a delayed second
+                    // slider write that could land in the next profile.
+                    if (App.IsConnected && defaultGameProfileEnabled?.Value != true)
+                        await App.SendMessageAsync(new Windows.Foundation.Collections.ValueSet { { "ReapplyTDP", true } });
+                    return;
+                }
+
                 // Set flag to prevent slider UI flicker during reapply
                 isStickyTDPReapplying = true;
 

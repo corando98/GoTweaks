@@ -542,6 +542,10 @@ namespace XboxGamingBarHelper
             // GlobalProfile field stays stale since GameProfile is a struct.
             profileManager.RefreshGlobalProfile();
 
+            // Desktop and Global compare equal by GameId, even when the path changed.
+            if (DesktopEnabled || settingsManager.DesktopProfileActive.Value)
+                profileManager.CurrentProfile.SetValueSilent(profileManager.GlobalProfile);
+
             profileManager.CurrentProfile.SetValue(profileManager.GlobalProfile);
 
             Logger.Info($"Applying global profile settings: TDP={profileManager.GlobalProfile.TDP}, CPUBoost={profileManager.GlobalProfile.CPUBoost}, EPP={profileManager.GlobalProfile.CPUEPP}");
@@ -553,6 +557,8 @@ namespace XboxGamingBarHelper
             // Clear the AutoTDP active flag immediately so the TDP set below applies to hardware.
             // The AutoTDP tick will also clear this on its next iteration, but we can't wait for that.
             performanceManager.IsAutoTDPActive = false;
+
+            if (DesktopEnabled || settingsManager.DesktopProfileActive.Value) RestoreBasePower();
 
             // Restore LegionPerformanceMode from global profile if set
             if (legionManager != null)
@@ -781,6 +787,7 @@ namespace XboxGamingBarHelper
                     performanceManager.IsAutoTDPActive = false;
 
                     ApplyPowerSettingsFromProfile();
+                    if (DesktopEnabled) ReapplyCurrentPowerSource();
                 }
                 else
                 {
@@ -1033,6 +1040,8 @@ namespace XboxGamingBarHelper
                         Logger.Info($"Previous game had per-game profile active, restoring global profile for {systemManager.RunningGame.GameId}");
                         RestoreGlobalProfileSettings();
                     }
+
+                    if (DesktopEnabled && gameHasActiveProfile) ReapplyCurrentPowerSource();
 
                     // Switch Lossless Scaling profile for the detected game
                     if (losslessScalingManager.LosslessScalingInstalled.Value)

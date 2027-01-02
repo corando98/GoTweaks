@@ -798,6 +798,7 @@ namespace XboxGamingBar
                 Logger.Info($"EPP cycled from {currentValue} to {nextValue}");
 
                 // Save the change to profile
+                if (DesktopActive) return;
                 // Use direct save to bypass isApplyingHelperUpdate check - this is a user-initiated action
                 if (!isInitialSync && !isLoadingProfile && SaveCPUEPP && !string.IsNullOrEmpty(currentProfileName))
                 {
@@ -1087,6 +1088,11 @@ namespace XboxGamingBar
             {
                 int limit = (int)e.NewValue;
                 fpsLimitPendingValue = limit;
+                if (DesktopEnabled)
+                {
+                    FPSLimitDebounceTimer_Tick(null, null);
+                    return;
+                }
 
                 // Initialize debounce timer if needed
                 if (fpsLimitDebounceTimer == null)

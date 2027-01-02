@@ -1401,6 +1401,21 @@
                                    Style="{StaticResource SectionHeaderStyle}"
                                    Margin="0,16,0,8"/>
 
+                        <Border Style="{StaticResource CardStyle}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Desktop" Style="{StaticResource CardTitleStyle}"/>
+                                    <TextBlock Text="Separate power settings outside games" Style="{StaticResource CardCaptionStyle}"/>
+                                </StackPanel>
+                                <ToggleSwitch x:Name="DesktopProfileToggle" Grid.Column="1"
+                                              Style="{StaticResource ModernToggleStyle}"/>
+                            </Grid>
+                        </Border>
+
                         <!-- Game Detection Card -->
                         <Border Style="{StaticResource CardStyle}">
                             <StackPanel>

@@ -52,6 +52,9 @@ namespace XboxGamingBarHelper.Profile
             return _localFolderPath;
         }
 
+        // RefreshGlobalProfile resolves this selection before applying the base.
+        public bool DesktopActive { get; set; }
+
         public GameProfile GlobalProfile;
 
         private readonly Dictionary<GameId, GameProfile> gameProfiles;
@@ -184,6 +187,11 @@ namespace XboxGamingBarHelper.Profile
                     var fromDisk = Shared.Utilities.XmlHelper.FromXMLFile<Shared.Data.GameProfile>(globalProfilePath);
                     fromDisk.Path = globalProfilePath;
                     fromDisk.Cache = gameProfiles;
+                    if (DesktopActive)
+                    {
+                        GlobalProfile = DesktopProfile.Load(fromDisk, GetLocalFolderPath());
+                        return;
+                    }
                     gameProfiles[fromDisk.GameId] = fromDisk;
                     GlobalProfile = fromDisk;
                     Logger.Info($"Refreshed GlobalProfile from disk: TDP={GlobalProfile.TDP}, CPUBoost={GlobalProfile.CPUBoost}, EPP={GlobalProfile.CPUEPP}, LightMode={GlobalProfile.LegionLightMode}, LightSpeed={GlobalProfile.LegionLightSpeed}");
@@ -195,6 +203,7 @@ namespace XboxGamingBarHelper.Profile
                 Logger.Warn($"RefreshGlobalProfile: disk re-read failed, falling back to cache: {ex.Message}");
             }
 
+            if (DesktopActive) return;
             // Fallback: use in-memory cache (matches prior behavior on read failure).
             if (gameProfiles.TryGetValue(GlobalProfile.GameId, out GameProfile cached))
             {

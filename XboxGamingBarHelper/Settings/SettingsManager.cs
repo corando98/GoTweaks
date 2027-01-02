@@ -233,6 +233,8 @@ namespace XboxGamingBarHelper.Settings
         }
 
         // Profile Detection Settings
+        public DesktopProfileEnabledProperty DesktopProfileEnabled { get; }
+        public HelperProperty<bool, SettingsManager> DesktopProfileActive { get; }
         private readonly ProfileMatchByExeProperty profileMatchByExe;
         public ProfileMatchByExeProperty ProfileMatchByExe
         {
@@ -296,6 +298,8 @@ namespace XboxGamingBarHelper.Settings
             viiperGyroTuning = new ViiperTuningProperty(this, Shared.Enums.Function.Viiper_GyroTuning, "ViiperGyroTuning");
             viiperAccelTuning = new ViiperTuningProperty(this, Shared.Enums.Function.Viiper_AccelTuning, "ViiperAccelTuning");
             // Profile Detection Settings
+            DesktopProfileEnabled = new DesktopProfileEnabledProperty(this);
+            DesktopProfileActive = new HelperProperty<bool, SettingsManager>(false, null, Shared.Enums.Function.DesktopProfileActive, this);
             profileMatchByExe = new ProfileMatchByExeProperty(this);
             profileCustomGamePath = new ProfileCustomGamePathProperty(this);
             profileGamesOnly = new ProfileGamesOnlyProperty(this);

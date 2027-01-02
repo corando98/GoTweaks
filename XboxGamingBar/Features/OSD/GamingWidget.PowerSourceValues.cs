@@ -53,6 +53,7 @@ namespace XboxGamingBar
         /// </summary>
         internal void SendPowerSourceProfileValuesToHelper()
         {
+            if (DesktopActive || (DesktopEnabled && !HasValidGame(currentGameName))) return;
             try
             {
                 if (!App.IsConnected) return;

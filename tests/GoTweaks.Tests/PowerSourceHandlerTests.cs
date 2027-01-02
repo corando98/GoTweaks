@@ -49,6 +49,7 @@ namespace XboxGamingBarHelper
         private static readonly ProfileStub profileManager = new ProfileStub();
         private sealed class ProfileStub
         {
+            internal bool DesktopActive { get; set; }
             internal bool IsGlobalProfile => true;
             internal bool Use => false;
             internal GameId GameId => default;

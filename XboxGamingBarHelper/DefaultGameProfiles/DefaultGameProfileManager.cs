@@ -162,6 +162,16 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
         /// <summary>
         /// Called when the running game changes.
         /// </summary>
+        internal void CheckRunningGame()
+        {
+            OnRunningGameChanged(this, new PropertyChangedEventArgs(nameof(_systemManager.RunningGame)));
+        }
+
+        internal void LeaveGame()
+        {
+            if (_currentProfile.HasValue || _isApplied) ClearCurrentProfile();
+        }
+
         private void OnRunningGameChanged(object sender, PropertyChangedEventArgs e)
         {
             var runningGame = _systemManager.RunningGame.Value;
@@ -263,6 +273,10 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
                 ClearCurrentProfile();
             }
         }
+
+        // False when the game ended or changed while the profile was being applied.
+        private bool StillApplied(DefaultGameProfile profile) =>
+            _isApplied && _currentProfile.HasValue && _currentProfile.Value.GameName == profile.GameName;
 
         private bool HasActivePerGameProfile(GameId gameId)
         {
@@ -500,7 +514,7 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
                     // Wait for mode change to propagate before setting TDP
                     // This ensures any mode-change handlers complete first
                     await Task.Delay(200);
-                    if (!_isApplied) return;
+                    if (!StillApplied(profile)) return;
                 }
 
                 // Apply TDP (set twice to ensure it takes effect after any mode-change handlers)
@@ -514,7 +528,7 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
 
                     // Set again after a short delay to override any competing updates
                     await Task.Delay(100);
-                    if (!_isApplied) return;
+                    if (!StillApplied(profile)) return;
                     _performanceManager.TDP.ForceSetValue(profile.TDP);
                     Logger.Info($"TDP confirmed at {profile.TDP}W");
                 }

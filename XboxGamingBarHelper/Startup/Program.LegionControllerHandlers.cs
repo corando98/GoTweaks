@@ -240,8 +240,14 @@ namespace XboxGamingBarHelper
             // Performance mode (for per-game TDP mode switching)
             else if (sender == legionManager?.LegionPerformanceMode)
             {
+                if (DesktopEnabled && defaultGameProfileManager?.ProfileEnabled.Value == true) return;
                 Logger.Info($"Saving LegionPerformanceMode to profile {profileName}");
                 profileManager.CurrentProfile.LegionPerformanceMode = legionManager.LegionPerformanceMode.Value;
+                if (profileManager.DesktopActive)
+                {
+                    profileManager.GlobalProfile = profileManager.CurrentProfile.Value;
+                    return;
+                }
                 // Also save directly to GlobalProfile to ensure it's always in sync
                 // This fixes an issue where the restore reads from GlobalProfile but save goes to CurrentProfile
                 if (profileManager.CurrentProfile.IsGlobalProfile)
@@ -281,6 +287,7 @@ namespace XboxGamingBarHelper
                     cur => cur.LegionPowerLight = legionManager.LegionPowerLight.Value,
                     glo => glo.LegionPowerLight = legionManager.LegionPowerLight.Value);
             }
+            if (profileManager.DesktopActive) SaveDesktopController();
         }
 
     }

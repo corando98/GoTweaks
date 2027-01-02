@@ -484,6 +484,13 @@ namespace XboxGamingBarHelper.AutoTDP
         {
             base.Update();
 
+            if (Program.DefaultOwnsPower)
+            {
+                performanceManager.IsAutoTDPActive = false;
+                wasActivelyManaging = false;
+                return;
+            }
+
             if (!enabled.Value)
             {
                 // Restore profile TDP when transitioning from active to disabled

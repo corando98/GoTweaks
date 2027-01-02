@@ -31,6 +31,7 @@ namespace XboxGamingBarHelper
             {
                 lock (powerSourceLock)
                 {
+                    if (profileManager?.DesktopActive == true) return;
                     powerSourceSet = PowerSourceSettings.SaveValues(configJson);
                     Logger.Info($"Applied PowerSourceProfileValues: {powerSourceSet}");
                     if (powerSourceStarted) ApplyPowerSource(refresh: true);
@@ -71,6 +72,7 @@ namespace XboxGamingBarHelper
         // queued notifications, which can arrive out of order.
         private static void ApplyPowerSource(bool refresh)
         {
+            if (profileManager?.DesktopActive == true) return;
             var newStatus = systemManager.CurrentPowerSupplyStatus;
             if (!newStatus.HasValue || (refresh && powerSourceSet == PowerSourceSet.Empty)) return;
 

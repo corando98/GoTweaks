@@ -114,6 +114,7 @@ namespace XboxGamingBar
 
             // Send to helper
             autoTDPEnabled?.SetValue(AutoTDPToggle.IsOn);
+            if (DesktopActive) return;
 
             // Save global setting
             var settings = ApplicationData.Current.LocalSettings;
@@ -195,6 +196,7 @@ namespace XboxGamingBar
             }
             autoTDPTargetFPSDebounceTimer.Stop();
             autoTDPTargetFPSDebounceTimer.Start();
+            if (DesktopEnabled) AutoTDPTargetFPSDebounceTimer_Tick(null, null);
         }
 
         private void AutoTDPTargetFPSDebounceTimer_Tick(object sender, object e)
@@ -209,6 +211,7 @@ namespace XboxGamingBar
 
             // Send to helper
             autoTDPTargetFPS?.SetValue(targetFPS);
+            if (DesktopActive) return;
 
             // Save global setting
             var settings = ApplicationData.Current.LocalSettings;
@@ -257,6 +260,7 @@ namespace XboxGamingBar
             }
             autoTDPMinDebounceTimer.Stop();
             autoTDPMinDebounceTimer.Start();
+            if (DesktopEnabled) AutoTDPMinDebounceTimer_Tick(null, null);
         }
 
         private void AutoTDPMinDebounceTimer_Tick(object sender, object e)
@@ -268,6 +272,7 @@ namespace XboxGamingBar
 
             // Send to helper
             autoTDPMinTDP?.SetValue(minTDP);
+            if (DesktopActive) return;
 
             // Save global setting
             var settings = ApplicationData.Current.LocalSettings;
@@ -316,6 +321,7 @@ namespace XboxGamingBar
             }
             autoTDPMaxDebounceTimer.Stop();
             autoTDPMaxDebounceTimer.Start();
+            if (DesktopEnabled) AutoTDPMaxDebounceTimer_Tick(null, null);
         }
 
         private void AutoTDPMaxDebounceTimer_Tick(object sender, object e)
@@ -327,6 +333,7 @@ namespace XboxGamingBar
 
             // Send to helper
             autoTDPMaxTDP?.SetValue(maxTDP);
+            if (DesktopActive) return;
 
             // Save global setting
             var settings = ApplicationData.Current.LocalSettings;
@@ -341,6 +348,7 @@ namespace XboxGamingBar
 
         private void LoadAutoTDPSettings()
         {
+            if (DesktopActive) return;
             isLoadingAutoTDPSettings = true;
             try
             {
@@ -485,6 +493,7 @@ namespace XboxGamingBar
 
             // Also update legacy property for backwards compatibility
             autoTDPUseMLMode?.SetValue(controllerType > 0);
+            if (DesktopActive) return;
 
             // Save setting
             var settings = ApplicationData.Current.LocalSettings;
@@ -510,6 +519,7 @@ namespace XboxGamingBar
 
             // Send to helper
             autoTDPPauseWhenUnfocused?.SetValue(pauseWhenUnfocused);
+            if (DesktopActive) return;
 
             // Save setting
             var settings = ApplicationData.Current.LocalSettings;

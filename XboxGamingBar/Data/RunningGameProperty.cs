@@ -36,6 +36,9 @@ namespace XboxGamingBar.Data
         /// </summary>
         public override bool SetValue(object newValue, long updatedTime = 0)
         {
+            if (Owner is GamingWidget widget && widget.DesktopActive && newValue is RunningGame game && !game.IsValid())
+                return base.SetValue(game, updatedTime);
+
             // Only reject invalid updates during BatchGet sync (SuppressRemoteSync=true)
             // When game actually closes, the helper sends an update with SuppressRemoteSync=false
             // and we must accept it to properly clear the game state

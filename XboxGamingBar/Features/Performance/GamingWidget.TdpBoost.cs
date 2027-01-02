@@ -63,6 +63,7 @@ namespace XboxGamingBar
 
             // Send to helper
             tdpBoostEnabled?.SetValue(TDPBoostToggle.IsOn);
+            if (DesktopActive) return;
 
             // Save to local settings for persistence across widget restarts
             var settings = ApplicationData.Current.LocalSettings;
@@ -107,6 +108,7 @@ namespace XboxGamingBar
 
             // Send to helper
             tdpBoostSPPT?.SetValue(spptBoost);
+            if (DesktopActive) return;
 
             // Persist on the active profile so the choice is per-game; LocalSettings still
             // keeps the last-edited value so the UI can rehydrate the slider on widget reload
@@ -135,6 +137,7 @@ namespace XboxGamingBar
 
             // Send to helper
             tdpBoostFPPT?.SetValue(fpptBoost);
+            if (DesktopActive) return;
 
             // Persist on the active profile (per-game boost) + last-edited cache.
             SaveCurrentTDPBoostDeltasToProfile();
@@ -207,6 +210,7 @@ namespace XboxGamingBar
             {
                 if (TDPBoostToggle == null || tdpBoostEnabled == null) return;
 
+                if (DesktopActive) return;
                 // Only send SPPT/FPPT to helper if boost is currently enabled in the UI
                 // (regardless of what the helper sent us)
                 if (TDPBoostToggle.IsOn)

@@ -668,6 +668,7 @@ namespace XboxGamingBarHelper.Systems
         // a video would otherwise stay "the game" until it is closed.
         private const int HoldUnconfirmedGameSeconds = 60;
         private DateTime noGameFoundSince = DateTime.MinValue;
+        internal bool ScannedIdle => noGameFoundSince != DateTime.MinValue;
 
         /// <summary>The user has a profile or a custom path for it, or it is a known emulator.</summary>
         private bool IsConfirmedGame(RunningGame game) =>
@@ -1281,6 +1282,9 @@ namespace XboxGamingBarHelper.Systems
                 }
             }
 
+            if (Program.DesktopEnabled && Program.HoldOrSelectDesktop(previousRunningGame, currentRunningGame))
+                return;
+
             // RunningGame equality compares the process, GameId and IsForeground
             if (previousRunningGame != currentRunningGame)
             {
@@ -1361,6 +1365,7 @@ namespace XboxGamingBarHelper.Systems
                     }
                 }
                 RunningGame.SetValue(currentRunningGame);
+                if (Program.DesktopEnabled) Program.FinishGameSelection();
             }
         }
 
