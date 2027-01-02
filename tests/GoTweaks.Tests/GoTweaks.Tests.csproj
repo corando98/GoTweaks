@@ -15,6 +15,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\XboxGamingBarHelper\Labs\LegionSensorDemand.cs" />
     <Compile Include="..\..\XboxGamingBarHelper\PresentMon\PresentMonCli.cs" LinkBase="Helper" />
     <Compile Include="..\..\XboxGamingBarHelper\Services\HelperStartupRules.cs" LinkBase="Startup" />
     <Compile Include="..\..\XboxGamingBarHelper\Services\LauncherMarker.cs" LinkBase="Startup" />
@@ -25,6 +26,8 @@
     <Compile Include="..\..\XboxGamingBarHelper\Settings\UsbipVersions.cs" LinkBase="Helper" />
     <Compile Include="..\..\XboxGamingBarHelper\Power\AwakeIdleTracker.cs" LinkBase="Helper" />
     <Compile Include="..\..\XboxGamingBarHelper\Power\PowerSourceValues.cs" LinkBase="Helper" />
+    <Compile Include="..\..\XboxGamingBarHelper\Startup\Program.PowerSourceHandler.cs" LinkBase="Helper" />
+    <Compile Include="..\..\XboxGamingBarHelper\Settings\PowerSourceSettings.cs" LinkBase="Helper" />
     <Compile Include="..\..\XboxGamingBarHelper\IPC\OutgoingQueue.cs" LinkBase="Helper" />
     <Compile Include="..\..\XboxGamingBarHelper\AutoTDP\FrameClock.cs" LinkBase="Helper" />
     <Compile Include="..\..\XboxGamingBarHelper\Performance\Sensors\WindowsGpuTemperature.cs" LinkBase="Helper" />

@@ -39,8 +39,12 @@ namespace XboxGamingBarHelper.Systems
         /// </summary>
         public event PowerSourceChangedEventHandler PowerSourceChanged;
 
-        private global::Windows.System.Power.PowerSupplyStatus lastPowerSupplyStatus = global::Windows.System.Power.PowerSupplyStatus.NotPresent;
-        private bool hasSeenInitialPowerSupplyStatus = false;
+        private global::Windows.System.Power.PowerSupplyStatus? lastPowerSupplyStatus;
+
+        internal global::Windows.System.Power.PowerSupplyStatus? CurrentPowerSupplyStatus
+        {
+            get { lock (this) return lastPowerSupplyStatus; }
+        }
 
         // #94: SystemEvents.PowerModeChanged is unreliable under S0 Modern
         // Standby (LTSC 24H2 + Legion Go 2 logs show NO StatusChange/Resume
@@ -298,24 +302,8 @@ namespace XboxGamingBarHelper.Systems
                 }
             }
 
-            // Seed the AC/DC dedupe baseline from the live PowerManager status now,
-            // before subscribing. Otherwise the lazy-on-first-event capture below loses
-            // the *real* first AC↔DC transition: PowerModes.StatusChange fires
-            // continuously for battery-percent updates, so the first one we see is
-            // almost always a battery-level tick rather than the actual transition,
-            // and the lazy capture would silently absorb the new state without raising
-            // PowerSourceChanged.
-            try
-            {
-                lastPowerSupplyStatus = global::Windows.System.Power.PowerManager.PowerSupplyStatus;
-                hasSeenInitialPowerSupplyStatus = true;
-                Logger.Debug($"SystemManager seeded initial power supply status: {lastPowerSupplyStatus}");
-            }
-            catch (Exception ex)
-            {
-                // Fall back to lazy capture on first StatusChange.
-                Logger.Warn($"SystemManager: failed to seed initial PowerSupplyStatus, will capture on first StatusChange: {ex.Message}");
-            }
+            // Seed the same observation used by startup, events and polling.
+            CheckPowerSupplyStatusChange("startup");
 
             // Subscribe to system power events for sleep/wake detection
             SystemEvents.PowerModeChanged += SystemEvents_PowerModeChanged;
@@ -499,23 +487,17 @@ namespace XboxGamingBarHelper.Systems
         {
             try
             {
-                var currentStatus = global::Windows.System.Power.PowerManager.PowerSupplyStatus;
+                global::Windows.System.Power.PowerSupplyStatus currentStatus;
                 lock (this)
                 {
-                    if (!hasSeenInitialPowerSupplyStatus)
-                    {
-                        lastPowerSupplyStatus = currentStatus;
-                        hasSeenInitialPowerSupplyStatus = true;
-                        Logger.Debug($"Initial power supply status captured ({source}): {currentStatus}");
-                        return;
-                    }
-
+                    currentStatus = global::Windows.System.Power.PowerManager.PowerSupplyStatus;
                     if (currentStatus == lastPowerSupplyStatus)
                     {
                         return;
                     }
 
-                    Logger.Info($"AC/DC transition ({source}): {lastPowerSupplyStatus} -> {currentStatus}");
+                    // Also notify on the first successful read if startup could not seed the status.
+                    Logger.Info($"Power supply status ({source}): {currentStatus}");
                     lastPowerSupplyStatus = currentStatus;
                 }
                 PowerSourceChanged?.Invoke(this, currentStatus);

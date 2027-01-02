@@ -457,6 +457,7 @@
     <Compile Include="Core\TimedWebClient.cs" />
     <Compile Include="Core\VerifiedDownload.cs" />
     <Compile Include="Settings\UsbipVersions.cs" />
+    <Compile Include="Core\MessageWait.cs" />
     <Compile Include="Core\HotkeyManager.cs" />
     <Compile Include="Core\ControllerHotkeyMonitor.cs" />
     <Compile Include="Core\IManager.cs" />
@@ -519,6 +520,7 @@
     <Compile Include="Services\HelperStartupRules.cs" />
     <Compile Include="Services\LauncherMarker.cs" />
     <Compile Include="Power\PowerSourceValues.cs" />
+    <Compile Include="Settings\PowerSourceSettings.cs" />
     <Compile Include="Services\HelperDeploymentService.cs" />
     <Compile Include="Services\LenovoDriverCheckService.cs" />
     <Compile Include="Services\GoTweaksUpdateRules.cs" />
@@ -702,6 +704,7 @@
     <Compile Include="DefaultGameProfiles\DefaultGameProfileService.cs" />
     <Compile Include="DefaultGameProfiles\DefaultGameProfileProperties.cs" />
     <Compile Include="DefaultGameProfiles\DefaultGameProfileManager.cs" />
+    <Compile Include="Labs\LegionSensorDemand.cs" />
     <Compile Include="Labs\LegionButtonMonitor.cs" />
     <Compile Include="Labs\LegionInputButtons.cs" />
     <Compile Include="Labs\LegionLightingManager.cs" />

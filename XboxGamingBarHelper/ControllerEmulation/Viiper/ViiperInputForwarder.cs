@@ -275,8 +275,9 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
         private const int LabsGuideMinHoldMilliseconds = 60;
 
         // Singleton so Labs-side code can reach the active forwarder without circular DI.
-        private static ViiperInputForwarder activeInstance;
+        private static volatile ViiperInputForwarder activeInstance;
         internal static ViiperInputForwarder ActiveInstance => activeInstance;
+        internal bool UsesLegionHid => running && inputSource == ViiperInputSourceKind.LegionHid;
         internal ViiperStickGyroProcessor StickGyroProcessor => stickGyro;
 
         // Rumble feedback counters. Incremented on the libviiper callback thread inside
@@ -855,16 +856,25 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
             // the first poll under the new device.
             stickGyro.Reset();
 
-            activeInstance = this;
-            labsGuideHeld = false; // never inherit a stale Guide latch across sessions
-            running = true;
             pollThread = new Thread(PollLoop)
             {
                 IsBackground = true,
                 Name = "ViiperInputForwarder",
                 Priority = ThreadPriority.AboveNormal,
             };
-            pollThread.Start();
+            // Covers native forwarding and both stick-gyro paths, including XInput.
+            var sensors = LegionButtonMonitor.SubscribeSensors(forwarder: true);
+            activeInstance = this;
+            labsGuideHeld = false; // never inherit a stale Guide latch across sessions
+            running = true;
+            try { pollThread.Start(sensors); }
+            catch
+            {
+                sensors.Dispose();
+                running = false;
+                if (activeInstance == this) activeInstance = null;
+                throw;
+            }
             Logger.Info($"VIIPER forwarder started (xinput={physicalIndex}, bus={busId}, dev={deviceId}, type={targetType})");
         }
 
@@ -1712,8 +1722,9 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
             }
         }
 
-        private void PollLoop()
+        private void PollLoop(object subscription)
         {
+            using var sensors = (IDisposable)subscription;
             var xiState = new ViiperXInputState();
             uint lastPacket = unchecked((uint)-1);
             long lastLegionTicks = 0;
@@ -1736,6 +1747,8 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
             }
             else
             {
+                // Buttons may predate the sensor subscription. Wait once, bounded for silent devices.
+                LegionButtonMonitor.WaitForFirstSensorReport();
                 Logger.Info("VIIPER forwarder: LegionHid source is event-driven - leaving system timer resolution alone");
             }
             try
@@ -1759,7 +1772,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
             long statsWindowStartTicks = DateTime.UtcNow.Ticks;
             const long StatsWindowTicks = TimeSpan.TicksPerSecond * 5;
 
-            while (running)
+            while (running && pollThread == Thread.CurrentThread)
             {
                 long nowTicks = DateTime.UtcNow.Ticks;
                 if (nowTicks - statsWindowStartTicks >= StatsWindowTicks)
@@ -1860,7 +1873,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
                         if (!LegionButtonMonitor.TryGetLatestGamepadSample(out sample))
                         {
                             statsLegionMissingSamples++;
-                            Thread.Sleep(8);
+                            LegionButtonMonitor.WaitForNewSample(8);
                             continue;
                         }
                         if (sample.TimestampTicksUtc == lastLegionTicks)
