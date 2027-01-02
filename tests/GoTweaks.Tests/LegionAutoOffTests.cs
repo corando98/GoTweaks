@@ -1,3 +1,4 @@
+using XboxGamingBarHelper.ControllerEmulation.Viiper;
 using XboxGamingBarHelper.Devices.Libraries.Legion;
 using XboxGamingBarHelper.Services;
 using Xunit;
@@ -6,6 +7,19 @@ namespace GoTweaks.Tests
 {
     public class LegionAutoOffTests
     {
+        [Fact]
+        public void SuspendBlocksAutoOffReleaseAndReconcilesOnceOnWake()
+        {
+            var state = new EmulationSuspendState();
+            Assert.False(state.SetSuspended(false));
+            Assert.False(state.SetSuspended(true));
+            Assert.False(state.SetSuspended(true));
+            Assert.True(state.Suspended);
+            Assert.True(state.SetSuspended(false));
+            Assert.False(state.Suspended);
+            Assert.False(state.SetSuspended(false));
+        }
+
         [Fact]
         public void EitherWirelessHalfBlocksAutoOff()
         {

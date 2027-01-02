@@ -46,27 +46,33 @@ namespace XboxGamingBarHelper
         internal static PerformanceStub performanceManager;
         private static readonly (bool TDP, bool CPUBoost, bool CPUEPP, bool AutoTDP, bool OSPowerMode, bool FPSLimit)
             ProfileSaveFlagsState = (true, true, true, true, true, true);
-        private static readonly ProfileStub profileManager = new ProfileStub();
-        private sealed class ProfileStub
+        internal static readonly ProfileStub profileManager = new ProfileStub();
+        internal sealed class ProfileStub
         {
             internal bool DesktopActive { get; set; }
-            internal bool IsGlobalProfile => true;
-            internal bool Use => false;
-            internal GameId GameId => default;
+            internal bool IsGlobalProfile => !GameId.IsValid();
+            internal bool Use => !IsGlobalProfile;
+            internal GameId GameId;
             internal ProfileStub CurrentProfile => this;
         }
-        private sealed class OtherSettings
+        internal sealed class OtherSettings
         {
             internal readonly Setting<bool> LegionGoDetected = new Setting<bool>(), ProfileEnabled = new Setting<bool>(),
                 Enabled = new Setting<bool>(), CPUBoost = new Setting<bool>();
             internal readonly Setting<int> CPUEPP = new Setting<int>(), OSPowerMode = new Setting<int>(),
                 FPSLimit = new Setting<int>(), TargetFPS = new Setting<int>();
         }
-        private static readonly OtherSettings legionManager = new OtherSettings(), defaultGameProfileManager = new OtherSettings(),
+        internal static readonly OtherSettings legionManager = new OtherSettings(), defaultGameProfileManager = new OtherSettings(),
             autoTDPManager = new OtherSettings(), powerManager = new OtherSettings(), rtssManager = new OtherSettings();
 
         internal static void ResetPower(bool legionPreset = false)
         {
+            profileManager.GameId = default;
+            defaultGameProfileManager.ProfileEnabled.SetValueSilent(false);
+            powerManager.CPUBoost.SetValueSilent(false);
+            powerManager.CPUEPP.SetValueSilent(0);
+            powerManager.OSPowerMode.SetValueSilent(0);
+            rtssManager.FPSLimit.SetValueSilent(0);
             systemManager = new MonitorStub();
             performanceManager = new PerformanceStub { IsInCustomMode = !legionPreset };
             legionManager.LegionGoDetected.SetValueNow(legionPreset);
@@ -135,6 +141,69 @@ namespace GoTweaks.Tests
             Program.systemManager.CurrentPowerSupplyStatus = PowerSupplyStatus.Adequate;
             Program.systemManager.Notify(PowerSupplyStatus.Adequate);
             Assert.Null(Program.performanceManager.LastWrite);
+        }
+
+        [Fact]
+        public void GameEntryAndResumeUseOnlyMatchingChargerValues()
+        {
+            Program.ResetPower();
+            Program.systemManager.CurrentPowerSupplyStatus = PowerSupplyStatus.NotPresent;
+            Program.ApplyPowerSourceProfileValues(@"{""Global"":{""DcTdp"":18},""GameName"":""A"",""Game"":{""AcTdp"":25,""DcTdp"":12}}");
+            Program.profileManager.GameId = new GameId("A", "a.exe");
+            Program.RestorePower();
+            Assert.Equal(12, Program.performanceManager.LastWrite);
+            Program.performanceManager.LastWrite = null;
+            Program.RestorePower();
+            Assert.Equal(12, Program.performanceManager.LastWrite);
+            Program.performanceManager.LastWrite = null;
+            Program.profileManager.GameId = new GameId("B", "b.exe");
+            Program.RestorePower();
+            Assert.Null(Program.performanceManager.LastWrite);
+        }
+
+        [Fact]
+        public void ExternalCustomAfterUnplugUsesBatteryWattsAndBoost()
+        {
+            Program.ResetPower(legionPreset: true);
+            Program.performanceManager.TDP.SetValueNow(28);
+            Program.performanceManager.TDPBoostEnabled.SetValueNow(true);
+            Program.systemManager.CurrentPowerSupplyStatus = PowerSupplyStatus.NotPresent;
+            Program.ApplyPowerSourceProfileValues(Split);
+            Program.RestorePower();
+            Assert.Null(Program.performanceManager.LastWrite);
+            Program.performanceManager.IsInCustomMode = true;
+            Program.RestorePower();
+            Assert.Equal(15, Program.performanceManager.TDP.Value);
+            Assert.False(Program.performanceManager.TDPBoostEnabled.Value);
+        }
+
+        [Fact]
+        public void AutoTdpOnlySkipsStaticWattsAndBoost()
+        {
+            Program.ResetPower();
+            Program.performanceManager.IsAutoTDPActive = true;
+            Program.systemManager.CurrentPowerSupplyStatus = PowerSupplyStatus.NotPresent;
+            Program.ApplyPowerSourceProfileValues(@"{""Global"":{""DcTdp"":12,""DcTdpBoost"":true,
+                ""DcCpuBoost"":true,""DcCpuEpp"":60,""DcOsPowerMode"":1,""DcFpsLimit"":45}}");
+            Program.RestorePower();
+            Assert.Null(Program.performanceManager.LastWrite);
+            Assert.False(Program.performanceManager.TDPBoostEnabled.Value);
+            Assert.True(Program.powerManager.CPUBoost.Value);
+            Assert.Equal(60, Program.powerManager.CPUEPP.Value);
+            Assert.Equal(1, Program.powerManager.OSPowerMode.Value);
+            Assert.Equal(45, Program.rtssManager.FPSLimit.Value);
+        }
+
+        [Fact]
+        public void DefaultProfileKeepsControlDuringPowerRefresh()
+        {
+            Program.ResetPower();
+            Program.defaultGameProfileManager.ProfileEnabled.SetValueNow(true);
+            Program.systemManager.CurrentPowerSupplyStatus = PowerSupplyStatus.Adequate;
+            Program.ApplyPowerSourceProfileValues(Split);
+            Program.RestorePower();
+            Assert.Null(Program.performanceManager.LastWrite);
+            Assert.False(Program.performanceManager.TDPBoostEnabled.Value);
         }
 
         [Fact]

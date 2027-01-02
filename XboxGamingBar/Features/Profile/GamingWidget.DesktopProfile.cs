@@ -2,6 +2,7 @@ using Shared.Data;
 using Shared.Enums;
 using System.ComponentModel;
 using Windows.Storage;
+using Windows.System.Power;
 using Windows.UI.Core;
 using XboxGamingBar.Data;
 
@@ -65,6 +66,7 @@ namespace XboxGamingBar
             if (desktopDisplayed)
             {
                 profileSwitchEpoch++;
+                bool leavingGame = currentProfileName.StartsWith("Game_");
                 currentProfileName = "";
                 // An empty BatchGet game is normally ignored. Active Desktop is
                 // explicit confirmation of an exit missed during suspension.
@@ -73,6 +75,12 @@ namespace XboxGamingBar
                     runningGame.SuppressRemoteSync = true;
                     try { runningGame.SetValueNow(new RunningGame()); }
                     finally { runningGame.SuppressRemoteSync = false; }
+                }
+                if (leavingGame)
+                {
+                    string global = HelperSync.GlobalProfileName(GetGlobalPowerSourceProfileEnabled(),
+                        PowerManager.PowerSupplyStatus != PowerSupplyStatus.NotPresent);
+                    LoadProfileSettings(global, isExplicitSwitch: true, desktopRestore: true);
                 }
                 ShowDesktopPower();
             }
@@ -98,6 +106,7 @@ namespace XboxGamingBar
                 TDPBoostToggle.IsOn = custom && tdpBoostEnabled.Value;
                 tdp.IsUpdatingUI = true;
                 cpuEPP.IsUpdatingUI = true;
+                savedCustomTDP = tdp.Value;
                 TDPSlider.Value = tdp.Value;
                 CPUEPPSlider.Value = cpuEPP.Value;
                 CPUBoostToggle.IsOn = cpuBoost.Value;

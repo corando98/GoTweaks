@@ -862,16 +862,10 @@ namespace XboxGamingBarHelper
         /// </summary>
         public static void Shutdown()
         {
+            StartExitDeadline();
             Logger.Info("Shutdown called");
             _isShuttingDown = true;
-            ControllerEmulation.Viiper.ViiperService.Closing = true;
-            ExitStep("controller reporting", () => attachedControllerAutoOff?.Dispose());
-            ExitStep("VIIPER", () => viiperEmulationManager?.StopForGood());
-            DisposeTrayIndicator();
-
-            // Flush any pending debounced profile writes so we don't lose the last tick of changes.
-            try { Shared.Data.GameProfile.FlushAllPendingWrites(); }
-            catch (Exception ex) { Logger.Error(ex, "Error flushing pending profile writes"); }
+            CleanUpForExit("service stop");
 
             try
             {

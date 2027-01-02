@@ -800,7 +800,8 @@ namespace XboxGamingBar
                 // Save the change to profile
                 if (DesktopActive) return;
                 // Use direct save to bypass isApplyingHelperUpdate check - this is a user-initiated action
-                if (!isInitialSync && !isLoadingProfile && SaveCPUEPP && !string.IsNullOrEmpty(currentProfileName))
+                if (!isInitialSync && !isLoadingProfile && SaveCPUEPP && !string.IsNullOrEmpty(currentProfileName)
+                    && HelperSync.CanSaveLivePower(defaultGameProfileEnabled?.Value == true, isRestoringFromDefaultProfile))
                 {
                     try
                     {

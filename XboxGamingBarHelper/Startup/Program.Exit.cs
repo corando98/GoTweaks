@@ -40,7 +40,7 @@ namespace XboxGamingBarHelper
         /// From now on this process ends by the deadline, whatever else hangs. If the
         /// requester is stuck (a full pipe, a blocked main loop), cleanup starts without it.
         /// </summary>
-        private static void StartExitDeadline()
+        internal static void StartExitDeadline()
         {
             if (Interlocked.Exchange(ref exitDeadlineStarted, 1) != 0) return;
             ViiperService.Closing = true;

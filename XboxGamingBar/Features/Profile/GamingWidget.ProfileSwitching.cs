@@ -136,14 +136,7 @@ namespace XboxGamingBar
             }
 
             // Global profiles (used when: no valid game, per-game disabled, or game profile doesn't exist yet)
-            if (!GetGlobalPowerSourceProfileEnabled())
-            {
-                return "Global";
-            }
-            else
-            {
-                return isOnAC ? "AC" : "DC";
-            }
+            return HelperSync.GlobalProfileName(GetGlobalPowerSourceProfileEnabled(), isOnAC);
         }
 
         private void SaveCurrentSettingsToProfile(string profileName, bool modeSelected = false)
@@ -170,17 +163,9 @@ namespace XboxGamingBar
                 return;
             }
 
-            // Don't save when Default Game Profile is active - prevents overwriting user's profile
-            if (defaultGameProfileEnabled?.Value == true)
+            if (!HelperSync.CanSaveLivePower(defaultGameProfileEnabled?.Value == true, isRestoringFromDefaultProfile))
             {
-                Logger.Debug($"Skipping profile save for {profileName} - Default Game Profile is active");
-                return;
-            }
-
-            // Don't save during DGP restoration - toggle handlers would save wrong values during state restore
-            if (isRestoringFromDefaultProfile)
-            {
-                Logger.Debug($"Skipping profile save for {profileName} - restoring from Default Game Profile");
+                Logger.Debug($"Skipping profile save for {profileName} during default profile use or restoration");
                 return;
             }
 
@@ -374,23 +359,27 @@ namespace XboxGamingBar
             return (desiredIndex >= 0 && desiredIndex < count) ? desiredIndex : -1;
         }
 
-        private void LoadProfileSettings(string profileName, bool isExplicitSwitch = false)
+        private void LoadProfileSettings(string profileName, bool isExplicitSwitch = false,
+            bool backgroundSync = false, bool desktopRestore = false)
         {
-            if (DesktopActive) return;
-            if (DesktopEnabled && defaultGameProfileEnabled?.Value == true) return;
+            if (DesktopActive != desktopRestore) return;
+            if (!desktopRestore && DesktopEnabled && defaultGameProfileEnabled?.Value == true) return;
             if (isLoadingProfile) return;
             isLoadingProfile = true;
             profileSwitchEpoch++; // Invalidate any deferred PropertyChanged callbacks queued before this switch
 
             try
             {
-                var profile = GetProfile(profileName);
+                // The helper owns Desktop power and the live Legion mode after a background sync.
+                bool loadMode = HelperSync.LoadProfileMode(desktopRestore, backgroundSync, legionGoDetected?.Value == true);
+                var profile = desktopRestore ? GetGlobalProfile(profileName) : GetProfile(profileName);
+                if (!loadMode && !profileName.StartsWith("Game_")) savedLegionPerformanceMode = -1;
 
                 // For Legion devices: check if we need to switch to Custom mode BEFORE sending any TDP-related settings
                 // This prevents TDP/TDPBoost/EPP from being ignored when helper is still in preset mode
                 bool legionNeedsModeChange = false;
                 bool legionSwitchingToCustom = false;
-                if (legionGoDetected?.Value == true && defaultGameProfileEnabled?.Value != true && !isInitialSync)
+                if (loadMode && legionGoDetected?.Value == true && defaultGameProfileEnabled?.Value != true && !isInitialSync)
                 {
                     int profileMode = profile.LegionPerformanceMode;
                     int modeIndex = GetProfileTDPModeIndex(profile);
@@ -403,7 +392,7 @@ namespace XboxGamingBar
 
                 // Apply only enabled settings to UI controls
                 // Skip TDP loading when DGP is active - DGP controls TDP
-                if (SaveTDP && defaultGameProfileEnabled?.Value != true)
+                if (loadMode && SaveTDP && defaultGameProfileEnabled?.Value != true)
                 {
                     // Set IsUpdatingUI to prevent the slider's ValueChanged from starting debounce timer.
                     // Without this, the slider fires ValueChanged → debounce timer → sends stale LocalSettings
@@ -478,7 +467,7 @@ namespace XboxGamingBar
                     }
                     finally { isLoadingTDPBoostSettings = false; }
                 }
-                if (SaveCPUBoost)
+                if (!desktopRestore && SaveCPUBoost)
                 {
                     CPUBoostToggle.IsOn = profile.CPUBoost;
                     // Send to helper explicitly — skip when helper triggered the switch
@@ -487,7 +476,7 @@ namespace XboxGamingBar
                         cpuBoost?.SetValue(profile.CPUBoost);
                     }
                 }
-                if (SaveCPUEPP)
+                if (!desktopRestore && SaveCPUEPP)
                 {
                     // Set IsUpdatingUI to prevent EPP slider debounce timer
                     if (cpuEPP != null) cpuEPP.IsUpdatingUI = true;
@@ -556,7 +545,7 @@ namespace XboxGamingBar
                     amdRadeonChillMinFPSProperty?.ForceSetValue((int)profile.RadeonChillMinFPS);
                     amdRadeonChillMaxFPSProperty?.ForceSetValue((int)profile.RadeonChillMaxFPS);
                 }
-                if (SaveFPSLimit)
+                if (!desktopRestore && SaveFPSLimit)
                 {
                     FPSLimitToggle.IsOn = profile.FPSLimitEnabled;
                     FPSLimitSlider.Value = profile.FPSLimitValue;
@@ -564,7 +553,7 @@ namespace XboxGamingBar
                     int fpsLimitValue = profile.FPSLimitEnabled ? profile.FPSLimitValue : 0;
                     fpsLimit?.SetValue(fpsLimitValue);
                 }
-                if (SaveAutoTDP)
+                if (loadMode && SaveAutoTDP)
                 {
                     // Set loading flag to prevent toggled event from sending to helper
                     isLoadingAutoTDPSettings = true;
@@ -607,7 +596,7 @@ namespace XboxGamingBar
                         isLoadingAutoTDPSettings = false;
                     }
                 }
-                if (SaveOSPowerMode)
+                if (!desktopRestore && SaveOSPowerMode)
                 {
                     isLoadingOSPowerMode = true;
                     try
@@ -630,7 +619,7 @@ namespace XboxGamingBar
                 // - Default Game Profile is active (DGP controls TDP)
                 // - Initial sync is in progress (let helper's value take precedence - DGP state not yet known)
                 Logger.Info($"LoadProfileSettings Legion check: legionGoDetected={legionGoDetected?.Value}, LegionPerformanceModeComboBox={LegionPerformanceModeComboBox != null}, TDPModeComboBox={TDPModeComboBox != null}, defaultGameProfileEnabled={defaultGameProfileEnabled?.Value}, isInitialSync={isInitialSync}");
-                if (legionGoDetected?.Value == true && LegionPerformanceModeComboBox != null && TDPModeComboBox != null && defaultGameProfileEnabled?.Value != true && !isInitialSync)
+                if (loadMode && legionGoDetected?.Value == true && LegionPerformanceModeComboBox != null && TDPModeComboBox != null && defaultGameProfileEnabled?.Value != true && !isInitialSync)
                 {
                     int[] modeValues = { 1, 2, 3, 255 }; // Quiet, Balanced, Performance, Custom
 
@@ -800,7 +789,7 @@ namespace XboxGamingBar
                     }
                 }
                 // Generic device TDP Mode handling
-                else if (legionGoDetected?.Value != true && TDPModeComboBox != null && defaultGameProfileEnabled?.Value != true && !isInitialSync)
+                else if (loadMode && legionGoDetected?.Value != true && TDPModeComboBox != null && defaultGameProfileEnabled?.Value != true && !isInitialSync)
                 {
                     // Load TDP Mode from profile for generic devices
                     int profileMode = profile.LegionPerformanceMode;
@@ -922,7 +911,7 @@ namespace XboxGamingBar
                 }
 
                 // Sticky TDP
-                if (SaveStickyTDP && StickyTDPToggle != null)
+                if (!desktopRestore && SaveStickyTDP && StickyTDPToggle != null)
                 {
                     isLoadingStickyTDPSettings = true;
                     try
@@ -982,7 +971,7 @@ namespace XboxGamingBar
                 // This handles profiles that were saved with incorrect mode values before the fix.
                 // Skip for game profiles: helper manages TDP mode for game profiles, and the toggle
                 // may show true from autoTDPEnabled.Value which belongs to a DIFFERENT game's profile.
-                if (!isInitialSync && SaveAutoTDP && AutoTDPToggle?.IsOn == true && legionGoDetected?.Value == true && !profileName.StartsWith("Game_"))
+                if (loadMode && !isInitialSync && SaveAutoTDP && AutoTDPToggle?.IsOn == true && legionGoDetected?.Value == true && !profileName.StartsWith("Game_"))
                 {
                     int customIndex = GetCustomTdpModeIndex();
                     if (TDPModeComboBox != null && !IsCustomTdpModeSelected())
@@ -1041,7 +1030,11 @@ namespace XboxGamingBar
                     return gameProfile;
             }
 
-            // Handle global profiles
+            return GetGlobalProfile(profileName);
+        }
+
+        private PerformanceProfile GetGlobalProfile(string profileName)
+        {
             switch (profileName)
             {
                 case "AC": return acProfile;

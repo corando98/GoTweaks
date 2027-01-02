@@ -47,7 +47,7 @@ namespace XboxGamingBarHelper
         private static bool powerSourceStarted;
 
         // The first global restore finishes startup. Earlier pipe messages only update the cache.
-        private static void ReapplyCurrentPowerSource()
+        internal static void ReapplyCurrentPowerSource()
         {
             lock (powerSourceLock)
             {
@@ -119,12 +119,7 @@ namespace XboxGamingBarHelper
                 PowerSourceValues For(bool savedPerGame) =>
                     set.For(gameProfileActive && savedPerGame ? activeProfile.GameId.Name ?? "" : null);
 
-                // 2-pre) Per-state AutoTDP (#94 item 3). MUST run before the
-                // IsAutoTDPActive gate below: when AutoTDP is currently running and
-                // the new power state wants it off, the old gate returned without
-                // ever disabling it — an AC-on/DC-off split could never switch off
-                // helper-side, and the widget-side switch only runs while the widget
-                // is awake (Game Bar suspends it whenever the overlay closes).
+                // Resolve AutoTDP before deciding whether to apply static wattage.
                 // Ordering rules (see RestoreGlobalProfileSettings):
                 //  - disable AutoTDP and clear IsAutoTDPActive BEFORE the TDP apply
                 //    below, or TDPProperty.NotifyPropertyChanged skips the hardware
@@ -157,15 +152,8 @@ namespace XboxGamingBarHelper
                     }
                 }
 
-                if (performanceManager.IsAutoTDPActive)
-                {
-                    // AutoTDP stays active for this power state — it overwrites TDP
-                    // every tick, so skip the static per-state applies below.
-                    return;
-                }
-
-                // Non-Legion devices have no presets. Legion firmware owns TDP outside Custom.
-                if (performanceManager.IsInCustomMode)
+                // AutoTDP owns only wattage and boost. Legion presets own those too.
+                if (performanceManager.IsInCustomMode && !performanceManager.IsAutoTDPActive)
                 {
                     int? perStateTdp = isOnAC ? For(ProfileSaveFlagsState.TDP).AcTdp : For(ProfileSaveFlagsState.TDP).DcTdp;
                     // Only real charger changes on Legion Custom need the legacy cached reapply.

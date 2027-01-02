@@ -35,6 +35,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
 
         private bool isRunning;
         private volatile bool legionAutoOff;
+        private readonly EmulationSuspendState sleep = new EmulationSuspendState();
 
         private uint activeBusId;
         private uint activeDeviceId;
@@ -255,7 +256,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
         {
             legionAutoOff = active;
             // Bus changes can take seconds. Keep the HID and suspend paths responsive.
-            if (!closed) System.Threading.Tasks.Task.Run(OnGuideRouteChanged);
+            if (!closed && !sleep.Suspended) Task.Run(OnGuideRouteChanged);
         }
 
         private bool AutoOffUsesGameBar => legionAutoOff && legacyManager?.EmulationEnabled == true &&
@@ -304,7 +305,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
             // visible in helper_2026-05-20_23.log around 23:13:14.
             lock (startLock)
             {
-                if (closed) return;
+                if (closed || sleep.Suspended) return;
                 bool backendOn = settingsManager?.EmulationBackend?.Value ?? false;
                 bool emulationEnabled = legacyManager?.EmulationEnabled ?? true;
 
@@ -382,14 +383,16 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
         /// Route system sleep/resume into the forwarder so it stops emitting while suspended
         /// (a flooding virtual gyro can wake the device — HC #541) and clears any latched
         /// input + rumble on both edges (HC aade204f9). Wired from SystemManager in Program.
-        /// No-op unless full emulation is running.
+        /// Block starts even when auto-off has already stopped the full pad.
         /// </summary>
         public static void SetSystemSuspended(bool suspended)
         {
             var inst = activeInstance;
             if (inst == null) return;
+            bool reconcile = inst.sleep.SetSuspended(suspended);
             try { inst.forwarder?.SetSystemSuspended(suspended); }
             catch (Exception ex) { Logger.Warn($"SetSystemSuspended threw: {ex.Message}"); }
+            if (reconcile && !closed) Task.Run(inst.OnGuideRouteChanged);
         }
 
         /// <summary>True when the minimal guide-only xbox360 pad is plugged.</summary>
@@ -518,7 +521,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
 
         private void StartGuideOnly()
         {
-            if (guideOnlyMode || closed) return;
+            if (guideOnlyMode || closed || sleep.Suspended) return;
 
             if (settingsManager?.UsbipInstalled != null && !settingsManager.UsbipInstalled.Value)
             {
@@ -756,7 +759,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
         private bool StartLocked()
         {
             if (isRunning) return true;
-            if (closed || legionAutoOff) return false;
+            if (closed || sleep.Suspended || legionAutoOff) return false;
             try { return StartFullPad(); }
             finally
             {
@@ -1206,7 +1209,7 @@ namespace XboxGamingBarHelper.ControllerEmulation.Viiper
             {
             try
             {
-            if (!isRunning || closed) return;
+            if (!isRunning || closed || sleep.Suspended) return;
 
             string oldType = activeDeviceType;
             string newType;

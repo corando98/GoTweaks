@@ -5082,7 +5082,8 @@ namespace XboxGamingBar
 
                     // Sync wattage only. The live Legion mode may have been selected by firmware.
                     // This prevents stale profile values from being loaded in subsequent LoadProfileSettings calls
-                    if (tdp != null && !string.IsNullOrEmpty(currentProfileName))
+                    if (tdp != null && !string.IsNullOrEmpty(currentProfileName)
+                        && HelperSync.CanSaveLivePower(defaultGameProfileEnabled?.Value == true, isRestoringFromDefaultProfile))
                     {
                         var profile = GetProfile(currentProfileName);
                         if (profile != null && legionPerformanceMode != null)

@@ -24,6 +24,18 @@ namespace GoTweaks.Tests
         }
 
         [Fact]
+        public void AutomaticDefaultChangesAndResyncDoNotRaiseUserChoices()
+        {
+            var enabled = new TestProperty<bool>(true, Function.DefaultGameProfileEnabled);
+            XboxGamingBarHelper.DefaultGameProfiles.DefaultGameProfileRules.PublishEnabled(enabled, false);
+            XboxGamingBarHelper.DefaultGameProfiles.DefaultGameProfileRules.PublishEnabled(enabled, false);
+            Assert.False(enabled.Value);
+            Assert.Equal(0, enabled.Changes);
+            enabled.SetValueNow(true);
+            Assert.Equal(1, enabled.Changes);
+        }
+
+        [Fact]
         public void EqualValueAdvancesTimestampWithoutNotifyingAndBlocksOlderUpdates()
         {
             var property = new TestProperty<int>(10);

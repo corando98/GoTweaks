@@ -54,6 +54,7 @@ namespace XboxGamingBarHelper
 
         protected override void OnStop()
         {
+            Program.StartExitDeadline();
             Logger.Info("GoTweaksService OnStop called");
 
             try
@@ -61,10 +62,10 @@ namespace XboxGamingBarHelper
                 // Signal cancellation
                 _cancellationTokenSource?.Cancel();
 
-                // Wait for the task to complete (with timeout)
+                // Leave time for cleanup before the watchdog takes over.
                 if (_runningTask != null && !_runningTask.IsCompleted)
                 {
-                    var completed = _runningTask.Wait(TimeSpan.FromSeconds(30));
+                    var completed = _runningTask.Wait(TimeSpan.FromSeconds(2));
                     if (!completed)
                     {
                         Logger.Warn("Service task did not complete within timeout");

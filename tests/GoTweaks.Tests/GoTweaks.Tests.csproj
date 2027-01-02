@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <Compile Include="..\..\XboxGamingBarHelper\ControllerEmulation\Viiper\GuideHold.cs" />
+    <Compile Include="..\..\XboxGamingBarHelper\ControllerEmulation\Viiper\EmulationSuspendState.cs" />
     <Compile Include="..\..\XboxGamingBarHelper\Profile\DesktopProfile.cs" />
     <Compile Include="..\..\XboxGamingBarHelper\Labs\SteamProcessTree.cs" />
     <Compile Include="..\..\XboxGamingBarHelper\Devices\Libraries\Legion\LegionModeTracker.cs" />

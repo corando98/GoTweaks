@@ -631,6 +631,7 @@ namespace XboxGamingBarHelper
             performanceManager.SetTDP(performanceManager.TDP.Value);
             powerManager.CPUBoost.SetValueNow((ProfileSaveFlagsState.CPUBoost ? current : global).CPUBoost);
             powerManager.CPUEPP.SetValueNow((ProfileSaveFlagsState.CPUEPP ? current : global).CPUEPP);
+            ReapplyCurrentPowerSource();
         }
 
         private static void CurrentProfile_PropertyChanged(object sender, PropertyChangedEventArgs e)
@@ -694,7 +695,6 @@ namespace XboxGamingBarHelper
                         // Use SetProfileValue to ensure profile TDP takes precedence over in-flight widget messages
                         // All settings applied atomically under lock to prevent cross-contamination
                         ApplyPowerSettingsFromProfile();
-                        if (profileManager.CurrentProfile.IsGlobalProfile) ReapplyCurrentPowerSource();
                         profileManager.PerGameProfile.SetValueNow(profileManager.CurrentProfile.Use);
 
                         // Apply Legion controller settings from profile (both global and per-game)
@@ -751,7 +751,7 @@ namespace XboxGamingBarHelper
                     if (defaultGameProfileManager != null && defaultGameProfileManager.ProfileEnabled.Value)
                     {
                         Logger.Info("Disabling DefaultGameProfile since per-game profile is now enabled");
-                        defaultGameProfileManager.ProfileEnabled.SetValueNow(false);
+                        defaultGameProfileManager.SuppressForPerGameProfile();
                     }
 
                     // Apply saved LegionPerformanceMode from game profile, or default to Custom (255) for new profiles.
@@ -787,7 +787,6 @@ namespace XboxGamingBarHelper
                     performanceManager.IsAutoTDPActive = false;
 
                     ApplyPowerSettingsFromProfile();
-                    if (DesktopEnabled) ReapplyCurrentPowerSource();
                 }
                 else
                 {
@@ -1040,8 +1039,6 @@ namespace XboxGamingBarHelper
                         Logger.Info($"Previous game had per-game profile active, restoring global profile for {systemManager.RunningGame.GameId}");
                         RestoreGlobalProfileSettings();
                     }
-
-                    if (DesktopEnabled && gameHasActiveProfile) ReapplyCurrentPowerSource();
 
                     // Switch Lossless Scaling profile for the detected game
                     if (losslessScalingManager.LosslessScalingInstalled.Value)

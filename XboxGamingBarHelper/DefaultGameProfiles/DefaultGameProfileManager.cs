@@ -43,6 +43,7 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
         private DefaultGameProfile? _currentProfile;
         private string _currentGamePath;
         private volatile bool _isApplied;
+        private volatile object _applicationId;
 
         public bool ControlsTdp => DefaultGameProfileRules.ControlsTdp(_isApplied, _currentProfile);
 
@@ -243,13 +244,6 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
             // Look up profile for this game (by exe path or AUMID)
             if (_service.TryGetProfile(gamePath, out var profile, aumId))
             {
-                _currentProfile = profile;
-                Logger.Info($"DefaultGameProfileManager: Found profile for {profile.GameName}: {profile.TDP}W, {profile.FrameCap}fps");
-
-                // Update properties
-                ProfileAvailable.SetValue(true);
-                ProfileData.SetValue(XmlHelper.ToXMLString(profile, true));
-
                 var hasActivePerGameProfile = HasActivePerGameProfile(runningGame.GameId);
 
                 // Determine if should auto-enable (skip if per-game profile is active)
@@ -259,12 +253,22 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
 
                 Logger.Info($"DefaultGameProfileManager: Auto-enable decision: isOnBattery={isOnBattery}, userPref={userPref}, hasActivePerGameProfile={hasActivePerGameProfile}, shouldEnable={shouldEnable}");
 
-                // Use ForceSetValue to ensure the value is always sent to widget, even if unchanged
-                ProfileEnabled.ForceSetValue(shouldEnable);
+                // Restore the old game before replacing it. Keep the original snapshot
+                // across consecutive defaults, even if the hardware restore is delayed.
+                bool replacing = DefaultGameProfileRules.KeepSnapshot(_isApplied, shouldEnable);
+                if (_isApplied) UnapplyProfile(keepSnapshot: replacing);
+                _currentProfile = profile;
+                Logger.Info($"DefaultGameProfileManager: Found profile for {profile.GameName}: {profile.TDP}W, {profile.FrameCap}fps");
+
+                // Update properties
+                ProfileAvailable.SetValue(true);
+                ProfileData.SetValue(XmlHelper.ToXMLString(profile, true));
+
+                PublishEnabled(shouldEnable);
 
                 if (shouldEnable)
                 {
-                    ApplyProfile(profile);
+                    ApplyProfile(profile, replacing);
                 }
             }
             else
@@ -274,9 +278,20 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
             }
         }
 
+        // Only incoming widget choices should fire OnProfileEnabledChanged.
+        private void PublishEnabled(bool enabled)
+        {
+            DefaultGameProfileRules.PublishEnabled(ProfileEnabled, enabled);
+        }
+
+        internal void SuppressForPerGameProfile()
+        {
+            PublishEnabled(false);
+            UnapplyProfile();
+        }
+
         // False when the game ended or changed while the profile was being applied.
-        private bool StillApplied(DefaultGameProfile profile) =>
-            _isApplied && _currentProfile.HasValue && _currentProfile.Value.GameName == profile.GameName;
+        private bool StillApplied(object applicationId) => _isApplied && _applicationId == applicationId;
 
         private bool HasActivePerGameProfile(GameId gameId)
         {
@@ -362,14 +377,12 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
             var userPref = GetUserPreference();
             var perGameActive = HasActivePerGameProfile(_systemManager.RunningGame.Value.GameId);
             var decision = DefaultGameProfileRules.AutoEnable(perGameActive, userPref);
-            // Forcing false would also save it over the user's preference for this supply.
             if (!decision.HasValue) return;
             var shouldEnable = decision.Value;
 
             Logger.Info($"DefaultGameProfileManager: Power state changed, isOnBattery={isOnBattery}, userPref={userPref}, shouldEnable={shouldEnable}");
 
-            // Use ForceSetValue to ensure widget is updated even if value hasn't changed
-            ProfileEnabled.ForceSetValue(shouldEnable);
+            PublishEnabled(shouldEnable);
 
             if (shouldEnable && !_isApplied)
             {
@@ -477,7 +490,7 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
         /// <summary>
         /// Applies the default profile's TDP and FPS settings.
         /// </summary>
-        private async void ApplyProfile(DefaultGameProfile profile)
+        private async void ApplyProfile(DefaultGameProfile profile, bool replacing = false)
         {
             if (_isApplied)
             {
@@ -486,6 +499,8 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
             }
 
             // Set flag immediately to prevent race conditions with async operations
+            var applicationId = new object();
+            _applicationId = applicationId;
             _isApplied = true;
 
             Logger.Info($"Applying default profile for {profile.GameName}: TDP={profile.TDP}W, FPS={profile.FrameCap}");
@@ -493,7 +508,7 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
             try
             {
                 // Save current state before applying default profile
-                SaveCurrentState();
+                if (!replacing) SaveCurrentState();
                 if (ControlsTdp && _performanceManager != null)
                 {
                     // TDPProperty skips hardware writes while AutoTDP owns the limit.
@@ -514,7 +529,7 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
                     // Wait for mode change to propagate before setting TDP
                     // This ensures any mode-change handlers complete first
                     await Task.Delay(200);
-                    if (!StillApplied(profile)) return;
+                    if (!StillApplied(applicationId)) return;
                 }
 
                 // Apply TDP (set twice to ensure it takes effect after any mode-change handlers)
@@ -528,7 +543,7 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
 
                     // Set again after a short delay to override any competing updates
                     await Task.Delay(100);
-                    if (!StillApplied(profile)) return;
+                    if (!StillApplied(applicationId)) return;
                     _performanceManager.TDP.ForceSetValue(profile.TDP);
                     Logger.Info($"TDP confirmed at {profile.TDP}W");
                 }
@@ -545,7 +560,7 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
             catch (Exception ex)
             {
                 Logger.Error($"Failed to apply default profile: {ex.Message}");
-                _isApplied = false; // Reset on failure so it can be retried
+                if (StillApplied(applicationId)) _isApplied = false;
             }
         }
 
@@ -584,7 +599,8 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
         /// Unapplies the default profile, restoring user's manual settings.
         /// </summary>
         /// <param name="skipTdpRestore">If true, skip TDP mode/value restoration (used when power state changed)</param>
-        private void UnapplyProfile(bool skipTdpRestore = false)
+        /// <param name="keepSnapshot">Reuse the original state for the next default.</param>
+        private void UnapplyProfile(bool skipTdpRestore = false, bool keepSnapshot = false)
         {
             if (!_isApplied)
             {
@@ -592,6 +608,7 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
                 return;
             }
 
+            _isApplied = false;
             Logger.Info($"Unapplying default profile, restoring saved settings (skipTdpRestore={skipTdpRestore})");
 
             try
@@ -616,7 +633,7 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
                     if (_savedTdpValue.HasValue && _performanceManager?.TDP != null)
                     {
                         // Only restore TDP if mode is Custom (255), otherwise the mode preset handles it
-                        if (_savedTdpMode.HasValue && _savedTdpMode.Value == 255)
+                        if (DefaultGameProfileRules.RestoreWattage(_savedTdpMode))
                         {
                             Logger.Info($"Restoring TDP value: {_savedTdpValue.Value}W");
                             _performanceManager.TDP.ForceSetValue(_savedTdpValue.Value);
@@ -640,7 +657,7 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
                     RTSSFPSLimiter.SetFPSLimit(0);
                 }
 
-                _isApplied = false;
+                if (keepSnapshot) return;
 
                 // Clear saved state
                 _savedTdpMode = null;
@@ -666,13 +683,13 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
                 Logger.Info($"DefaultGameProfileManager: Resyncing current state - profile available for {_currentProfile.Value.GameName}");
                 ProfileAvailable.ForceSetValue(true);
                 ProfileData.ForceSetValue(XmlHelper.ToXMLString(_currentProfile.Value, true));
-                ProfileEnabled.ForceSetValue(ProfileEnabled.Value);
+                PublishEnabled(ProfileEnabled.Value);
             }
             else
             {
                 Logger.Debug("DefaultGameProfileManager: Resyncing current state - no profile available");
                 ProfileAvailable.ForceSetValue(false);
-                ProfileEnabled.ForceSetValue(false);
+                PublishEnabled(false);
             }
         }
 
@@ -692,7 +709,7 @@ namespace XboxGamingBarHelper.DefaultGameProfiles
 
             ProfileAvailable.SetValue(false);
             ProfileData.SetValue("");
-            ProfileEnabled.SetValueNow(false);
+            PublishEnabled(false);
         }
 
         protected override void Dispose(bool disposing)

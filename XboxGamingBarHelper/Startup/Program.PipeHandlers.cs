@@ -1726,8 +1726,7 @@ namespace XboxGamingBarHelper
                 }
 
                 // Build batch response with all property values
-                // Skip DefaultGameProfile properties - they're managed by ResyncCurrentState
-                // Including them in batch causes race condition where stale values overwrite resync
+                // ResyncCurrentState publishes the default profile card separately.
                 var helperManagedProperties = new HashSet<Shared.Enums.Function>
                 {
                     Shared.Enums.Function.DefaultGameProfileAvailable,
@@ -1743,12 +1742,13 @@ namespace XboxGamingBarHelper
                     // Skip helper-managed properties that are resynced separately
                     if (helperManagedProperties.Contains(func))
                     {
-                        // The manager initializes in the background and may miss the first resync.
-                        if (func == Shared.Enums.Function.DefaultGameProfileEnabled && defaultGameProfileManager == null)
+                        // Reconnect saves live watts as soon as sync completes. Include ownership
+                        // with those watts, using the real timestamp so a newer push still wins.
+                        if (func == Shared.Enums.Function.DefaultGameProfileEnabled)
                         {
-                            batchData[funcId.ToString()] = new { Content = false, UpdatedTime = 0L };
+                            var enabled = defaultGameProfileManager?.ProfileEnabled;
+                            batchData[funcId.ToString()] = new { Content = enabled?.Value ?? false, UpdatedTime = enabled?.UpdatedTime ?? 0L };
                         }
-                        Logger.Debug($"BatchGet: Skipping {func} - managed by ResyncCurrentState");
                         continue;
                     }
 

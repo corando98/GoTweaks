@@ -3432,15 +3432,16 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                 LegionPerformanceMode.SyncToRemote();
                 OnPerformanceModeChanged(oldMode, performanceMode);
 
-                if (performanceMode == 255)
-                {
-                    // A firmware switch has no accompanying slider update from the widget.
-                    if (performanceManager?.TDP != null && !performanceManager.IsAutoTDPActive)
-                        performanceManager.SetTDP(performanceManager.TDP.Value);
-                    performanceManager?.ReapplyTDPAfterCustomMode();
-                    WriteOwnCurveToFirmware("external Custom mode");
-                }
+                if (performanceMode != 255) return;
+                WriteOwnCurveToFirmware("external Custom mode");
             }
+
+            // Desktop restore can take the mode lock under the power lock.
+            // Resolve charger overrides outside the mode lock before using cached watts.
+            Program.ReapplyCurrentPowerSource();
+            if (performanceManager?.TDP != null && performanceManager.IsInCustomMode && !performanceManager.IsAutoTDPActive)
+                performanceManager.SetTDP(performanceManager.TDP.Value);
+            performanceManager?.ReapplyTDPAfterCustomMode();
         }
 
         /// <summary>

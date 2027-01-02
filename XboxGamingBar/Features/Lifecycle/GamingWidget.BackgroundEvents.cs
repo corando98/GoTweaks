@@ -162,14 +162,14 @@ namespace XboxGamingBar
                             // Profile changed (game started/closed) - explicit switch, apply HDR/Resolution
                             Logger.Info($"Profile changed while in background: '{currentProfileName}' -> '{expectedProfile}'");
                             currentProfileName = expectedProfile;
-                            LoadProfileSettings(currentProfileName, isExplicitSwitch: true);
+                            LoadProfileSettings(currentProfileName, isExplicitSwitch: true, backgroundSync: true);
                         }
                         else
                         {
                             // Same profile, just reloading UI - don't override game's resolution
                             // (e.g., TDP slider may show game value instead of global profile value)
                             Logger.Info($"Reloading profile settings after returning from background: {currentProfileName}");
-                            LoadProfileSettings(currentProfileName);
+                            LoadProfileSettings(currentProfileName, backgroundSync: true);
                         }
                     }
                     catch (Exception ex)

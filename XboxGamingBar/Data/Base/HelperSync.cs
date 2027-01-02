@@ -18,6 +18,15 @@ namespace XboxGamingBar.Data
     /// </summary>
     internal static class HelperSync
     {
+        public static bool LoadProfileMode(bool desktop, bool backgroundSync, bool legion) =>
+            !desktop && !(backgroundSync && legion);
+
+        public static string GlobalProfileName(bool split, bool onAC) =>
+            split ? (onAC ? "AC" : "DC") : "Global";
+
+        public static bool CanSaveLivePower(bool defaultEnabled, bool restoring) =>
+            !defaultEnabled && !restoring;
+
         public static async Task<BatchSyncResult> WaitForValues(
             Func<bool> isConnected, Func<Task<BatchSyncResult>> attempt, int retryDelayMs, Action<BatchSyncResult, int> onRetry)
         {
