@@ -92,6 +92,7 @@ namespace XboxGamingBarHelper.Core
         private Thread _monitorThread;
         private volatile bool _running;
         private int _pollIntervalMs = 16; // ~60Hz polling
+        private const int EmptySlotProbeMs = 2000;
 
         // Callbacks for each combo type
         public Action OnMenuDPadUp { get; set; }
@@ -228,6 +229,8 @@ namespace XboxGamingBarHelper.Core
             var state = new XINPUT_STATE();
             bool[] wasConnected = new bool[4];
             uint[] lastPacketNumbers = new uint[4];
+            int[] lastProbe = new int[4];
+            for (int i = 0; i < 4; i++) lastProbe[i] = Environment.TickCount - EmptySlotProbeMs;
 
             while (_running)
             {
@@ -239,6 +242,12 @@ namespace XboxGamingBarHelper.Core
                     // This handles cases where ViGEmController is on a different slot than the real controller
                     for (uint i = 0; i < 4; i++)
                     {
+                        // Windows takes long to answer for an empty slot. Asking all of them 60 times
+                        // a second was most of the helper's processor use.
+                        int now = Environment.TickCount;
+                        if (!wasConnected[i] && unchecked(now - lastProbe[i]) < EmptySlotProbeMs) continue;
+                        lastProbe[i] = now;
+
                         uint result = XInputGetState(i, ref state);
 
                         if (result == ERROR_SUCCESS)
