@@ -170,6 +170,7 @@ namespace XboxGamingBarHelper
         internal static LegionButtonMonitor legionButtonMonitor;
         private static readonly object legionButtonMonitorLock = new object();
         private static bool legionButtonMonitorBatteryHooked;
+        private static AttachedControllerAutoOff attachedControllerAutoOff;
 
         // GoTweaks lighting + standalone haptics. Both consume the shared LegionButtonMonitor
         // press-edge stream; lighting also needs the monitor's HID handle to write RGB.
@@ -862,6 +863,9 @@ namespace XboxGamingBarHelper
         {
             Logger.Info("Shutdown called");
             _isShuttingDown = true;
+            ControllerEmulation.Viiper.ViiperService.Closing = true;
+            ExitStep("controller reporting", () => attachedControllerAutoOff?.Dispose());
+            ExitStep("VIIPER", () => viiperEmulationManager?.StopForGood());
             DisposeTrayIndicator();
 
             // Flush any pending debounced profile writes so we don't lose the last tick of changes.
@@ -1453,6 +1457,9 @@ namespace XboxGamingBarHelper
             // Initialize handheld-agnostic controller emulation manager.
             controllerEmulationManager = new ControllerEmulationManager(legionManager, gpdManager, settingsManager);
 
+            try { Microsoft.Win32.SystemEvents.SessionEnded += (sender, e) => ExitNow("session ended"); }
+            catch (Exception ex) { Logger.Warn($"Session end notifications unavailable: {ex.Message}"); }
+
             // Initialize VIIPER emulation manager (toggle-driven; mutually exclusive with legacy).
             // legionManager is passed so VIIPER can forward LED color reports to the Legion stick lights.
             viiperEmulationManager = new XboxGamingBarHelper.ControllerEmulation.Viiper.ViiperEmulationManager(settingsManager, controllerEmulationManager, legionManager);
@@ -1516,6 +1523,13 @@ namespace XboxGamingBarHelper
                         // again here so the widget UI reflects the persisted offset.
                         try { SendGyroBiasOffsetToWidget(); } catch { }
                         LegionButtonMonitor monitor = EnsureLegionButtonMonitor();
+
+                        var type = legionManager.DetectedDevice.DeviceType;
+                        if (type == Shared.Enums.DeviceType.LegionGo || type == Shared.Enums.DeviceType.LegionGo2)
+                        {
+                            attachedControllerAutoOff = new AttachedControllerAutoOff(settingsManager, monitor,
+                                legionManager.LegionOsReportingDisabled, viiperEmulationManager);
+                        }
 
                         if (monitor.StartForBatteryMonitoring())
                         {
@@ -1719,6 +1733,8 @@ namespace XboxGamingBarHelper
                 settingsManager.GoTweaksLightingConfig,
                 settingsManager.GoTweaksHapticsConfig,
                 settingsManager.LegionControllerSleepMinutes,
+                settingsManager.LegionAutoOffWhenDocked,
+                settingsManager.LegionAutoOffWhenUndocked,
                 settingsManager.ViiperMirrorLightbarToStick,
                 settingsManager.ViiperStickGyroEnabled,
                 settingsManager.ViiperJoyconGyroPerHalf,
@@ -2305,6 +2321,7 @@ namespace XboxGamingBarHelper
         private static void DisposeManagers()
         {
             Logger.Info("Disposing all managers...");
+            attachedControllerAutoOff?.Dispose();
             if (Managers != null)
             {
                 // Create a copy of the list to avoid "collection was modified" exception

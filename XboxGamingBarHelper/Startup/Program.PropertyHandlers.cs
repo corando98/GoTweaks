@@ -47,6 +47,8 @@ namespace XboxGamingBarHelper
             // any latched input/rumble (HC #541 + aade204f9). No-op if emulation isn't running.
             try { ControllerEmulation.Viiper.ViiperEmulationManager.SetSystemSuspended(true); }
             catch (Exception ex) { Logger.Warn($"Suspend quiesce (VIIPER) threw: {ex.Message}"); }
+            try { attachedControllerAutoOff?.SetSuspended(true); }
+            catch (Exception ex) { Logger.Warn($"Auto-off power change failed: {ex.Message}"); }
         }
 
         private static void SystemManager_ResumeFromSleep(object sender)
@@ -57,6 +59,8 @@ namespace XboxGamingBarHelper
             // across the sleep cycle (HC aade204f9).
             try { ControllerEmulation.Viiper.ViiperEmulationManager.SetSystemSuspended(false); }
             catch (Exception ex) { Logger.Warn($"Resume (VIIPER) threw: {ex.Message}"); }
+            try { attachedControllerAutoOff?.SetSuspended(false); }
+            catch (Exception ex) { Logger.Warn($"Auto-off power change failed: {ex.Message}"); }
 
             // Re-arm the idle-to-hibernate monitor so a fresh sleep/hibernate cycle doesn't
             // immediately re-trigger on stale pre-sleep idle timestamps.

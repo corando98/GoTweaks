@@ -18,6 +18,8 @@
     <Compile Include="..\..\XboxGamingBarHelper\ControllerEmulation\Viiper\GuideHold.cs" />
     <Compile Include="..\..\XboxGamingBarHelper\Labs\SteamProcessTree.cs" />
     <Compile Include="..\..\XboxGamingBarHelper\Labs\LegionSensorDemand.cs" />
+    <Compile Include="..\..\XboxGamingBarHelper\Devices\Libraries\Legion\AutoOffRules.cs" />
+    <Compile Include="..\..\XboxGamingBarHelper\Services\LegionSpaceRules.cs" />
     <Compile Include="..\..\XboxGamingBarHelper\PresentMon\PresentMonCli.cs" LinkBase="Helper" />
     <Compile Include="..\..\XboxGamingBarHelper\Services\HelperStartupRules.cs" LinkBase="Startup" />
     <Compile Include="..\..\XboxGamingBarHelper\Services\LauncherMarker.cs" LinkBase="Startup" />

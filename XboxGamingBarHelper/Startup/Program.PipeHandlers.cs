@@ -882,9 +882,6 @@ namespace XboxGamingBarHelper
                     {
                         int action = Convert.ToInt32(request.Content);
                         ControlDAService(action);
-                        // No sleep needed: ControlDAService applies the permanent startup-type change
-                        // synchronously (the background task only handles the slow stop/start), and
-                        // GetDAServiceStatus reports that StartType — so it's already accurate here.
                         int status = GetDAServiceStatus();
                         response = new global::Windows.Foundation.Collections.ValueSet();
                         response.Add(nameof(Function), (int)Function.Labs_DAServiceStatus);

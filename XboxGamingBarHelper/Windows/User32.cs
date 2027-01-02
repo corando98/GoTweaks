@@ -1638,14 +1638,18 @@ namespace XboxGamingBarHelper.Windows
         /// Used to gate the panel-brightness slider so it disables when docked to an external
         /// display with the built-in panel off (WMI brightness only controls the internal panel).
         /// </summary>
-        public static bool? IsInternalPanelActive()
+        public static bool? IsInternalPanelActive() => HasActiveDisplay(false);
+
+        public static bool? IsExternalDisplayActive() => HasActiveDisplay(true);
+
+        private static bool? HasActiveDisplay(bool external)
         {
             try
             {
                 int result = GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, out uint pathCount, out uint modeCount);
                 if (result != ERROR_SUCCESS)
                 {
-                    Logger.Warn($"IsInternalPanelActive: GetDisplayConfigBufferSizes failed with error {result}");
+                    Logger.Warn($"HasActiveDisplay: GetDisplayConfigBufferSizes failed with error {result}");
                     return null;
                 }
 
@@ -1654,13 +1658,16 @@ namespace XboxGamingBarHelper.Windows
                 result = QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, ref pathCount, paths, ref modeCount, modes, IntPtr.Zero);
                 if (result != ERROR_SUCCESS)
                 {
-                    Logger.Warn($"IsInternalPanelActive: QueryDisplayConfig failed with error {result}");
+                    Logger.Warn($"HasActiveDisplay: QueryDisplayConfig failed with error {result}");
                     return null;
                 }
 
                 for (int i = 0; i < pathCount; i++)
                 {
-                    if (paths[i].targetInfo.outputTechnology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL)
+                    uint tech = (uint)paths[i].targetInfo.outputTechnology;
+                    bool internalPanel = tech == (uint)DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL;
+                    // LVDS, embedded DisplayPort and embedded UDI are also built in.
+                    if (external ? !internalPanel && tech != 6 && tech != 11 && tech != 13 : internalPanel)
                     {
                         return true;
                     }
@@ -1669,7 +1676,7 @@ namespace XboxGamingBarHelper.Windows
             }
             catch (Exception ex)
             {
-                Logger.Error($"IsInternalPanelActive failed: {ex.Message}");
+                Logger.Error($"HasActiveDisplay failed: {ex.Message}");
                 return null;
             }
         }

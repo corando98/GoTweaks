@@ -75,6 +75,8 @@ namespace XboxGamingBarHelper
             {
                 bool released = false;
                 ExitStep("fan release", () => released = LegionGo2EcAccess.ReleaseFanForExit());
+                ViiperService.Closing = true;
+                ExitStep("controller reporting", () => attachedControllerAutoOff?.Dispose());
                 ExitStep("profile save", Shared.Data.GameProfile.FlushAllPendingWrites);
                 ExitStep("log", () => Logger.Warn($"Exiting ({reason}): fan override {(released ? "released" : "not in use")}, profiles saved"));
                 ExitStep("fan curve", () => legionManager?.RestoreFirmwareCurveForExit());

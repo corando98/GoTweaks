@@ -39,130 +39,126 @@ namespace XboxGamingBarHelper
 {
     internal partial class Program
     {
-        /// <summary>
-        /// Get the current status of DAService (Legion Space service). Reports the startup
-        /// state, NOT the transient run state (StartType is set instantly by sc.exe, so this
-        /// is accurate immediately).
-        ///   1 = Enabled  → auto-starts at boot (StartType == Automatic).
-        ///   0 = Disabled → won't auto-start at boot. We use Manual ("demand"), NOT Windows-
-        ///                  Disabled, so the user can still launch Legion Space on demand; the
-        ///                  service just doesn't return after a reboot. (Windows-Disabled would
-        ///                  also read as 0 here, for back-compat with older installs.)
-        ///   2 = Not Found.
-        /// </summary>
+        private static readonly string[] LegionSpaceProcessNames =
+        {
+            "LegionSpace", "LegionSettingMenu", "LegionGoGameBarWidget", "LegionGoQuickSettings",
+            "LegionSpaceService", "LegionZoneService", "LSDaemon"
+        };
+
+        private static bool CheckLegionSpaceProcesses(bool stop)
+        {
+            bool found = false;
+            string native = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            string x86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+            foreach (string name in LegionSpaceProcessNames)
+            {
+                Process[] processes;
+                try { processes = Process.GetProcessesByName(name); }
+                catch (Exception ex)
+                {
+                    Logger.Warn($"Cannot enumerate {name}: {ex.Message}");
+                    continue;
+                }
+                foreach (var process in processes)
+                {
+                    using (process)
+                    {
+                        try
+                        {
+                            // Keep a handle open through the path check and termination.
+                            if (stop) _ = process.Handle;
+                            string path = process.MainModule?.FileName;
+                            if (!Services.LegionSpaceRules.IsLegionSpacePath(path, native) &&
+                                !Services.LegionSpaceRules.IsLegionSpacePath(path, x86)) continue;
+                            found = true;
+                            if (stop) process.Kill();
+                        }
+                        catch (Exception ex) { Logger.Warn($"Cannot inspect or stop {name}: {ex.Message}"); }
+                    }
+                }
+            }
+            return found;
+        }
+
+        private static readonly object daServiceLock = new object();
+        private static Task daServiceWork = Task.CompletedTask;
+        private static int daServicePending;
+
         private static int GetDAServiceStatus()
         {
+            lock (daServiceLock)
+            {
+                if (!daServiceWork.IsCompleted) return daServicePending;
+            }
+            bool? automatic = null;
+            bool running = false;
             try
             {
                 using (var sc = new ServiceController("DAService"))
                 {
-                    var startType = sc.StartType;
-                    Logger.Debug($"Labs: DAService StartType = {startType}, Status = {sc.Status}");
-                    return startType == ServiceStartMode.Automatic ? 1 : 0;
+                    running = sc.Status != ServiceControllerStatus.Stopped;
+                    automatic = sc.StartType == ServiceStartMode.Automatic;
                 }
             }
-            catch (InvalidOperationException)
+            catch (Exception ex) { Logger.Debug($"DAService status unavailable: {ex.Message}"); }
+            return Services.LegionSpaceRules.Status(automatic, running || CheckLegionSpaceProcesses(false));
+        }
+
+        // Keep blocking SCM calls off the pipe. A queued enable must run after the final sweep.
+        private static void ControlDAService(int action)
+        {
+            if (action != 0 && action != 1) return;
+            lock (daServiceLock)
             {
-                // Service not found
-                return 2;
-            }
-            catch (Exception ex)
-            {
-                Logger.Error($"Labs: Error getting DAService status: {ex.Message}");
-                return 2;
+                daServicePending = action == 0 ? 3 : 4;
+                daServiceWork = daServiceWork.ContinueWith(_ => ApplyDAService(action == 1), TaskScheduler.Default);
             }
         }
 
-        /// <summary>
-        /// Control DAService (Legion Space service) startup type.
-        /// Action: 0 = Disable auto-start — set startup to Manual ("demand") + stop the running
-        ///         instance. The daemon no longer runs at boot and does NOT return after a reboot,
-        ///         but Legion Space can STILL start it on demand (unlike Windows-Disabled, which
-        ///         blocks launching it entirely). 1 = Enable — set startup to auto + start now.
-        ///
-        /// The startup-type change (sc.exe config) is applied synchronously and is fast — that's
-        /// the part GetDAServiceStatus reports. The actual stop/start of the running instance is
-        /// kicked off on a background task so we never block the pipe handler thread on
-        /// WaitForStatus (which could exceed the widget's 10 s request timeout and wedge the pipe).
-        /// </summary>
-        private static void ControlDAService(int action)
+        private static void ApplyDAService(bool enable)
         {
+            if (!enable)
+            {
+                try
+                {
+                    using (var sc = new ServiceController("DAService"))
+                        Services.SystemRestoreService.SaveOriginalDAServiceState(sc.StartType == ServiceStartMode.Automatic);
+                }
+                catch (Exception ex) { Logger.Warn($"Failed to save original DAService state: {ex.Message}"); }
+            }
+
+            // Manual keeps Legion Space launchable on demand.
+            SetDAServiceStartType(enable ? "auto" : "demand");
             try
             {
-                if (action == 0) // Disable auto-start (Manual/demand)
+                using (var sc = new ServiceController("DAService"))
                 {
-                    // Save the original ENABLED (auto-start) state before the first modification
-                    // so a clean uninstall can restore it correctly.
-                    try
+                    var timeout = TimeSpan.FromSeconds(8);
+                    if (enable)
                     {
-                        using (var sc = new ServiceController("DAService"))
-                        {
-                            bool wasEnabled = sc.StartType == ServiceStartMode.Automatic;
-                            Services.SystemRestoreService.SaveOriginalDAServiceState(wasEnabled);
-                        }
+                        if (sc.Status == ServiceControllerStatus.StopPending)
+                            sc.WaitForStatus(ServiceControllerStatus.Stopped, timeout);
+                        if (sc.Status == ServiceControllerStatus.Stopped) sc.Start();
+                        else if (sc.Status == ServiceControllerStatus.Paused) sc.Continue();
+                        sc.WaitForStatus(ServiceControllerStatus.Running, timeout);
                     }
-                    catch (Exception ex)
+                    else
                     {
-                        Logger.Warn($"Failed to save original DAService state: {ex.Message}");
+                        if (sc.Status == ServiceControllerStatus.StartPending)
+                            sc.WaitForStatus(ServiceControllerStatus.Running, timeout);
+                        if (sc.Status != ServiceControllerStatus.Stopped && sc.Status != ServiceControllerStatus.StopPending)
+                            sc.Stop();
+                        sc.WaitForStatus(ServiceControllerStatus.Stopped, timeout);
                     }
-
-                    // Set startup to Manual ("demand"): won't auto-start at boot (so it doesn't
-                    // return after a reboot), but stays launchable on demand by Legion Space.
-                    SetDAServiceStartType("demand");
-
-                    // Then stop the running instance in the background (best-effort).
-                    Task.Run(() =>
-                    {
-                        try
-                        {
-                            using (var sc = new ServiceController("DAService"))
-                            {
-                                if (sc.Status == ServiceControllerStatus.Running)
-                                {
-                                    Logger.Info("Labs: Stopping DAService (background)...");
-                                    sc.Stop();
-                                    sc.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(15));
-                                    Logger.Info("Labs: DAService stopped");
-                                }
-                            }
-                        }
-                        catch (Exception ex)
-                        {
-                            Logger.Warn($"Labs: background DAService stop failed: {ex.Message}");
-                        }
-                    });
-                }
-                else // Enable auto-start
-                {
-                    // Restore the startup type to auto.
-                    SetDAServiceStartType("auto");
-
-                    // Then start the service in the background (best-effort).
-                    Task.Run(() =>
-                    {
-                        try
-                        {
-                            using (var sc = new ServiceController("DAService"))
-                            {
-                                if (sc.Status == ServiceControllerStatus.Stopped)
-                                {
-                                    Logger.Info("Labs: Starting DAService (background)...");
-                                    sc.Start();
-                                    sc.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(15));
-                                    Logger.Info("Labs: DAService started");
-                                }
-                            }
-                        }
-                        catch (Exception ex)
-                        {
-                            Logger.Warn($"Labs: background DAService start failed: {ex.Message}");
-                        }
-                    });
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) { Logger.Warn($"DAService control failed: {ex.Message}"); }
+
+            if (!enable)
             {
-                Logger.Error($"Labs: Error controlling DAService: {ex.Message}");
+                CheckLegionSpaceProcesses(true);
+                Thread.Sleep(500);
+                CheckLegionSpaceProcesses(true);
             }
         }
 
@@ -819,12 +815,8 @@ namespace XboxGamingBarHelper
                     };
                     LegionButtonMonitor.OsReportingUpdated = (disabled) =>
                     {
-                        var prop = legionManager?.LegionOsReportingDisabled;
-                        if (prop == null) return;
-                        prop.SuppressHardwareApply = true;
-                        try { prop.SetValueAndSync(disabled); }
+                        try { legionManager?.LegionOsReportingDisabled.ReadBack(disabled); }
                         catch (Exception ex) { Logger.Warn($"OsReportingUpdated sync threw: {ex.Message}"); }
-                        finally { prop.SuppressHardwareApply = false; }
                     };
                     Logger.Info("Labs: Created unified Legion button monitor with battery support");
 

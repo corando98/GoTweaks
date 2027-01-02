@@ -133,26 +133,25 @@ namespace XboxGamingBar
 
         private void OnDAServiceStatusReceived(int status)
         {
-            // Status reflects the startup state: 0 = Disabled (no boot auto-start; Legion Space
-            // still launchable on demand), 1 = Enabled (auto-starts at boot), 2 = Not Found.
-            // (3/4 are legacy transient codes the helper no longer sends.)
             _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
             {
                 if (DAServiceStatusText == null || ToggleDAServiceButton == null)
                     return;
 
+                daServiceStatusTimer.Interval = TimeSpan.FromSeconds(status == 3 || status == 4 ? 1 : 30);
                 switch (status)
                 {
                     case 0: // Disabled (no auto-start; still launchable on demand)
                         daServiceIsRunning = false;
-                        DAServiceStatusText.Text = "Auto-start off - Legion Space won't run at boot (still launchable)";
+                        DAServiceStatusText.Text = "Stopped. Auto-start off.";
                         DAServiceStatusText.Foreground = ThemeBrush("SuccessBrush");
                         ToggleDAServiceButton.Content = "Enable";
                         ToggleDAServiceButton.IsEnabled = true;
                         break;
-                    case 1: // Enabled (auto-starts at boot)
+                    case 1:
+                    case 5:
                         daServiceIsRunning = true;
-                        DAServiceStatusText.Text = "Auto-start on - Legion Space runs at boot";
+                        DAServiceStatusText.Text = status == 5 ? "Legion Space is active." : "Stopped. Auto-start on.";
                         DAServiceStatusText.Foreground = ThemeBrush("WarningBrush");
                         ToggleDAServiceButton.Content = "Disable";
                         ToggleDAServiceButton.IsEnabled = true;
