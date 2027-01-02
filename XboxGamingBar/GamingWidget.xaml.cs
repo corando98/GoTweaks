@@ -3901,6 +3901,9 @@ namespace XboxGamingBar
             {
                 Logger.Info($"Skipping PerGameProfileToggle_Changed - toggle set by helper sync (currentGameName='{currentGameName}')");
                 SyncPowerSourceProfileToggleForCurrentContext();
+                // Off means the global profile, whatever game is known here. When a game closes, nothing
+                // else switches back, and later changes were saved to the closed game's profile.
+                if (!PerGameProfileToggle.IsOn) UpdateActiveProfileIndicator();
                 UpdateGameProfileCardVisibility();
                 UpdateProfileDisplay();
                 return;
