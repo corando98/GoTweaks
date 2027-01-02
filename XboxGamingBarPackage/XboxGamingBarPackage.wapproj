@@ -140,7 +140,7 @@
   <!--
     Versions: a release is X.Y.Z.0 and its tag is vX.Y.Z. For a release, set that version in
     Package.appxmanifest and build. Every successful build then moves the last number on, so the
-    test builds after 16.0.0 are 16.0.0.1, 16.0.0.2 and so on, always older than the next release.
+    test builds after 16.1.0 are 16.1.0.1, 16.1.0.2 and so on, always older than the next release.
   -->
   <Target Name="IncrementBuildNumber" AfterTargets="Build">
     <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -Command &quot;$ErrorActionPreference = 'Stop'; $path = '$(MSBuildProjectDirectory)\Package.appxmanifest'; $manifest = New-Object Xml.XmlDocument; $manifest.PreserveWhitespace = $true; $manifest.Load($path); $v = [version]$manifest.Package.Identity.Version; $next = '{0}.{1}.{2}.{3}' -f $v.Major, $v.Minor, $v.Build, ($v.Revision + 1); $manifest.Package.Identity.Version = $next; $manifest.Save($path); Write-Host 'Built' $v '- next build number:' $next&quot;" />
