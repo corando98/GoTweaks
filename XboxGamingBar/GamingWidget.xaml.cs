@@ -4620,15 +4620,10 @@ namespace XboxGamingBar
                     // Sync TDPModeComboBox with helper's LegionPerformanceMode
                     if (legionGoDetected?.Value == true && LegionPerformanceModeComboBox != null && TDPModeComboBox != null)
                     {
-                        if (TDPModeComboBox.SelectedIndex != LegionPerformanceModeComboBox.SelectedIndex)
-                        {
-                            Logger.Info($"Syncing TDPModeComboBox to match helper's mode: index {LegionPerformanceModeComboBox.SelectedIndex}");
-                            lastTDPModeIndex = LegionPerformanceModeComboBox.SelectedIndex;
-                            TDPModeComboBox.SelectedIndex = LegionPerformanceModeComboBox.SelectedIndex;
-                        }
+                        SyncLegionTdpSelection();
 
                         // Initialize savedCustomTDP from helper's synced TDP value
-                        if (IsCustomTdpModeIndex(LegionPerformanceModeComboBox.SelectedIndex) && tdp != null)
+                        if (IsCustomTdpModeSelected() && tdp != null)
                         {
                             savedCustomTDP = tdp.Value;
                             Logger.Info($"Initialized savedCustomTDP from helper's TDP: {savedCustomTDP}W");
@@ -4647,7 +4642,7 @@ namespace XboxGamingBar
                     }
 
                     // Update TDP display text and enabled state based on current mode
-                    UpdateTDPSliderEnabledState();
+                    UpdateTDPSliderEnabledState(helperSync: legionGoDetected?.Value == true);
                     Logger.Info($"Updated TDP slider enabled state after sync");
 
                     // Update profile display now that legionGoDetected has been synced from helper
@@ -4998,23 +4993,12 @@ namespace XboxGamingBar
                     {
                         if (legionGoDetected?.Value == true)
                         {
-                            if (TDPModeComboBox.SelectedIndex != LegionPerformanceModeComboBox.SelectedIndex)
-                            {
-                                Logger.Info($"[PIPE] Syncing TDPModeComboBox to match helper's mode: index {LegionPerformanceModeComboBox.SelectedIndex}");
-                                lastTDPModeIndex = LegionPerformanceModeComboBox.SelectedIndex;
-                                TDPModeComboBox.SelectedIndex = LegionPerformanceModeComboBox.SelectedIndex;
-                            }
-                            else
-                            {
-                                // Always sync lastTDPModeIndex even when indices already match
-                                // to prevent stale values from a previous session
-                                lastTDPModeIndex = TDPModeComboBox.SelectedIndex;
-                            }
+                            SyncLegionTdpSelection();
 
                             // Initialize savedCustomTDP from helper's synced TDP value
                             // This prevents stale savedCustomTDP (default 15W) from overriding
                             // the helper's actual TDP when TDPModeComboBox_SelectionChanged fires
-                            if (IsCustomTdpModeIndex(LegionPerformanceModeComboBox.SelectedIndex) && tdp != null)
+                            if (IsCustomTdpModeSelected() && tdp != null)
                             {
                                 savedCustomTDP = tdp.Value;
                                 Logger.Info($"[PIPE] Initialized savedCustomTDP from helper's TDP: {savedCustomTDP}W");
@@ -5043,7 +5027,7 @@ namespace XboxGamingBar
 
                     // Update TDP display text and enabled state based on current mode
                     // Without this, TDPValueText/CurrentTDPValueText show stale "Balanced mode" from XAML defaults
-                    UpdateTDPSliderEnabledState();
+                    UpdateTDPSliderEnabledState(helperSync: legionGoDetected?.Value == true);
                     Logger.Info($"[PIPE] Updated TDP slider enabled state after sync");
                     // The mode handler ignores events that arrive before LegionGoDetected does.
                     if (legionGoDetected?.Value == true) SyncFanCurvePresetComboToActiveMode();
@@ -5082,19 +5066,17 @@ namespace XboxGamingBar
                     Logger.Info("[PIPE] Inside dispatcher - calling HideConnectionBanner()");
                     HideConnectionBanner();
 
-                    // Update current profile's TDP and mode from helper's synced values
+                    // Sync wattage only. The live Legion mode may have been selected by firmware.
                     // This prevents stale profile values from being loaded in subsequent LoadProfileSettings calls
                     if (tdp != null && !string.IsNullOrEmpty(currentProfileName))
                     {
                         var profile = GetProfile(currentProfileName);
                         if (profile != null && legionPerformanceMode != null)
                         {
-                            int helperMode = legionPerformanceMode.Value;
                             double helperTDP = tdp.Value;
-                            if (profile.LegionPerformanceMode != helperMode || Math.Abs(profile.TDP - helperTDP) > 0.5)
+                            if (Math.Abs(profile.TDP - helperTDP) > 0.5)
                             {
-                                Logger.Info($"[PIPE] Syncing profile '{currentProfileName}' with helper: TDP {profile.TDP}→{helperTDP}W, Mode {profile.LegionPerformanceMode}→{helperMode}");
-                                profile.LegionPerformanceMode = helperMode;
+                                Logger.Info($"[PIPE] Syncing profile '{currentProfileName}' with helper: TDP {profile.TDP}→{helperTDP}W");
                                 profile.TDP = helperTDP;
                                 SaveProfileToStorage(currentProfileName, profile);
                             }

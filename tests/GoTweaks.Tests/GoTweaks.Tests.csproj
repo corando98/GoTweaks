@@ -17,6 +17,7 @@
   <ItemGroup>
     <Compile Include="..\..\XboxGamingBarHelper\ControllerEmulation\Viiper\GuideHold.cs" />
     <Compile Include="..\..\XboxGamingBarHelper\Labs\SteamProcessTree.cs" />
+    <Compile Include="..\..\XboxGamingBarHelper\Devices\Libraries\Legion\LegionModeTracker.cs" />
     <Compile Include="..\..\XboxGamingBarHelper\Labs\LegionSensorDemand.cs" />
     <Compile Include="..\..\XboxGamingBarHelper\PresentMon\PresentMonCli.cs" LinkBase="Helper" />
     <Compile Include="..\..\XboxGamingBarHelper\Services\HelperStartupRules.cs" LinkBase="Startup" />

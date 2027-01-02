@@ -62,7 +62,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
         private string lightColor = "#FFFFFF";
         private int lightBrightness = 100;
         private int lightSpeed = 50; // 0-100, default 50%
-        private int performanceMode = 2; // Balanced
+        private volatile int performanceMode = 2; // Balanced
 
         // True hardware light state from the b0:01 readback (LegionManager.ControllerBattery.cs).
         // Preferred by the reactive-lighting getters over the stale lightBrightness/lightColor
@@ -224,6 +224,9 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
         // Performance mode debouncing to prevent queue buildup from rapid mode changes
         private System.Threading.Timer performanceModeDebounceTimer;
         private int pendingPerformanceMode = -1; // -1 means no pending mode
+        private readonly LegionModeTracker modeTracker = new LegionModeTracker();
+        private readonly System.Diagnostics.Stopwatch modeClock = System.Diagnostics.Stopwatch.StartNew();
+        private int modeWritesInFlight;
         private readonly object performanceModeDebounceLock = new object();
         private const int PERFORMANCE_MODE_DEBOUNCE_MS = 150;
 
@@ -668,7 +671,8 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
 
                 // Update properties with the values read from device
                 // Use silent update to avoid triggering WMI calls back
-                LegionPerformanceMode.SetValueSilent(performanceMode);
+                lock (performanceModeDebounceLock)
+                    LegionPerformanceMode.SetValueSilent(performanceMode);
                 LegionCustomTDPSlow.SetValueSilent(customTDPSlow);
                 LegionCustomTDPFast.SetValueSilent(customTDPFast);
                 LegionCustomTDPPeak.SetValueSilent(customTDPPeak);
@@ -907,7 +911,13 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                     var result = wmiService.GetSmartFanMode();
                     if (result.Success && result.Result.HasValue)
                     {
-                        performanceMode = (int)result.Result.Value;
+                        // A timed-out startup read must not overwrite the published
+                        // mode. Subsequent changes go through the normal two polls.
+                        lock (performanceModeDebounceLock)
+                        {
+                            if (LegionPerformanceMode.UpdatedTime == 0)
+                                performanceMode = (int)result.Result.Value;
+                        }
                         Logger.Info($"Current performance mode: {result.Result.Value}");
                     }
 
@@ -1562,6 +1572,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                 oldMode = performanceMode;
                 modeActuallyChanged = oldMode != mode;
                 pendingPerformanceMode = mode;
+                modeTracker.RecordOwnChange(modeClock.Elapsed);
 
                 // Update cached mode immediately so SetCustomTDP knows our intended mode
                 // This prevents race conditions where TDP is skipped because mode hasn't changed yet
@@ -1603,9 +1614,21 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                 }
                 modeToApply = pendingPerformanceMode;
                 pendingPerformanceMode = -1; // Clear pending
+                modeWritesInFlight++;
             }
 
-            ApplyPerformanceModeInternal(modeToApply);
+            try
+            {
+                ApplyPerformanceModeInternal(modeToApply);
+            }
+            finally
+            {
+                lock (performanceModeDebounceLock)
+                {
+                    modeWritesInFlight--;
+                    modeTracker.RecordOwnChange(modeClock.Elapsed);
+                }
+            }
         }
 
         /// <summary>
@@ -1693,6 +1716,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                         // Apply mode change synchronously
                         TdpMode tdpMode = (TdpMode)255;
                         var modeResult = wmiService.SetSmartFanMode(tdpMode);
+                        modeTracker.RecordOwnChange(modeClock.Elapsed);
                         if (modeResult.Success)
                         {
                             Logger.Info($"Performance mode set to {tdpMode}");
@@ -2316,11 +2340,7 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
             catch (Exception ex) { Logger.Debug($"PushPerModeUnlockToWidget({mode}) failed: {ex.Message}"); }
         }
 
-        // Called from SetPerformanceMode whenever the active power mode actually changes
-        // (after debounce). Saves the active curve to the OUTGOING mode's slot in case
-        // the user edited it while in that mode, then loads the INCOMING mode's curve
-        // into the active state, pushes it to the widget so the displayed curve matches,
-        // and resets the EC override anchor so the next tick re-evaluates.
+        // Save outgoing edits, load the incoming curve and reset the EC override anchor.
         private void OnPerformanceModeChanged(int oldMode, int newMode)
         {
             if (oldMode == newMode) return;
@@ -2370,14 +2390,15 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                     StopEcFanCurveLoop();
                 }
 
-                // 7. Push the new curve + unlock state to widget so its UI reflects the active
-                //    mode. ForceSetValue bypasses the equality check (string may match byte-
-                //    for-byte if both modes had the same shape; bool would never refresh).
+                // Publish the swap without treating it as a curve edit. In Custom the
+                // mode switch writes the user's curve once, skipping firmware defaults.
                 try
                 {
                     string s = string.Join(",", fanCurve.Select(v => (int)v));
-                    LegionFanCurveData?.ForceSetValue(s);
-                    LegionUnlockFanCurve?.ForceSetValue(newUnlock);
+                    LegionFanCurveData.AlignSilent(s);
+                    LegionFanCurveData.SyncToRemote();
+                    LegionUnlockFanCurve.SetValueSilent(newUnlock);
+                    LegionUnlockFanCurve.SyncToRemote();
                 }
                 catch (Exception ex) { Logger.Debug($"Failed to push state to widget after mode change: {ex.Message}"); }
             }
@@ -3384,7 +3405,40 @@ namespace XboxGamingBarHelper.Devices.Libraries.Legion
                 if ((now - lastFanSpeedRefresh).TotalMilliseconds >= intervalMs)
                 {
                     RefreshFanSpeed();
+                    RefreshPerformanceMode();
                     lastFanSpeedRefresh = now;
+                }
+            }
+        }
+
+        private void RefreshPerformanceMode()
+        {
+            var sampledAt = modeClock.Elapsed;
+            var result = wmiService.GetSmartFanMode();
+            int? observed = result.Success ? (int?)result.Result : null;
+
+            lock (performanceModeDebounceLock)
+            {
+                bool pending = pendingPerformanceMode >= 0 || modeWritesInFlight > 0
+                    || LegionPerformanceMode.Value != performanceMode;
+                if (!modeTracker.ShouldAdopt(performanceMode, observed, pending, sampledAt)) return;
+
+                int oldMode = performanceMode;
+                performanceMode = observed.Value;
+                Logger.Info($"Legion mode changed externally: {oldMode} -> {performanceMode}");
+
+                // Normal notification writes the mode to WMI and saves it to the profile.
+                LegionPerformanceMode.SetValueSilent(performanceMode);
+                LegionPerformanceMode.SyncToRemote();
+                OnPerformanceModeChanged(oldMode, performanceMode);
+
+                if (performanceMode == 255)
+                {
+                    // A firmware switch has no accompanying slider update from the widget.
+                    if (performanceManager?.TDP != null && !performanceManager.IsAutoTDPActive)
+                        performanceManager.SetTDP(performanceManager.TDP.Value);
+                    performanceManager?.ReapplyTDPAfterCustomMode();
+                    WriteOwnCurveToFirmware("external Custom mode");
                 }
             }
         }
