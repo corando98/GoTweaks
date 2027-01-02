@@ -30,6 +30,8 @@
     so their in-app updater can't install the bundle, and up to V15.2 the updater also shuts the
     helper down when that fails. The bundle ships as .appxbundle (same format), which those
     updaters don't look for, and no bare bundle is included. Users run the installer once.
+    Keep using it while V15.2 is still in use, and attach the .msixbundle to the release as a
+    second file: 16.0.0 updates from that one, later versions can read both.
 
 .EXAMPLE
     .\Package-Release.ps1

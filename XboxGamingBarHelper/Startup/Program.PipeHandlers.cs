@@ -1349,16 +1349,9 @@ namespace XboxGamingBarHelper
                                 ZipFile.ExtractToDirectory(zipPath, extractFolder);
                                 Logger.Info($"Pipe: Extracted to {extractFolder}");
 
-                                // Find the .msixbundle file
-                                msixbundlePath = null;
-                                foreach (var file in Directory.GetFiles(extractFolder, "*.msixbundle", SearchOption.AllDirectories))
-                                {
-                                    msixbundlePath = file;
-                                    break;
-                                }
-
-                                if (string.IsNullOrEmpty(msixbundlePath))
-                                    throw new InvalidDataException("No .msixbundle found in update");
+                                msixbundlePath = Services.GoTweaksUpdateRules.FindBundle(extractFolder);
+                                if (msixbundlePath == null)
+                                    throw new InvalidDataException("No installable package found in update");
                             }
 
                             if (!Services.GoTweaksUpdateService.HasTrustedSignature(msixbundlePath))

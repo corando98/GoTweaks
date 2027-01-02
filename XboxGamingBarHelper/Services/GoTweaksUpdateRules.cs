@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 
 namespace XboxGamingBarHelper.Services
@@ -10,6 +11,22 @@ namespace XboxGamingBarHelper.Services
             return Uri.TryCreate(url, UriKind.Absolute, out var uri)
                 && uri.Scheme == Uri.UriSchemeHttps
                 && (MatchesDomain(uri.Host, "github.com") || MatchesDomain(uri.Host, "githubusercontent.com"));
+        }
+
+        /// <summary>
+        /// The package inside an extracted release, or null. Release zips name it .appxbundle,
+        /// because updaters up to V15.2 close the helper when they find a .msixbundle they
+        /// cannot install. It is the same format, so it gets its usual name back here.
+        /// </summary>
+        internal static string FindBundle(string folder)
+        {
+            string bundle = Directory.GetFiles(folder, "*.msixbundle", SearchOption.AllDirectories).FirstOrDefault();
+            if (bundle != null) return bundle;
+            string renamed = Directory.GetFiles(folder, "*.appxbundle", SearchOption.AllDirectories).FirstOrDefault();
+            if (renamed == null) return null;
+            bundle = Path.ChangeExtension(renamed, ".msixbundle");
+            File.Move(renamed, bundle);
+            return bundle;
         }
 
         private static bool MatchesDomain(string host, string domain)

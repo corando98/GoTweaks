@@ -1,3 +1,4 @@
+using System.IO;
 using XboxGamingBarHelper.Services;
 using Xunit;
 
@@ -37,6 +38,24 @@ namespace GoTweaks.Tests
         {
             var candidate = GoTweaksUpdateRules.NormaliseVersion(tag);
             Assert.Equal(newer, GoTweaksUpdateRules.IsNewer(candidate, current));
+        }
+
+        [Theory]
+        [InlineData("GoTweaks.msixbundle", "GoTweaks.msixbundle")]
+        [InlineData("GoTweaks.appxbundle", "GoTweaks.msixbundle")]
+        [InlineData("GoTweaks.zip", null)]
+        public void FindsThePackageInARelease(string file, string expected)
+        {
+            string folder = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+            string inner = Directory.CreateDirectory(Path.Combine(folder, "inner")).FullName;
+            try
+            {
+                File.WriteAllText(Path.Combine(inner, file), "package");
+                string found = GoTweaksUpdateRules.FindBundle(folder);
+                Assert.Equal(expected == null ? null : Path.Combine(inner, expected), found);
+                if (found != null) Assert.Equal("package", File.ReadAllText(found));
+            }
+            finally { Directory.Delete(folder, true); }
         }
 
         // Releases are X.Y.Z.0 with tag vX.Y.Z; test builds count up in the last number.
