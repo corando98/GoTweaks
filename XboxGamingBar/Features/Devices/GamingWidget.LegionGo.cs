@@ -71,7 +71,7 @@ namespace XboxGamingBar
                 // Skip during initial sync - ApplyProfileTDPToHelper will set the correct value
                 if (visible && LegionPerformanceModeComboBox != null && TDPModeComboBox != null && !isInitialSync)
                 {
-                    TDPModeComboBox.SelectedIndex = LegionPerformanceModeComboBox.SelectedIndex;
+                    SyncLegionTdpSelection();
                 }
             }
 
@@ -1962,6 +1962,22 @@ namespace XboxGamingBar
             Logger.Info($"Legion light mode {mode}: Color={showColor}, Brightness={showBrightness}, Speed={showSpeed}");
         }
 
+        private void SyncLegionTdpSelection()
+        {
+            // Custom follows all user presets in the visible list. Set the guard
+            // before changing selection so even a deferred event cannot echo it.
+            int index = LegionPerformanceModeComboBox.SelectedIndex;
+            if (index == 3)
+            {
+                // A user preset also selects hardware Custom. Keep that selection
+                // when the hidden Legion combo catches up with a local edit.
+                if (TDPModeComboBox.SelectedIndex >= 3 && useCustomTDPPresets) return;
+                index = GetCustomTdpModeIndex();
+            }
+            lastTDPModeIndex = index;
+            TDPModeComboBox.SelectedIndex = lastTDPModeIndex;
+        }
+
         /// <summary>
         /// Handles performance mode ComboBox selection in Legion tab
         /// </summary>
@@ -1979,22 +1995,13 @@ namespace XboxGamingBar
             // Skip during initial sync - ApplyProfileTDPToHelper will set the correct value
             if (TDPModeComboBox != null && LegionPerformanceModeComboBox != null && !isInitialSync)
             {
-                if (TDPModeComboBox.SelectedIndex != LegionPerformanceModeComboBox.SelectedIndex)
+                if (fromHelperSync)
                 {
-                    // Set isApplyingHelperUpdate during sync so TDPModeComboBox_SelectionChanged
-                    // returns early (skips profile save and value sends).
-                    if (fromHelperSync)
-                        isApplyingHelperUpdate = true;
-                    try
-                    {
-                        TDPModeComboBox.SelectedIndex = LegionPerformanceModeComboBox.SelectedIndex;
-                    }
-                    finally
-                    {
-                        if (fromHelperSync)
-                            isApplyingHelperUpdate = false;
-                    }
+                    SyncLegionTdpSelection();
+                    UpdateQuickSettingsTileStates();
                 }
+                else
+                    TDPModeComboBox.SelectedIndex = LegionPerformanceModeComboBox.SelectedIndex;
             }
 
             // Update TDP slider enabled state based on mode
@@ -2178,7 +2185,7 @@ namespace XboxGamingBar
                 else
                 {
                     Logger.Info($"Saving TDP Mode change to profile: {currentProfileName}");
-                    SaveCurrentSettingsToProfile(currentProfileName);
+                    SaveCurrentSettingsToProfile(currentProfileName, modeSelected: true);
                 }
             }
             else
@@ -2192,7 +2199,7 @@ namespace XboxGamingBar
         /// For all devices: slider disabled in preset modes (Quiet/Balanced/Performance), enabled in Custom mode
         /// Also updates XY focus bindings to skip disabled TDP slider
         /// </summary>
-        private void UpdateTDPSliderEnabledState(bool modeSelectionChanged = false)
+        private void UpdateTDPSliderEnabledState(bool modeSelectionChanged = false, bool helperSync = false)
         {
             if (TDPSlider == null) return;
 
@@ -2217,7 +2224,7 @@ namespace XboxGamingBar
 
             // Check if the mode change came from helper pipe sync (not user interaction).
             // When true, widget's profile may have stale values - use helper's property values instead.
-            bool isHelperModeSync = legionPerformanceMode?.IsUpdatingUI == true;
+            bool isHelperModeSync = helperSync || legionPerformanceMode?.IsUpdatingUI == true;
 
             // TDP slider, TDP Boost, and AutoTDP should only be enabled in Custom mode
             // Note: TDP slider also requires tdp property to be ready (IsEnabled is set elsewhere too)

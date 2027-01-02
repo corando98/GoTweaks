@@ -145,7 +145,7 @@ namespace XboxGamingBar
             }
         }
 
-        private void SaveCurrentSettingsToProfile(string profileName)
+        private void SaveCurrentSettingsToProfile(string profileName, bool modeSelected = false)
         {
             // Guard against null profile name during XAML initialization
             if (string.IsNullOrEmpty(profileName))
@@ -211,12 +211,13 @@ namespace XboxGamingBar
                 int selectedIndex = TDPModeComboBox.SelectedIndex;
                 if (selectedIndex >= 0)
                 {
-                    // Always save the TDP mode index for proper restoration with custom presets
-                    profile.TDPModeIndex = selectedIndex;
-
-                    // Get the Legion mode value from the current selection
-                    int legionModeValue = GetCurrentPresetLegionMode();
-                    profile.LegionPerformanceMode = legionModeValue;
+                    // The Legion selection also follows firmware changes. An unrelated
+                    // save must not turn that live mode into a profile preference.
+                    if (modeSelected || legionGoDetected?.Value != true)
+                    {
+                        profile.TDPModeIndex = selectedIndex;
+                        profile.LegionPerformanceMode = GetCurrentPresetLegionMode();
+                    }
 
                     // Only save TDP slider value if in actual Custom mode (slider-controlled)
                     // Not for user-made presets (which also have legionModeValue=255 but aren't Custom)
@@ -256,9 +257,11 @@ namespace XboxGamingBar
                 profile.FPSLimitEnabled = FPSLimitToggle.IsOn;
                 profile.FPSLimitValue = (int)FPSLimitSlider.Value;
             }
+            // Presets temporarily display AutoTDP and boost as off.
+            bool saveToggles = modeSelected || legionGoDetected?.Value != true || IsCustomTdpModeSelected();
             if (SaveAutoTDP && AutoTDPToggle != null && AutoTDPTargetFPSSlider != null && AutoTDPMinSlider != null && AutoTDPMaxSlider != null)
             {
-                profile.AutoTDPEnabled = AutoTDPToggle.IsOn;
+                if (saveToggles) profile.AutoTDPEnabled = AutoTDPToggle.IsOn;
                 profile.AutoTDPTargetFPS = (int)AutoTDPTargetFPSSlider.Value;
                 profile.AutoTDPMinTDP = (int)AutoTDPMinSlider.Value;
                 profile.AutoTDPMaxTDP = (int)AutoTDPMaxSlider.Value;
@@ -276,7 +279,7 @@ namespace XboxGamingBar
             // the same profile object so each game's boost aggressiveness is independent.
             if (SaveTDP && TDPBoostToggle != null)
             {
-                profile.TDPBoostEnabled = TDPBoostToggle.IsOn;
+                if (saveToggles) profile.TDPBoostEnabled = TDPBoostToggle.IsOn;
                 if (TDPBoostSPPTSlider != null)
                 {
                     profile.TDPBoostSPPT = (int)Math.Round(TDPBoostSPPTSlider.Value);
@@ -973,7 +976,7 @@ namespace XboxGamingBar
                 // This handles profiles that were saved with incorrect mode values before the fix.
                 // Skip for game profiles: helper manages TDP mode for game profiles, and the toggle
                 // may show true from autoTDPEnabled.Value which belongs to a DIFFERENT game's profile.
-                if (SaveAutoTDP && AutoTDPToggle?.IsOn == true && legionGoDetected?.Value == true && !profileName.StartsWith("Game_"))
+                if (!isInitialSync && SaveAutoTDP && AutoTDPToggle?.IsOn == true && legionGoDetected?.Value == true && !profileName.StartsWith("Game_"))
                 {
                     int customIndex = GetCustomTdpModeIndex();
                     if (TDPModeComboBox != null && !IsCustomTdpModeSelected())

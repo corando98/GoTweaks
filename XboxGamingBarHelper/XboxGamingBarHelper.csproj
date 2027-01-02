@@ -668,6 +668,7 @@
     <Compile Include="Devices\Libraries\Legion\LegionGoController.cs" />
     <Compile Include="Devices\Libraries\Legion\LegionGoSController.cs" />
     <Compile Include="Devices\Libraries\Legion\LegionGoSSettingsProperties.cs" />
+    <Compile Include="Devices\Libraries\Legion\LegionModeTracker.cs" />
     <Compile Include="Devices\Libraries\Legion\LegionManager.GoSSettings.cs" />
     <Compile Include="Devices\Libraries\Legion\LegionGoLibrary.cs" />
     <Compile Include="Devices\Libraries\Legion\LegionControllerService.cs" />

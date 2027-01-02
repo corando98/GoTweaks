@@ -549,6 +549,19 @@ namespace XboxGamingBarHelper.AutoTDP
                 return;
             }
 
+            // Pause before applying learned wattage or restoring limits on focus loss.
+            // The firmware owns preset limits. Keep the preference for a return to Custom.
+            if (!performanceManager.IsInCustomMode)
+            {
+                wasActivelyManaging = false;
+                hasAppliedLearnedTDP = false;
+                performanceManager.IsAutoTDPActive = false;
+                ResetState();
+                StatusText = "Not in Custom mode";
+                TrendText = "";
+                return;
+            }
+
             // Detect game change and apply learned TDP
             string newGamePath = runningGame.GameId.Path;
             string newGameName = runningGame.GameId.Name;
@@ -625,26 +638,6 @@ namespace XboxGamingBarHelper.AutoTDP
             if (!runningGame.IsForeground && !pauseWhenUnfocused.Value)
             {
                 Logger.Debug($"AutoTDP: Game not focused but pauseWhenUnfocused=false, continuing to manage TDP");
-            }
-
-            // Check if we're in Custom TDP mode - AutoTDP can only manage TDP in Custom mode
-            if (!performanceManager.IsInCustomMode)
-            {
-                // Restore profile TDP when leaving Custom mode
-                if (wasActivelyManaging && performanceManager.TDP != null)
-                {
-                    int profileTDP = performanceManager.TDP.Value;
-                    Logger.Info($"AutoTDP: Not in Custom mode - restoring profile TDP: {profileTDP}W");
-                    performanceManager.SetTDP(profileTDP);
-                }
-                wasActivelyManaging = false;
-
-                // Allow widget TDP changes when not in Custom mode
-                performanceManager.IsAutoTDPActive = false;
-                ResetState();
-                StatusText = "Not in Custom mode";
-                TrendText = "";
-                return;
             }
 
             // Now we're actively managing TDP - block widget changes
